@@ -1,0 +1,893 @@
+// test/smoke.js — boots the real game and plays it.
+//
+// Every script index.html lists is run, in order, as one shared scope (the way
+// the browser's classic <script> tags do) against test/domstub.js, then driven
+// through its own input handlers: clicks on the map, hotkeys, HUD buttons and
+// dialog buttons. One run starts a new game, opens the panels and the world
+// map, moves onto a pickup, fires point-blank and long-range, casts Restore,
+// levels up, visits a starbase, an outpost, a hermitage, a derelict and a
+// beacon and presses every button they offer (shops and Train included),
+// fires a weapon of every xenotech special while wearing every armor and
+// device special, casts every skill in SKILLS with each kind of enemy
+// alongside, and ends each turn through the full enemy and spawn phases. It
+// then saves and loads, seals a rift and the Maw, claims the RETURN beacon,
+// wins by RETURN, starts again and dies.
+//
+// The script sets the scene by reaching into game state (it moves the player,
+// places enemies through EnemyManager.spawn, clears others away, shatters a
+// hex, tops up HP); everything it checks is done through the game's own
+// handlers.
+//
+// It fails (non-zero exit, the step named) on any thrown error or rejected
+// promise, a getElementById that finds nothing, a missing text key (say()
+// throws), NaN in the player's numbers, the words "NaN" or "undefined" in any
+// text on the page or the canvas, a stalled turn loop, or a save that does not
+// load back to the same state.
+//
+// Rando draws only from Math.random, which is replaced here by a seeded
+// generator, so a seed always plays out the same way.
+//
+// Run: node test/smoke.js            (seed 1, about twenty seconds: every frame redraws the map)
+//      node test/smoke.js 2 3 4      (the seeds given, for a wider net)
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { makeDom } = require('./domstub.js');
+
+const ROOT = path.join(__dirname, '..');
+const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const SCRIPTS = [...HTML.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
+const DEFAULT_SEEDS = [1];
+const MIN_TURNS = 30;
+const OPEN_SPACE_SEARCH = 20;    // how far the script looks for plain open space to stand on
+const SETTLE_LIMIT = 200000;     // timer callbacks one settle() may run before it calls the game stuck
+
+function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+// A promise nobody awaits (the game loop) rejects into here.
+let strayError = null;
+process.on('unhandledRejection', err => { strayError = strayError || err; });
+
+async function playSeed(seed) {
+    const dom = makeDom(HTML);
+    const context = vm.createContext({ ...dom.globals, console, seededRandom: mulberry32(seed) });
+    vm.runInContext('Math.random = seededRandom;', context);
+    for (const file of SCRIPTS) {
+        vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), context, { filename: path.join(ROOT, file) });
+    }
+    const g = code => vm.runInContext(code, context);
+
+    // Live view of the game's top-level state (lets and consts are not
+    // properties of the context object, so they are read from inside it).
+    const G = g(`({
+        get player() { return player; }, get world() { return world; }, get em() { return em; },
+        get phase() { return phase; }, get turn() { return turn; },
+        get gameOver() { return gameOver; }, get gameWon() { return gameWon; },
+        get waiting() { return endTurnResolve !== null; },
+        get selected() { return selected; }, get reachable() { return reachable; },
+        get attackable() { return attackable; }, get targeting() { return targeting; },
+        get threatOverlay() { return threatOverlay; }, get showingWorldMap() { return showingWorldMap; },
+        SKILLS, SKILL_USAGE, POI, TERRAIN, ENEMY_TYPE, MOVEMENT_COST, SHATTERED_VERSION, UNSHATTERED_VERSION,
+        ALL_EQUIPMENT, SAVE_KEY, STARTING_STATS,
+        hexToScreen, hexNeighbors, hexesInRange, hexDistance, hexKey, parseHexKey,
+        enemyIsLongrange, checkSkillUsage, rollXenotechItem, killEnemy, closeRift,
+        POINTBLANK_EFFECTS, LONGRANGE_EFFECTS, ARMOR_EFFECTS, DEVICE_EFFECTS, POD_ICONS,
+    })`);
+
+    const $ = id => dom.document.getElementById(id);
+    const hidden = id => $(id).classList.contains('hidden');
+    const canvas = $('game');
+    let step = 'boot';
+    let turnsPlayed = 0;
+    const cast = [];          // skills that changed something when cast
+    const inert = [];         // skills whose cast changed nothing we watch
+    const seenEnemies = new Set();
+
+    const fail = msg => { throw new Error(msg); };
+    const expect = (cond, msg) => { if (!cond) fail(msg); };
+
+    // ---- Checks run after every step ----
+    function check() {
+        if (strayError) throw strayError;
+        if (dom.problems.length) fail(dom.problems.join('; '));
+        const p = G.player;
+        if (p) {
+            for (const field of ['hp', 'energy', 'mp', 'credits', 'xp', 'level', 'sp', 'statPoints', 'q', 'r']) {
+                expect(Number.isFinite(p[field]), 'player.' + field + ' is ' + p[field]);
+            }
+            for (const stat of Object.keys(G.STARTING_STATS)) expect(Number.isFinite(p.stats[stat]), 'player.stats.' + stat + ' is ' + p.stats[stat]);
+            expect(p.hp >= 0 && p.energy >= 0 && p.mp >= 0, 'negative vitals: hp ' + p.hp + ', energy ' + p.energy + ', mp ' + p.mp);
+            expect(p.hp <= p.maxHP() && p.energy <= p.maxEnergy(), 'vitals above their maximum: hp ' + p.hp + '/' + p.maxHP() + ', energy ' + p.energy + '/' + p.maxEnergy());
+        }
+        for (const el of [dom.document.body, ...dom.document.body.descendants()]) {
+            const own = el.childNodes.filter(n => typeof n === 'string').join(' ') + ' ' + [...el.attrs.values()].join(' ');
+            const bad = /NaN|undefined/.exec(own);
+            if (bad) fail('"' + bad[0] + '" on the page in <' + el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + ' class="' + el.className + '">: ' + own.trim().slice(0, 160));
+        }
+    }
+
+    // Let promises and timers run until the game is waiting on the player (or over).
+    async function settle() {
+        for (let i = 0; ; i++) {
+            await new Promise(setImmediate);
+            if (strayError) throw strayError;
+            if (dom.runNextTimer()) {
+                if (i > SETTLE_LIMIT) fail('timers never run dry');
+                continue;
+            }
+            await new Promise(setImmediate);
+            if (!dom.pendingTimers()) break;
+        }
+        expect(G.waiting || G.gameOver, 'the turn loop stalled in phase "' + G.phase + '": not waiting on the player and not over');
+        check();
+    }
+
+    // ---- Input ----
+    function clickHex(q, r) {
+        const { x, y } = G.hexToScreen(q, r);
+        dom.fire(canvas, 'mousedown', { clientX: x, clientY: y });
+        dom.fire(dom.window, 'mouseup', { clientX: x, clientY: y });
+    }
+    const hoverHex = (q, r) => { const { x, y } = G.hexToScreen(q, r); dom.fire(canvas, 'mousemove', { clientX: x, clientY: y }); };
+    const key = k => dom.fire(dom.window, 'keydown', { key: k });
+    const press = id => expect(dom.click($(id)) > 0, 'nothing handles a click on #' + id);
+
+    // ---- Dialogs ----
+    const dialogOpen = () => !hidden('dialog-overlay');
+    const dialogButtons = () => $('dialog-buttons').children;
+    const inDialog = selector => $('dialog-body').querySelector(selector);
+    const dialogTitle = () => $('dialog-title').textContent;
+
+    // Close whatever dialogs are up: spend any stat points a level-up offers,
+    // pick the first skill of a skill choice, else press the last button
+    // (Leave / Done / Continue / OK).
+    async function closeDialogs() {
+        for (let i = 0; dialogOpen(); i++) {
+            expect(i < 30, 'dialogs keep opening: "' + dialogTitle() + '"');
+            const statBtn = inDialog('button[data-stat]');
+            for (let n = 0; statBtn && G.player.statPoints > 0; n++) {
+                expect(n < 500, 'stat points never run out');
+                dom.click(statBtn);
+            }
+            const buttons = dialogButtons();
+            if (buttons.length) dom.click(buttons[buttons.length - 1]);
+            else dom.click(inDialog('.skill-choice') || fail('dialog "' + dialogTitle() + '" has no way out'));
+            await settle();
+        }
+    }
+
+    // Poke everything a shop or the Train dialog offers.
+    function workDialog() {
+        if (inDialog('.shop-item')) {
+            const row = inDialog('.shop-item[data-detail]');
+            if (row) {
+                dom.click(row);
+                expect(inDialog('[data-shop-info] .si-name'), 'clicking a shop row shows no item detail');
+            }
+            const buy = $('dialog-body').querySelectorAll('button[data-id]').find(b => !b.disabled);
+            if (buy) {
+                const id = buy.dataset.id;
+                dom.click(buy);
+                expect(G.player.inventory.includes(id), 'bought ' + id + ' but it is not in the inventory');
+            }
+            const equip = inDialog('button[data-shop-equip]');
+            if (equip) {
+                const id = equip.dataset.shopEquip;
+                dom.click(equip);
+                expect(Object.values(G.player.equipment).includes(id), 'the shop Equip button did not equip ' + id);
+            }
+            const sell = inDialog('button[data-sell]');
+            if (sell) {
+                const before = G.player.inventory.length;
+                dom.click(sell);
+                expect(G.player.inventory.length === before - 1, 'selling an item left the inventory at ' + G.player.inventory.length);
+            }
+            const sellAll = inDialog('button[data-sell-all-nm]');
+            if (sellAll) dom.click(sellAll);
+            const skill = $('dialog-body').querySelectorAll('button[data-buy-skill]').find(b => !b.disabled);
+            if (skill) {
+                dom.click(skill);
+                expect(G.player.learnedSkills.has(skill.dataset.buySkill), 'bought skill ' + skill.dataset.buySkill + ' but did not learn it');
+            }
+        }
+        if (inDialog('.train-row')) {
+            dom.click(inDialog('[data-row]') || fail('the Train dialog lists no skill'));
+            expect($('dialog-body').querySelector('.train-info').textContent.length > 0, 'the Train dialog shows no skill info');
+            for (const selector of ['[data-reduce]', '[data-advance]', '[data-advance]']) {
+                const arrow = inDialog(selector);   // re-queried: each arrow redraws the dialog
+                if (arrow) dom.click(arrow);
+            }
+            expect(G.player.freeSP() >= 0, 'training overspent skill points: ' + G.player.freeSP());
+        }
+        check();
+    }
+
+    // ---- Test setup helpers (these reach into game state on purpose) ----
+    const enemyAt = (q, r) => G.em.enemies.find(e => e.q === q && e.r === r);
+    const hexFree = h => {
+        const hex = G.world.getHex(h.q, h.r);
+        return hex && G.MOVEMENT_COST[hex.terrain] !== Infinity && !G.world.poiAt(h.q, h.r) && !enemyAt(h.q, h.r)
+            && !(h.q === G.player.q && h.r === G.player.r);
+    };
+    const ringAround = (q, r, dist) => G.hexesInRange(q, r, dist).filter(h => G.hexDistance(q, r, h.q, h.r) === dist);
+    const cleanSpace = h => hexFree(h) && G.world.getHex(h.q, h.r).terrain === G.TERRAIN.SPACE;
+
+    // Rift and Maw guardians are left alone: only their death opens a rift to sealing.
+    const isGuardian = e => G.world.pois.some(p => p.guardianId === e.id);
+    function clearEnemiesNear(q, r, radius) {
+        for (const e of [...G.em.enemies]) if (G.hexDistance(q, r, e.q, e.r) <= radius && !isGuardian(e)) G.em.remove(e);
+    }
+    async function teleport(q, r) {
+        G.player.q = q; G.player.r = r;
+        g('deselectPlayer(); targeting = null; refreshVision(); centerOn(player); render(); updateSkillBar();');
+        await settle();
+        await closeDialogs();      // first sight of the Unraveler opens one
+    }
+    // Stand on plain open space with room around, as near (q, r) as it comes.
+    const roomySpots = (q, r, maxDist, suits) => G.hexesInRange(q, r, maxDist)
+        .filter(h => suits(h) && G.hexNeighbors(h.q, h.r).filter(hexFree).length >= 4)
+        .sort((a, b) => G.hexDistance(q, r, a.q, a.r) - G.hexDistance(q, r, b.q, b.r));
+    async function standOnCleanSpace(q, r, maxDist) {
+        const chaos = G.world.pois.filter(p => p.type === G.POI.RIFT || p.type === G.POI.MAW);
+        const spots = roomySpots(q, r, maxDist, h => cleanSpace(h) && chaos.every(p => G.hexDistance(h.q, h.r, p.q, p.r) > 6));
+        expect(spots.length > 0, 'no open space within ' + maxDist + ' of ' + q + ',' + r);
+        await teleport(spots[0].q, spots[0].r);
+    }
+    // Stand on an unspoiled hex two steps or less from a starbase or outpost, with it in plain sight.
+    async function standBySettlement() {
+        const unspoiled = h => hexFree(h) && G.SHATTERED_VERSION[G.world.getHex(h.q, h.r).terrain] !== undefined;
+        for (const poi of G.world.pois.filter(p => p.type === G.POI.STARBASE || p.type === G.POI.OUTPOST)) {
+            for (const spot of roomySpots(poi.q, poi.r, 2, unspoiled)) {
+                await teleport(spot.q, spot.r);
+                if (G.world.visible.has(G.hexKey(poi.q, poi.r))) return;
+            }
+        }
+        fail('no settlement on the map has an unspoiled hex in sight of it');
+    }
+    const freeHexBeside = poi => G.hexNeighbors(poi.q, poi.r).find(hexFree) || fail('no free hex beside the ' + poi.type + ' at ' + poi.q + ',' + poi.r);
+    function castRestore() {
+        // The Train dialog may have left Restore latent or off the bar.
+        if (!G.player.activeSkills.has('restore')) g('setSkillActive("restore", true)');
+        if (!G.player.skills.includes('restore')) {
+            press('btn-skills');
+            dom.click($('skills-list').querySelector('[data-equip="restore"]') || fail('the Skills panel does not offer Restore for a slot'));
+            press('btn-collapse');
+        }
+        const slot = G.player.skills.indexOf('restore');
+        expect(slot >= 0, 'Restore is not on the skill bar');
+        const blocked = G.checkSkillUsage(G.SKILLS.restore);
+        expect(!blocked, 'the smoke test set up Restore badly: ' + blocked);
+        key(String(slot + 1));
+    }
+    // Put an enemy of a type on a free hex at an exact distance, in sight.
+    function placeEnemy(type, dist) {
+        const p = G.player;
+        const spot = ringAround(p.q, p.r, dist).find(h => hexFree(h) && G.world.visible.has(G.hexKey(h.q, h.r)) && G.world.hasLOS(p, h));
+        expect(spot, 'no free visible hex ' + dist + ' from the player at ' + p.q + ',' + p.r);
+        const enemy = G.em.spawn(type, spot.q, spot.r, spot.q, spot.r);
+        expect(enemy, 'EnemyManager.spawn made no "' + type + '"');
+        seenEnemies.add(type);
+        g('render()');
+        return enemy;
+    }
+    function shatterNeighbors(count) {
+        const done = [];
+        for (const n of G.hexNeighbors(G.player.q, G.player.r)) {
+            const hex = G.world.getHex(n.q, n.r);
+            if (done.length < count && hex && G.SHATTERED_VERSION[hex.terrain] !== undefined && !G.world.poiAt(n.q, n.r)) {
+                hex.terrain = G.SHATTERED_VERSION[hex.terrain];
+                done.push(hex);
+            }
+        }
+        expect(done.length === count, 'could not shatter ' + count + ' hexes next to the player');
+        return done;
+    }
+    const nearestPoi = type => G.world.pois.filter(p => p.type === type)
+        .sort((a, b) => G.hexDistance(G.player.q, G.player.r, a.q, a.r) - G.hexDistance(G.player.q, G.player.r, b.q, b.r))[0];
+
+    // ---- Turns ----
+    // One scripted player turn, then the enemy and spawn phases. The player is
+    // patched up first so the script, not the dice, decides when the run ends.
+    async function playTurn(name, actions) {
+        step = name;
+        expect(G.phase === 'player' && !G.gameOver, 'not the player\'s turn at the start of "' + name + '" (phase ' + G.phase + ')');
+        G.player.hp = G.player.maxHP();
+        G.player.energy = G.player.maxEnergy();
+        const startTurn = G.turn;
+        await actions();
+        await settle();
+        await closeDialogs();
+        if (G.threatOverlay) key(' ');
+        if (G.turn === startTurn) {
+            // End Turn reopens the dialog of a settlement, hermitage or derelict the player stands on instead.
+            const here = G.world.poiAt(G.player.q, G.player.r);
+            if (here && g('POI_DIALOGS')[here.type]) g('endTurn()'); else press('end-turn');
+            await settle();
+            await closeDialogs();
+        }
+        expect(!G.gameOver, 'the player died on turn ' + startTurn);
+        expect(G.turn === startTurn + 1, 'turn ' + startTurn + ' ended at turn ' + G.turn);
+        expect(G.phase === 'player', 'phase is "' + G.phase + '" after the enemy phase');
+        turnsPlayed++;
+    }
+
+    // ================= The run =================
+
+    try {
+    step = 'intro';
+    expect(!hidden('intro-overlay'), 'the intro overlay is not showing at boot');
+    expect($('intro-continue').disabled, 'Continue is enabled with no save');
+    press('intro-new');
+    await settle();
+    expect(hidden('intro-overlay') && G.turn === 1 && G.phase === 'player', 'New Game did not start a game');
+    expect(G.world.poiAt(G.player.q, G.player.r), 'the player does not start on a settlement');
+    expect(G.em.enemies.length > 0, 'a new game has no enemies');
+    const fauna = Object.keys(G.em.creatureDefs);
+    const pointblankFauna = fauna.filter(t => !G.enemyIsLongrange(G.em.getDef(t)));
+    const longrangeFauna = fauna.filter(t => G.enemyIsLongrange(G.em.getDef(t)));
+    expect(pointblankFauna.length > 0 && longrangeFauna.length > 0, 'the run has no point-blank or no long-range fauna');
+
+    await playTurn('panels, world map and a move', async () => {
+        const panels = { 'btn-char': 'char-panel', 'btn-skills': 'skills-panel', 'btn-inv': 'inv-panel' };
+        const fills = { 'char-panel': 'char-stats', 'skills-panel': 'skills-list', 'inv-panel': 'inv-list' };
+        const onlyOpen = id => Object.values(panels).every(p => hidden(p) === (p !== id));
+        for (const [btn, panel] of Object.entries(panels)) {
+            press(btn);
+            expect(onlyOpen(panel), btn + ' did not open only ' + panel);
+            expect($(fills[panel]).children.length > 0, panel + ' opened empty');
+            check();
+        }
+        press('btn-collapse');
+        expect(onlyOpen(null), 'the collapse button left a panel open');
+        press('btn-collapse');
+        expect(onlyOpen('inv-panel'), 'the collapse button did not reopen the last panel');
+        for (const [k, panel] of [['c', 'char-panel'], ['s', 'skills-panel'], ['i', 'inv-panel']]) {
+            key(k);
+            expect(onlyOpen(panel), 'key ' + k + ' did not open ' + panel);
+        }
+        key('Escape');
+        expect(onlyOpen(null), 'Escape left a panel open');
+        press('btn-map');
+        expect(G.showingWorldMap, 'the map button did not open the world map');
+        press('btn-map');
+        key('m');
+        expect(G.showingWorldMap, 'key m did not open the world map');
+        key('m');
+        expect(!G.showingWorldMap, 'the world map did not close');
+        press('log-pin-btn');
+        press('log-pin-btn');
+        check();
+
+        // A drag pans the map and is not a click.
+        const panX = g('panX');
+        dom.fire(canvas, 'mousedown', { clientX: 100, clientY: 100 });
+        dom.fire(canvas, 'mousemove', { clientX: 160, clientY: 130 });
+        dom.fire(dom.window, 'mouseup', { clientX: 160, clientY: 130 });
+        expect(g('panX') === panX + 60 && !G.selected, 'a drag did not pan the map by its length');
+        g('centerOn(player); render();');
+
+        const from = { q: G.player.q, r: G.player.r };
+        clickHex(from.q, from.r);
+        expect(G.selected && G.reachable && G.reachable.size > 0, 'clicking the player selected nothing to move to');
+        const target = [...G.reachable].map(([k, cost]) => ({ ...G.parseHexKey(k), cost }))
+            .filter(h => !G.world.poiAt(h.q, h.r)).sort((a, b) => a.cost - b.cost)[0];
+        // The hex moved onto carries one of each pickup.
+        Object.assign(G.world.getHex(target.q, target.r), { cargoCache: 3, pod: G.POD_ICONS[0], datacore: true, xenotechItem: true });
+        G.player.hp -= 5;
+        const had = { mp: G.player.mp, credits: G.player.credits, sp: G.player.sp, items: G.player.inventory.length, hp: G.player.hp };
+        hoverHex(target.q, target.r);
+        clickHex(target.q, target.r);
+        expect(G.player.q === target.q && G.player.r === target.r, 'the player did not move to ' + target.q + ',' + target.r);
+        expect(G.player.mp === had.mp - target.cost, 'a ' + target.cost + ' MP move left MP at ' + G.player.mp + ' from ' + had.mp);
+        expect(G.player.credits === had.credits + 3, 'a supply pod of 3 took credits from ' + had.credits + ' to ' + G.player.credits);
+        expect(G.player.hp > had.hp, 'a supply pod repaired nothing');
+        expect(G.player.sp === had.sp + 1, 'a datacore gave no skill point');
+        expect(G.player.inventory.length === had.items + 1, 'a xenotech prize hex gave no item');
+    });
+
+    await playTurn('point-blank shot', async () => {
+        await standOnCleanSpace(G.player.q, G.player.r, OPEN_SPACE_SEARCH);
+        clearEnemiesNear(G.player.q, G.player.r, 4);
+        const enemy = placeEnemy(pointblankFauna[0], 1);
+        hoverHex(enemy.q, enemy.r);
+        expect($('ctx-entity').textContent.length > 0, 'hovering an enemy shows nothing in the context bar');
+        clickHex(G.player.q, G.player.r);
+        expect(G.attackable && G.attackable.has(G.hexKey(enemy.q, enemy.r)), 'an adjacent enemy is not attackable');
+        const mp = G.player.mp;
+        clickHex(enemy.q, enemy.r);
+        expect(enemy.hp < enemy.maxHp || !G.em.enemies.includes(enemy), 'the point-blank shot did no damage');
+        expect(G.player.mp < mp, 'the point-blank shot cost no MP');
+    });
+
+    await playTurn('approach and fire', async () => {
+        await standOnCleanSpace(G.player.q, G.player.r, OPEN_SPACE_SEARCH);
+        clearEnemiesNear(G.player.q, G.player.r, 4);
+        const enemy = placeEnemy(pointblankFauna[0], 2);
+        key('a');
+        expect(G.targeting && G.targeting.skill === '__pointblank__' && G.targeting.validHexes.has(G.hexKey(enemy.q, enemy.r)),
+            'key a does not target an enemy two hexes away');
+        clickHex(enemy.q, enemy.r);
+        expect(enemy.hp < enemy.maxHp || !G.em.enemies.includes(enemy), 'the approach shot did no damage');
+        expect(!G.em.enemies.includes(enemy) || G.hexDistance(G.player.q, G.player.r, enemy.q, enemy.r) === 1, 'the player did not close with its target');
+    });
+
+    await playTurn('long-range shot', async () => {
+        await standOnCleanSpace(G.player.q, G.player.r, OPEN_SPACE_SEARCH);
+        clearEnemiesNear(G.player.q, G.player.r, 4);
+        press('btn-inv');
+        dom.click($('inv-list').querySelector('button[data-action="equip"][data-id="scrap_launcher"]') || fail('no Equip button for the Scrap Launcher'));
+        expect(G.player.equipment.weapon === 'scrap_launcher', 'the Scrap Launcher is not equipped');
+        expect(G.player.inventory.includes('worn_pulse_gun'), 'the old weapon did not go back to the inventory');
+        expect($('longrange-slot').style.display !== 'none', 'the long-range slot stays hidden with a launcher equipped');
+        dom.click($('inv-list').querySelector('button[data-action="unequip"][data-slot="armor"]') || fail('no Unequip button for the armor'));
+        expect(G.player.equipment.armor === null && G.player.inventory.includes('patched_plating'), 'Unequip left the armor on');
+        dom.click($('inv-list').querySelector('button[data-action="equip"][data-id="patched_plating"]'));
+        expect(G.player.equipment.armor === 'patched_plating', 'the armor did not go back on');
+        const enemy = placeEnemy(pointblankFauna[0], 2);
+        placeEnemy(longrangeFauna[0], 2);      // one that shoots back in the enemy phase
+        key('r');
+        dom.fire(canvas, 'contextmenu');
+        expect(!G.targeting, 'a right click did not cancel targeting');
+        press('longrange-slot');
+        expect(G.targeting && G.targeting.skill === '__longrange__' && G.targeting.validHexes.has(G.hexKey(enemy.q, enemy.r)),
+            'the long-range slot does not target an enemy two hexes away');
+        const mp = G.player.mp;
+        clickHex(enemy.q, enemy.r);
+        expect(enemy.hp < enemy.maxHp || !G.em.enemies.includes(enemy), 'the long-range shot did no damage');
+        expect(G.player.mp < mp, 'the long-range shot cost no MP');
+    });
+
+    await playTurn('Restore, cast from the Skills panel beside a settlement', async () => {
+        await standBySettlement();
+        clearEnemiesNear(G.player.q, G.player.r, 4);
+        const shattered = shatterNeighbors(2);
+        g('render()');
+        expect(G.player.skills[0] === 'restore', 'Restore is not in the first skill slot');
+        press('btn-skills');
+        dom.click($('skills-list').querySelector('[data-unequip="0"]') || fail('the Skills panel does not list slot 1'));
+        expect(G.player.skills[0] === null, 'clicking an equipped skill did not unslot it');
+        const restored = g('victory').hexesRestored;
+        dom.click($('skills-list').querySelector('[data-use="restore"]') || fail('Restore cannot be cast from the Skills panel'));
+        expect(shattered.every(h => G.UNSHATTERED_VERSION[h.terrain] === undefined), 'Restore left a shattered hex');
+        expect(g('victory').hexesRestored === restored + 2, 'Restore did not count its two hexes');
+        // The settlement nearby offers a reward for the mended space.
+        expect(dialogOpen() && dialogButtons().length === 2, 'no settlement offered a reward for restored space');
+        const credits = G.player.credits;
+        dom.click(dialogButtons()[0]);
+        expect(G.player.credits > credits, 'accepting the settlement reward paid nothing');
+        await settle();
+        await closeDialogs();
+        dom.click($('skills-list').querySelector('[data-equip="restore"]') || fail('the Skills panel does not offer Restore for a slot'));
+        expect(G.player.skills[0] === 'restore', 'clicking a learned skill did not slot it');
+        press('btn-collapse');
+    });
+
+    await playTurn('level up', async () => {
+        const level = G.player.level;
+        g('gainXP(xpForLevel(player.level + 1))');
+        expect(G.player.level === level + 1 && G.player.statPoints > 0, 'enough XP did not raise the level');
+        await settle();
+        const statBtn = dialogOpen() && inDialog('button[data-stat]');
+        expect(statBtn, 'levelling up opened no stat dialog');
+        const points = G.player.statPoints, stat = statBtn.dataset.stat, value = G.player.stats[stat];
+        dom.click(statBtn);
+        expect(G.player.stats[stat] === value + 1 && G.player.statPoints === points - 1, 'the stat dialog did not spend a point');
+        expect($('alloc-' + stat).textContent === String(value + 1), 'the stat dialog did not show the new ' + stat);
+        check();
+        dom.click(dialogButtons()[dialogButtons().length - 1]);     // Done, with points left over
+        await settle();
+        press('btn-char');
+        for (let i = 0; G.player.statPoints > 0; i++) {
+            expect(i < 50, 'the Character panel never spends the last stat points');
+            dom.click($('char-stats').querySelector('.plus-btn') || fail('the Character panel offers no + with points to spend'));
+        }
+        expect(!$('char-stats').querySelector('.plus-btn'), 'the Character panel still offers + with no points left');
+        press('btn-collapse');
+    });
+
+    // ---- Every button of every place ----
+    // A place is visited once per button. pick(labels) names the one to press
+    // this visit; the visit returns the label pressed.
+    async function visit(poi, pick) {
+        let pressed = null;
+        await playTurn(poi.type + ' dialog', async () => {
+            G.player.credits = Math.max(G.player.credits, 2000);
+            clearEnemiesNear(poi.q, poi.r, 4);
+            await teleport(poi.q, poi.r);
+            if (!dialogOpen()) press('end-turn');
+            expect(dialogOpen(), 'End Turn on a ' + poi.type + ' opened no dialog');
+            expect(dialogTitle().length > 0 && $('dialog-body').textContent.length > 0, 'the ' + poi.type + ' dialog is blank');
+            check();
+            const buttons = dialogButtons();
+            const labels = buttons.map(b => b.textContent);
+            pressed = pick(labels);
+            step = poi.type + ' dialog, button "' + pressed + '"';
+            dom.click(buttons[labels.indexOf(pressed)] || fail('the ' + poi.type + ' dialog has no button "' + pressed + '" among ' + labels.join(' / ')));
+            await settle();
+            if (dialogOpen()) workDialog();
+        });
+        return pressed;
+    }
+    const visited = [];
+    const buttonsPressed = {};
+    for (const type of [G.POI.STARBASE, G.POI.OUTPOST, G.POI.HERMITAGE]) {
+        const poi = nearestPoi(type);
+        expect(poi, 'the map has no ' + type);
+        visited.push(type);
+        // Press whatever has not been pressed yet (a hermitage's Learn button is gone once used).
+        const done = buttonsPressed[type] = [];
+        for (let more = true; more;) {
+            expect(done.length < 10, 'the ' + type + ' dialog never runs out of buttons');
+            more = false;
+            await visit(poi, labels => {
+                const fresh = labels.filter(l => !done.includes(l));
+                more = fresh.length > 1;
+                done.push(fresh[0] || labels[labels.length - 1]);
+                return done[done.length - 1];
+            });
+        }
+    }
+    expect(buttonsPressed[G.POI.STARBASE].length === 5 && buttonsPressed[G.POI.OUTPOST].length === 3 && buttonsPressed[G.POI.HERMITAGE].length >= 3,
+        'the settlement dialogs offered ' + JSON.stringify(buttonsPressed));
+    const derelict = nearestPoi(G.POI.DERELICT);
+    if (derelict) {
+        visited.push(G.POI.DERELICT);
+        // Search until it is explored (things stir, then the loot), search the
+        // quiet wreck once more, then take the last button (Leave or Continue).
+        for (let i = 0; derelict.derelictState !== 'explored'; i++) {
+            expect(i < 8, 'the derelict is still "' + derelict.derelictState + '" after ' + i + ' searches');
+            await visit(derelict, labels => labels[0]);
+        }
+        await visit(derelict, labels => labels[0]);
+        await visit(derelict, labels => labels[labels.length - 1]);
+    }
+    const beacon = nearestPoi(G.POI.BEACON);
+    if (beacon) {
+        visited.push(G.POI.BEACON);
+        await playTurn('beacon', async () => {
+            clearEnemiesNear(beacon.q, beacon.r, 4);
+            await teleport(beacon.q, beacon.r);
+            press('end-turn');
+            expect(dialogOpen() && G.player.learnedSkills.has(beacon.skill), 'the beacon did not teach ' + beacon.skill);
+            expect(!G.world.pois.includes(beacon), 'the beacon was not consumed');
+        });
+    }
+
+    await playTurn('skill choice and a hermit\'s gift', async () => {
+        const known = G.player.learnedSkills.size, items = G.player.inventory.length;
+        g('showSkillChoiceDialog()');
+        dom.click((dialogOpen() && inDialog('.skill-choice')) || fail('the skill choice offered nothing to learn'));
+        expect(G.player.learnedSkills.size === known + 1 && !dialogOpen(), 'choosing a skill did not teach it');
+        g('giveHermitageGift()');
+        expect(dialogOpen() && G.player.inventory.length === items + 1, 'the hermit\'s gift did not arrive');
+    });
+
+    // ---- Every xenotech special: a weapon fired, armor and a device worn under fire ----
+    // Items come from the game's own roller, rolled until each special has turned up.
+    function rollOneOfEach(category, effects) {
+        const wanted = new Set(effects.map(e => e.special));
+        const found = new Map();
+        for (let rolls = 0; found.size < wanted.size; rolls++) {
+            expect(rolls < 5000, 'rolling ' + category + ' items never produced: ' + [...wanted].filter(s => !found.has(s)).join(', '));
+            const item = G.rollXenotechItem(category);
+            if (wanted.has(item.special) && !found.has(item.special)) found.set(item.special, item);
+        }
+        return [...found.values()];
+    }
+    const enemyTypes = [...Object.values(G.ENEMY_TYPE), ...fauna];
+    const weapons = [...rollOneOfEach('pointblank', G.POINTBLANK_EFFECTS), ...rollOneOfEach('longrange', G.LONGRANGE_EFFECTS)];
+    const armors = rollOneOfEach('armor', G.ARMOR_EFFECTS);
+    const devices = rollOneOfEach('device', G.DEVICE_EFFECTS);
+    const fortify = () => {
+        // Tough enough to stand next to anything for a turn, and never short of energy.
+        G.player.stats.hull = Math.max(G.player.stats.hull, 60);
+        G.player.stats.reactor = Math.max(G.player.stats.reactor, 30);
+        G.player.hp = G.player.maxHP();
+        G.player.energy = G.player.maxEnergy();
+        G.player.credits = Math.max(G.player.credits, 2000);
+    };
+    function equipThroughPanel(item) {
+        if (Object.values(G.player.equipment).includes(item.id)) return;
+        if (!G.player.inventory.includes(item.id)) G.player.inventory.push(item.id);
+        press('btn-inv');
+        dom.click($('inv-list').querySelector('button[data-action="equip"][data-id="' + item.id + '"]') || fail('no Equip button for ' + item.id));
+        expect(G.player.equipment[item.slot] === item.id, 'the Inventory panel did not equip ' + item.id);
+    }
+    for (const [i, weapon] of weapons.entries()) {
+        const worn = [weapon, armors[i % armors.length], devices[i % devices.length]];
+        await playTurn('gear ' + worn.map(item => item.special).join(' + '), async () => {
+            await standOnCleanSpace(G.player.q, G.player.r, OPEN_SPACE_SEARCH);
+            clearEnemiesNear(G.player.q, G.player.r, 4);
+            worn.forEach(equipThroughPanel);
+            press('btn-char');
+            fortify();
+            g('refreshVision(); render(); updateSkillBar();');
+            await settle();
+            await closeDialogs();      // a Maw-revealing device shows the Unraveler
+            check();
+            const adjacent = placeEnemy(G.ENEMY_TYPE.VOID_STALKER, 1);
+            placeEnemy(pointblankFauna[i % pointblankFauna.length], 1);
+            const distant = placeEnemy(longrangeFauna[i % longrangeFauna.length], 2);
+            placeEnemy(enemyTypes[i % enemyTypes.length], 3);      // one that has to close in, in plain sight
+            const target = weapon.type === 'longrange' ? distant : adjacent;
+            target.hp = 1;             // the shot kills, so on-kill specials fire too
+            press('btn-map');          // the world map, with enemies in sight
+            press('btn-map');
+            if (weapon.type === 'longrange') {
+                key('r');
+                expect(G.targeting && G.targeting.validHexes.has(G.hexKey(target.q, target.r)), 'a ' + weapon.special + ' launcher cannot target two hexes away');
+            } else {
+                clickHex(G.player.q, G.player.r);
+                expect(G.attackable && G.attackable.has(G.hexKey(target.q, target.r)), 'a ' + weapon.special + ' gun cannot attack an adjacent enemy');
+            }
+            clickHex(target.q, target.r);
+            expect(target.hp < target.maxHp || !G.em.enemies.includes(target), 'firing a ' + weapon.special + ' weapon did no damage');
+            check();
+        });
+    }
+
+    // ---- Every skill, with every kind of enemy alongside ----
+    const starbase = nearestPoi(G.POI.STARBASE);
+    const watched = () => JSON.stringify([G.player.q, G.player.r, G.player.hp, G.player.energy, G.player.mp, G.player.credits, G.player.xp,
+        G.player.sp, G.player.statPoints, G.player.warpShieldTurns, G.player.reflectTurns, G.player.evadeSkillBonus, G.turn,
+        G.player.learnedSkills.size, G.world.revealed.size, G.world.pois.length, !!G.threatOverlay, dialogOpen(),
+        G.em.enemies.map(e => [e.q, e.r, e.hp, e.burnDamage, e.defReduction, e.stunnedNextTurn]),
+        [...G.world.hexes.values()].reduce((sum, h) => sum + h.terrain + (h.cargoCache || 0), 0)]);
+    // Commission Platform goes first, so the platform has the rest of the run to finish building.
+    const skillIds = ['platform', ...Object.keys(G.SKILLS).filter(id => id !== 'restore' && id !== 'return' && id !== 'platform')];
+    for (const [i, id] of skillIds.entries()) {
+        const skill = G.SKILLS[id];
+        await playTurn('skill ' + id, async () => {
+            fortify();
+            if (id === 'starbase_barrage') {
+                clearEnemiesNear(starbase.q, starbase.r, 4);
+                await teleport(starbase.q, starbase.r);
+                await closeDialogs();
+            } else {
+                if (id === 'platform') await standBySettlement();
+                else await standOnCleanSpace(G.player.q, G.player.r, OPEN_SPACE_SEARCH);
+                clearEnemiesNear(G.player.q, G.player.r, 4);
+            }
+            press('btn-skills');
+
+            // Make room: skill points and a hotbar slot for the skill under test.
+            for (const other of [...G.player.activeSkills]) {
+                if (other !== id && other !== 'restore' && !G.SKILLS[other].freeAttune) g('setSkillActive(' + JSON.stringify(other) + ', false)');
+            }
+            if (!G.player.skills.includes(id) && !G.player.skills.includes(null)) G.player.skills[G.player.skills.length - 1] = null;
+            if (!G.player.learnedSkills.has(id)) g('learnSkill(' + JSON.stringify(id) + ', { active: true })');
+            if (!G.player.activeSkills.has(id)) g('setSkillActive(' + JSON.stringify(id) + ', true)');
+            if (!G.player.skills.includes(id)) g('autoEquipIfActive(' + JSON.stringify(id) + '); updateSkillBar();');
+            const slot = G.player.skills.indexOf(id);
+            expect(slot >= 0, id + ' was learned active but is in no skill slot');
+
+            const combat = (skill.usage || G.SKILL_USAGE.ANYTIME) === G.SKILL_USAGE.ANYTIME;
+            if (combat) {
+                const adjacent = placeEnemy(enemyTypes[i % enemyTypes.length], 1);
+                placeEnemy(enemyTypes[(i + Math.floor(enemyTypes.length / 2)) % enemyTypes.length], 2);
+                if (id === 'execute') adjacent.hp = 1;
+                await settle();
+                await closeDialogs();      // the Unraveler's first-sight dialog
+            }
+            if (id === 'salvage') shatterNeighbors(2);
+            if (id === 'channel') G.player.energy = 0;     // Reroute Power has nothing to do on a full reactor
+            g('render(); updateSkillBar();');
+            const blocked = G.checkSkillUsage(skill);
+            expect(!blocked, 'the smoke test set up ' + id + ' badly: ' + blocked);
+
+            const before = watched();
+            key(String(slot + 1));
+            if (G.targeting) {
+                expect(G.targeting.skill === id, 'casting ' + id + ' is targeting ' + G.targeting.skill);
+                const targets = [...G.targeting.validHexes].map(k => G.parseHexKey(k));
+                expect(targets.length > 0, id + ' entered targeting with nothing to target');
+                const target = targets.find(h => enemyAt(h.q, h.r)) || targets[0];
+                clickHex(target.q, target.r);
+                expect(!G.targeting, id + ' is still targeting after its target was clicked');
+            }
+            await settle();
+            (watched() !== before ? cast : inert).push(id);
+            check();
+        });
+    }
+    expect(inert.length === 0, 'these skills did nothing when cast: ' + inert.join(', '));
+
+    await playTurn('a finished platform fires on chaos', async () => {
+        const platform = G.world.pois.find(p => p.type === G.POI.PLATFORM_BUILD || p.type === G.POI.PLATFORM);
+        expect(platform, 'Commission Platform left no platform on the map');
+        if (platform.type === G.POI.PLATFORM_BUILD) {      // the build roll has not come up yet: finish it by hand
+            platform.type = G.POI.PLATFORM;
+            G.world.getHex(platform.q, platform.r).poi = G.POI.PLATFORM;
+        }
+        clearEnemiesNear(platform.q, platform.r, 6);
+        await teleport(platform.q, platform.r);
+        placeEnemy(G.ENEMY_TYPE.VOID_STALKER, 2);
+        const kills = g('victory').platformKills, turn = G.turn;
+        press('end-turn');
+        await settle();
+        expect(G.turn === turn + 1, 'End Turn did nothing on a platform hex');
+        expect(g('victory').platformKills === kills + 1, 'the platform did not fire on a chaos enemy in range');
+    });
+    expect(turnsPlayed >= MIN_TURNS, 'only ' + turnsPlayed + ' turns were played');
+    for (const type of enemyTypes) expect(seenEnemies.has(type), 'enemy type ' + type + ' never took the field');
+
+    // ---- Save, load, and the loaded game is the saved one ----
+    step = 'save and load';
+    await standOnCleanSpace(G.player.q, G.player.r, OPEN_SPACE_SEARCH);
+    const snapshot = () => JSON.stringify({
+        q: G.player.q, r: G.player.r, hp: G.player.hp, energy: G.player.energy, mp: G.player.mp, turn: G.turn,
+        credits: G.player.credits, xp: G.player.xp, level: G.player.level, sp: G.player.sp, stats: G.player.stats,
+        equipment: G.player.equipment, inventory: G.player.inventory, skills: G.player.skills,
+        learned: [...G.player.learnedSkills].sort(), active: [...G.player.activeSkills].sort(),
+        enemies: G.em.enemies.map(e => [e.id, e.type, e.q, e.r, e.hp]),
+        pois: G.world.pois.map(p => [p.type, p.q, p.r]), revealed: G.world.revealed.size,
+    });
+    g('saveGame()');
+    const saved = snapshot();
+    const savedRaw = dom.globals.localStorage.getItem(G.SAVE_KEY);
+    expect(savedRaw, 'saveGame() wrote nothing under ' + G.SAVE_KEY);
+    const savedTurn = G.turn;
+    // Wreck the live game, so only a real load can bring it back.
+    G.player.hp = 1; G.player.credits = 0; G.player.q += 1; G.player.inventory.length = 0;
+    clearEnemiesNear(G.player.q, G.player.r, 30);
+    g('turn = 9999; showIntro();');
+    expect(!hidden('intro-overlay') && !$('intro-continue').disabled, 'Continue is disabled with a current save');
+    press('intro-continue');
+    await settle();
+    expect(hidden('intro-overlay') && G.turn === savedTurn && G.phase === 'player', 'Continue did not load the game');
+    const loaded = snapshot();
+    if (loaded !== saved) {
+        const a = JSON.parse(saved), b = JSON.parse(loaded);
+        const differing = Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+        fail('the loaded game differs from the saved one in: ' + differing.map(k => k + ' (' + JSON.stringify(a[k]).slice(0, 60) + ' -> ' + JSON.stringify(b[k]).slice(0, 60) + ')').join(', '));
+    }
+    g('saveGame()');
+    const resaved = dom.globals.localStorage.getItem(G.SAVE_KEY);
+    if (resaved !== savedRaw) {
+        const a = JSON.parse(savedRaw), b = JSON.parse(resaved);
+        fail('saving the loaded game writes a different save; sections that differ: ' + Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).join(', '));
+    }
+    await playTurn('a turn after loading', async () => {
+        clickHex(G.player.q, G.player.r);
+        expect(G.selected, 'the loaded game does not take a click');
+    });
+
+    step = 'a save from another version';
+    const current = dom.globals.localStorage.getItem(G.SAVE_KEY);
+    dom.globals.localStorage.setItem(G.SAVE_KEY, JSON.stringify({ ...JSON.parse(current), version: -1 }));
+    g('showIntro()');
+    expect($('intro-continue').disabled, 'Continue is enabled for a save from another version');
+    dom.globals.localStorage.setItem(G.SAVE_KEY, current);
+    $('intro-overlay').classList.add('hidden');
+    check();
+
+    // ---- The way home: seal a rift, seal the Maw, claim the RETURN beacon ----
+    // Restore seals by chance, so each seal takes as many turns as the dice ask.
+    async function sealWithRestore(poi) {
+        for (let tries = 1; !poi.closed; tries++) {
+            expect(tries <= 80, 'Restore never sealed the ' + poi.type);
+            await playTurn('seal the ' + poi.type + ', try ' + tries, async () => {
+                // A guardian may have come back through since the last try.
+                const guardian = G.em.enemies.find(e => e.id === poi.guardianId);
+                if (guardian) await killForReal(guardian);
+                expect(poi.guardianDefeated, 'killing its guardian did not open the ' + poi.type + ' to sealing');
+                clearEnemiesNear(poi.q, poi.r, 5);
+                if (G.hexDistance(G.player.q, G.player.r, poi.q, poi.r) !== 1) {
+                    const spot = freeHexBeside(poi);
+                    await teleport(spot.q, spot.r);
+                }
+                g('render(); updateSkillBar();');
+                castRestore();
+                expect(poi.closed || dialogOpen(), 'Restore beside an open ' + poi.type + ' neither sealed it nor said why');
+            });
+        }
+    }
+    async function killForReal(enemy) {
+        G.killEnemy(enemy, {});
+        await settle();
+        await closeDialogs();
+    }
+    step = 'seal a rift';
+    // A rift whose guardian the re-forming Unraveler took the place of has none
+    // to kill until a new one comes through: pick one that is guarded or ready.
+    const rift = G.world.pois.find(p => p.type === G.POI.RIFT && !p.closed
+        && (p.guardianDefeated || G.em.enemies.some(e => e.id === p.guardianId)));
+    expect(rift, 'no open rift on the map has a guardian to kill');
+    const sealedBefore = G.world.riftsClosed;
+    await sealWithRestore(rift);
+    expect(G.world.riftsClosed === sealedBefore + 1 && G.world.getHex(rift.q, rift.r).terrain === G.TERRAIN.NEBULA,
+        'the sealed rift did not settle into nebula');
+
+    step = 'close the other rifts and kill the Unraveler';
+    for (const other of G.world.pois.filter(p => p.type === G.POI.RIFT && !p.closed)) {
+        G.closeRift(other);
+        await settle();
+        await closeDialogs();
+    }
+    for (let i = 0; ; i++) {
+        const unraveler = G.em.enemies.find(e => e.type === G.ENEMY_TYPE.UNRAVELER);
+        if (!unraveler) break;
+        expect(i < 200, 'the Unraveler keeps coming back');
+        await killForReal(unraveler);
+    }
+    const maw = nearestPoi(G.POI.MAW);
+    expect(maw && maw.guardianDefeated, 'the Unraveler is dead but the Maw is not open to sealing');
+    await sealWithRestore(maw);
+    const returnBeacon = G.world.pois.find(p => p.type === G.POI.BEACON && p.skill === 'return');
+    expect(returnBeacon, 'sealing the Maw left no RETURN beacon');
+    expect(G.hexDistance(maw.q, maw.r, returnBeacon.q, returnBeacon.r) <= 3, 'the RETURN beacon fell far from the Maw');
+    await playTurn('claim the RETURN beacon', async () => {
+        clearEnemiesNear(returnBeacon.q, returnBeacon.r, 4);
+        await teleport(returnBeacon.q, returnBeacon.r);
+        if (!dialogOpen()) press('end-turn');
+        expect(G.player.learnedSkills.has('return'), 'the RETURN beacon did not teach RETURN');
+    });
+
+    // ---- RETURN wins the run ----
+    step = 'RETURN';
+    await standOnCleanSpace(starbase.q, starbase.r, OPEN_SPACE_SEARCH);     // far from the Maw's broken space
+    clearEnemiesNear(G.player.q, G.player.r, 4);
+    G.player.energy = G.player.maxEnergy();
+    expect(G.player.activeSkills.has('return'), 'RETURN did not come active when learned');
+    g('activateSkill("return")');
+    expect(dialogOpen() && dialogButtons().length === 2, 'RETURN did not ask for confirmation');
+    dom.click(dialogButtons()[1]);
+    await settle();
+    expect(G.gameOver && G.gameWon && !hidden('endgame-overlay'), 'confirming RETURN did not end the run in victory');
+    expect($('endgame-body').textContent.length > 0, 'the endgame screen is blank');
+    expect(dom.globals.localStorage.getItem(G.SAVE_KEY) === null, 'the save outlived the end of the run');
+
+    // ---- A new game from the endgame screen, and a defeat ----
+    step = 'new game after the end';
+    press('endgame-newgame');
+    await settle();
+    expect(!G.gameOver && G.turn === 1 && hidden('endgame-overlay') && G.phase === 'player', 'New Game on the endgame screen did not start a game');
+    await playTurn('first turn of the second game', async () => {});
+
+    step = 'defeat';
+    for (let i = 0; !G.gameOver; i++) {
+        expect(i < 200, 'the player cannot be killed');
+        g('dealDamageToPlayer(100000, "smoke test", {})');     // a hit can be evaded
+    }
+    await settle();
+    expect(G.gameOver && !G.gameWon && !hidden('endgame-overlay') && G.player.hp === 0, 'a lethal hit did not end the run in defeat');
+    press('new-game');     // the HUD button; the stub's confirm() says yes
+    await settle();
+    expect(!G.gameOver && G.turn === 1, 'the New button did not start a game');
+
+    return { seed, turns: turnsPlayed, skills: cast.length, enemies: seenEnemies.size, places: visited };
+    } catch (err) {
+        err.message = 'seed ' + seed + ', step "' + step + '": ' + err.message;
+        throw err;
+    }
+}
+
+async function main() {
+    const seeds = process.argv.slice(2).map(Number);
+    const results = [];
+    for (const seed of seeds.length ? seeds : DEFAULT_SEEDS) {
+        results.push(await playSeed(seed));
+        const r = results[results.length - 1];
+        console.log('  seed ' + r.seed + ': ' + r.turns + ' turns, ' + r.skills + ' skills cast, ' + r.enemies + ' enemy types met, visited ' + r.places.join('/'));
+    }
+    await new Promise(setImmediate);
+    if (strayError) throw strayError;
+    console.log('smoke ok: ' + SCRIPTS.length + ' scripts booted and played through ' + results.reduce((n, r) => n + r.turns, 0)
+        + ' turns over seeds ' + results.map(r => r.seed).join(', '));
+}
+
+main().catch(err => {
+    console.error('smoke FAILED: ' + (err && err.stack || err));
+    process.exit(1);
+});

@@ -1,0 +1,27 @@
+Score:   55
+ID: losblockers-7jds
+Created: 2026-11-29T21:43:46Z
+Updated: 2026-11-29T21:43:46Z
+
+Terrain that blocks movement or line of fire in space (a star, a planet, a dense rock wall). The port removed water and mountains, so the map has no chokepoints and nothing to hide behind; hasLOS is kept as a single hook for this. Open: what the feature is, how common, and whether a skill crosses it the way the skips crossed water.
+----
+Score:   50
+ID: openmaptune-zvcb
+Created: 2026-11-29T21:43:46Z
+Updated: 2026-11-29T21:43:46Z
+
+Retune population for the open map. With water gone about a third more of the map is passable while FAUNA_THREAT_CAP, CHAOS_THREAT_CAP and POI counts are unchanged, so encounters are thinner and the start may be farther from help. Playtest first, then halve or double.
+----
+Score:   45
+ID: rangereturn-vurn
+Created: 2026-11-29T21:43:46Z
+Updated: 2026-11-29T21:43:46Z
+
+Return fire by range instead of by adjacency: a surviving target answers any shot taken from inside its own range. Would unify point-blank and long-range into one rule and make outranging the enemy the core skill, but it weakens long-range builds against shooters and needs a balance pass.
+----
+Score:   35
+ID: oldnames-ueut
+Created: 2026-11-29T22:32:32Z
+Updated: 2026-11-29T22:32:32Z
+
+A few identifiers kept fantasy or old-mechanic names after the port: blink_ring, rift_jewel, chaos_circlet, energy_signet, SMITHS, eatPod, log_food, sage_* text keys, the hex field elevation and HEIGHTMAP_*. Their display names are already space-themed. Open: whether to rename them for consistency (needs a SAVE_VERSION bump for the item specials).

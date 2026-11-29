@@ -1,0 +1,718 @@
+'use strict';
+// enemy_ai.js — Per-behavior enemy AI classes and round orchestration.
+//
+// One AI subclass per enemy behavior bucket; aiFor(behavior) picks the AI.
+// Adding a new class of enemy means writing a new AI subclass and adding
+// one entry to BEHAVIOR_AI — no changes to runEnemyAiPhase needed.
+//
+// The ctx passed to runEnemyAiPhase must supply (mirrors actions.js pattern):
+//   state (live getters):    player, world, em, victory, sound
+//   predicates (functions):  combatAlerted, isGameOver, playerInAsteroids, playerTerrain
+//   combat math (functions): enemyPointblankAttack, enemyLongrangeAttack, enemyDefense,
+//                            enemyEffectiveMaxHp, enemyOnCorruptedTerrain
+//   side-effects (callbacks): dealDamageToPlayer, killEnemy, gainXP,
+//                             logCombat, render, animDelay, tickPlatforms,
+//                             advanceTurn
+
+
+// ================================================================
+// Maw distance field — owned here because spawn weighting and chaos
+// scaling both key off it. Index.js reads via the exports below.
+// ================================================================
+
+let mawDistances = null;
+let mawMaxDist = 1;
+
+function computeMawDistances(world) {
+    const maw = world.pois.find(p => p.type === POI.MAW);
+    if (!maw) { mawDistances = new Map(); mawMaxDist = 1; return; }
+    const mawHex = world.getHex(maw.q, maw.r);
+    mawDistances = bfsHexes(mawHex, world.hexes, hex => {
+        const c = MOVEMENT_COST[hex.terrain];
+        return c === undefined ? Infinity : c;
+    }, Infinity);
+    mawMaxDist = 1;
+    for (const cost of mawDistances.values()) {
+        if (cost > mawMaxDist) mawMaxDist = cost;
+    }
+}
+
+// Peak creature tier at a hex: ramps linearly from NUM_CREATURE_TIERS-1 at the Maw
+// to 0 at the far edge. Hexes disconnected from the Maw default to peak 0 (easiest).
+function mawDistancePeak(q, r) {
+    if (!mawDistances || mawMaxDist <= 0) return 0;
+    const dist = mawDistances.get(hexKey(q, r));
+    if (dist === undefined) return 0;
+    const t = Math.min(1, dist / mawMaxDist);
+    return (NUM_CREATURE_TIERS - 1) * (1 - t);
+}
+
+function mawProximityBonus(q, r) {
+    if (!mawDistances) return { attack: 0, defense: 0, hp: 0 };
+    const dist = mawDistances.get(hexKey(q, r));
+    if (dist === undefined) return { attack: 0, defense: 0, hp: 0 };
+    const threshold = mawMaxDist * MAW_PROXIMITY_FRACTION;
+    if (dist > threshold) return { attack: 0, defense: 0, hp: 0 };
+    const t = 1 - dist / threshold;
+    return {
+        attack: Math.round(MAW_PROXIMITY_ATTACK * t),
+        defense: Math.round(MAW_PROXIMITY_DEFENSE * t),
+        hp: Math.round(MAW_PROXIMITY_HP * t)
+    };
+}
+
+// Spawn picker: closer to the Maw → tougher creatures, packs scale to player attack.
+// Pack size: bellCurve(playerAttack) / creature.attack — strong creatures spawn alone,
+// weak ones swarm.
+function pickSpawnPack(q, r, player, em) {
+    const peak = mawDistancePeak(q, r);
+    const type = Rando.weighted(spawnTierWeights(em.creatureDefs, peak));
+    const def = em.getDef(type);
+    const playerAttack = player.pointblankDamage(false);
+    const roll = Rando.bellCurve(playerAttack);
+    const packSize = Math.max(1, Math.ceil(roll / def.attack));
+    return { type, packSize };
+}
+
+// ================================================================
+// Pointblank replies — what the player's gear does back to an enemy that
+// has just hit them point-blank on its own turn (EnemyAI.doEnemyPointblank). One
+// entry per item special, run in order while both sides still stand.
+// Every reply is a strike of weapon + Assault: an entry says only how
+// strong its strike is (`strength`, from the full-strength roll and
+// the item carrying the special) and what it logs. runPointblankReply does
+// the rest. A new reply effect is a new entry here; no call site changes.
+// ================================================================
+
+const POINTBLANK_REPLIES = [
+    {
+        // Counter Mastery: a full-strength shot back.
+        special: 'counter_mastery',
+        strength(rolled, item) { return rolled; },
+        logLine(dmg) { return say('log_counter_mastery', { dmg }); },
+    },
+    {
+        // Riposte: the lighter sibling, half a strike plus the weapon's riposteDamage.
+        special: 'riposte',
+        strength(rolled, item) { return Math.floor(rolled / RIPOSTE_DIVISOR) + item.riposteDamage; },
+        logLine(dmg) { return say('log_riposte', { dmg }); },
+    },
+];
+
+// One reply strike: roll weapon + Assault, let the reply set its strength, take
+// off the enemy's defense (never below 1 damage) and kill the enemy at 0 HP.
+// `item` is the equipped item that carries the reply's special.
+function runPointblankReply(reply, item, enemy, def, ctx) {
+    const { player } = ctx;
+    const pWep = player.weapon();
+    const rolled = Rando.bellCurve((pWep ? pWep.damage : 1) + player.stats.assault);
+    const actualDmg = Math.max(1, reply.strength(rolled, item) - ctx.enemyDefense(enemy, def));
+    enemy.hp -= actualDmg;
+    ctx.logCombat(reply.logLine(actualDmg), 'log-dmg');
+    ctx.sound.hitEnemy();
+    if (enemy.hp <= 0) ctx.killEnemy(enemy, {});
+}
+
+// ================================================================
+// EnemyAI base — shared helpers for all per-enemy turn handlers.
+// Subclasses override takeTurn(enemy, def, occupied, ctx).
+// ================================================================
+
+class EnemyAI {
+    async takeTurn(enemy, def, occupied, ctx) {
+        throw new Error('EnemyAI.takeTurn() not implemented');
+    }
+
+    enemyIsVisible(enemy, prevKey, ctx) {
+        const world = ctx.world;
+        const fogVisible = world.visible.has(prevKey) || world.visible.has(hexKey(enemy.q, enemy.r));
+        // Only animate moves the player can actually see on screen — fog-visible
+        // but off-screen units (e.g. revealed by the chaos compass) shouldn't
+        // each cost an animation frame.
+        return fogVisible && ctx.onScreen(enemy.q, enemy.r);
+    }
+
+    async animateMove(enemy, prevKey, ctx) {
+        if (!this.enemyIsVisible(enemy, prevKey, ctx)) return;
+        await ctx.animDelay(80);
+        ctx.render();
+    }
+
+    // Asteroids stealth: drop aggro range by ASTEROIDS_STEALTH unless the player has
+    // already alerted combat (and is within ALERT_RADIUS).
+    asteroidsModifiedAggro(enemy, aggro, ctx) {
+        if (!ctx.playerInAsteroids()) return aggro;
+        const dist = hexDistance(enemy.q, enemy.r, ctx.player.q, ctx.player.r);
+        if (ctx.combatAlerted() && dist <= ALERT_RADIUS) return aggro;
+        return Math.max(1, aggro - ASTEROIDS_STEALTH);
+    }
+
+    baseAggro(def, ctx) {
+        let aggro = def.aggroRange || def.detectRange || 0;
+        if (ctx.player.equipped('threat_shroud')) aggro = Math.max(1, aggro - THREAT_SHROUD_REDUCTION);
+        return aggro;
+    }
+
+    enemyCanLongrangeAttack(enemy, def, dist, ctx) {
+        return enemyIsLongrange(def) && dist > 1 && dist <= def.range
+            && ctx.world.hasLOS(enemy, ctx.player);
+    }
+
+    doEnemyLongrange(enemy, def, ctx) {
+        ctx.dealDamageToPlayer(ctx.enemyLongrangeAttack(enemy, def), say('src_enemy_longrange', { name: def.name }), { attacker: enemy, isLongrange: true });
+    }
+
+    // The one place an enemy's pointblank attack lands on the player during the enemy
+    // phase: the hit, then each reply the player's gear grants (POINTBLANK_REPLIES).
+    // A reply needs both sides standing, so the chain stops once either falls.
+    doEnemyPointblank(enemy, def, ctx) {
+        const { player } = ctx;
+        ctx.dealDamageToPlayer(ctx.enemyPointblankAttack(enemy, def), def.name, { attacker: enemy });
+        for (const reply of POINTBLANK_REPLIES) {
+            if (player.hp <= 0 || enemy.hp <= 0) return;
+            const item = player.equipped(reply.special);
+            if (item) runPointblankReply(reply, item, enemy, def, ctx);
+        }
+    }
+
+    // Standard "see player → chase and pointblank" used by fauna/monster/guardian.
+    // A longrange creature with a clear shot holds its ground and fires instead.
+    // Returns true if the enemy spent its turn aggro-chasing.
+    async tryAggroChase(enemy, def, aggro, occupied, ctx) {
+        const { player, em, world } = ctx;
+        const dist = hexDistance(enemy.q, enemy.r, player.q, player.r);
+        if (dist > aggro) return false;
+        this.soundAlarm(enemy, ctx);
+        if (this.enemyCanLongrangeAttack(enemy, def, dist, ctx)) {
+            this.doEnemyLongrange(enemy, def, ctx);
+            await ctx.animDelay(150); ctx.render();
+            return true;
+        }
+        const prevKey = hexKey(enemy.q, enemy.r);
+        em.moveFaunaToward(enemy, player.q, player.r, occupied, player.q, player.r, world);
+        if (this.enemyIsVisible(enemy, prevKey, ctx)) { await ctx.animDelay(80); ctx.render(); }
+        if (hexDistance(enemy.q, enemy.r, player.q, player.r) === 1) {
+            this.doEnemyPointblank(enemy, def, ctx);
+            await ctx.animDelay(150); ctx.render();
+        }
+        return true;
+    }
+
+    // Sound the alarm: lock the player's hex as this enemy's target and rouse
+    // every enemy within ALARM_RADIUS (single hop) to the same hex. Roused enemies hunt
+    // the last-known spot even outside their own aggro range. Guardians ignore
+    // the target (they never call tryHuntTarget) but can still raise it.
+    soundAlarm(enemy, ctx) {
+        const { player, em } = ctx;
+        enemy.targetQ = player.q;
+        enemy.targetR = player.r;
+        for (const other of em.enemies) {
+            if (other === enemy) continue;
+            if (hexDistance(other.q, other.r, enemy.q, enemy.r) > ALARM_RADIUS) continue;
+            other.targetQ = player.q;
+            other.targetR = player.r;
+        }
+    }
+
+    // Hunt a target hex set by an alarm (or a swarm). March toward it via A*;
+    // once within HUNT_COLD_RADIUS the trail goes cold and the target clears, so the enemy
+    // reverts to its idle behavior. Returns true if it acted.
+    tryHuntTarget(enemy, occupied, ctx) {
+        if (enemy.targetQ == null) return false;
+        const { em, world } = ctx;
+        if (hexDistance(enemy.q, enemy.r, enemy.targetQ, enemy.targetR) <= HUNT_COLD_RADIUS) {
+            enemy.targetQ = null;
+            enemy.targetR = null;
+            return false;
+        }
+        em.moveEnemyToward(enemy, enemy.targetQ, enemy.targetR, occupied, world);
+        return true;
+    }
+
+    nearestPoiOfType(q, r, types, ctx) {
+        const set = new Set(types);
+        let best = null;
+        for (const poi of ctx.world.pois) {
+            if (!set.has(poi.type)) continue;
+            const d = hexDistance(q, r, poi.q, poi.r);
+            if (!best || d < best.dist) best = { poi, dist: d };
+        }
+        return best;
+    }
+
+    nearestSettlement(q, r, ctx) {
+        return this.nearestPoiOfType(q, r, [POI.STARBASE, POI.OUTPOST], ctx);
+    }
+}
+
+// ================================================================
+// FaunaAI — see player, run at player; otherwise wander.
+// ================================================================
+
+class FaunaAI extends EnemyAI {
+    async takeTurn(enemy, def, occupied, ctx) {
+        const aggro = this.asteroidsModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
+        if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
+        const prevKey = hexKey(enemy.q, enemy.r);
+        if (this.tryHuntTarget(enemy, occupied, ctx)) { await this.animateMove(enemy, prevKey, ctx); return; }
+        if (Rando.bool(FAUNA_WANDER_CHANCE)) {
+            const { em, player, world } = ctx;
+            em.wanderFauna(enemy, occupied, player.q, player.r, world);
+        }
+    }
+}
+
+// ================================================================
+// MonsterAI — fauna with a settlement-hunting drive.
+// Lurks near a settlement (≤2), hunts within aggro*2, else wanders.
+// ================================================================
+
+class MonsterAI extends EnemyAI {
+    async takeTurn(enemy, def, occupied, ctx) {
+        const aggro = this.asteroidsModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
+        if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
+
+        const { player, em, world } = ctx;
+        const prevKey = hexKey(enemy.q, enemy.r);
+        if (this.tryHuntTarget(enemy, occupied, ctx)) { await this.animateMove(enemy, prevKey, ctx); return; }
+        const settle = this.nearestSettlement(enemy.q, enemy.r, ctx);
+
+        if (settle && settle.dist <= MONSTER_LURK_RADIUS) {
+            em.wanderFauna(enemy, occupied, player.q, player.r, world);
+            await this.animateMove(enemy, prevKey, ctx);
+            return;
+        }
+        if (settle && settle.dist <= aggro * SETTLEMENT_HUNT_FACTOR) {
+            em.moveFaunaToward(enemy, settle.poi.q, settle.poi.r, occupied, player.q, player.r, world);
+            await this.animateMove(enemy, prevKey, ctx);
+            return;
+        }
+        em.wanderFauna(enemy, occupied, player.q, player.r, world);
+        await this.animateMove(enemy, prevKey, ctx);
+    }
+}
+
+// ================================================================
+// DerelictWardenAI — patrols within 2 of a derelict, returns from further out.
+// ================================================================
+
+class DerelictWardenAI extends EnemyAI {
+    async takeTurn(enemy, def, occupied, ctx) {
+        const aggro = this.asteroidsModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
+        if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
+
+        const { player, em, world } = ctx;
+        const prevKey = hexKey(enemy.q, enemy.r);
+        const derelict = this.nearestPoiOfType(enemy.q, enemy.r, [POI.DERELICT], ctx);
+
+        if (derelict && derelict.dist <= DERELICT_PATROL_RADIUS) {
+            if (Rando.bool(DERELICT_PATROL_CHANCE)) {
+                this.patrolAroundPoi(enemy, occupied, derelict.poi, ctx);
+                await this.animateMove(enemy, prevKey, ctx);
+            }
+            return;
+        }
+        if (derelict && derelict.dist <= aggro * SETTLEMENT_HUNT_FACTOR) {
+            em.moveFaunaToward(enemy, derelict.poi.q, derelict.poi.r, occupied, player.q, player.r, world);
+            await this.animateMove(enemy, prevKey, ctx);
+            return;
+        }
+        if (Rando.bool(GUARDIAN_WANDER_CHANCE)) {
+            em.wanderFauna(enemy, occupied, player.q, player.r, world);
+            await this.animateMove(enemy, prevKey, ctx);
+        }
+    }
+
+    patrolAroundPoi(enemy, occupied, poi, ctx) {
+        const { em, player, world } = ctx;
+        const valid = em.validAdjacentMoves(enemy, occupied, true, player.q, player.r, world)
+            .filter(n => !(n.q === poi.q && n.r === poi.r));
+        if (valid.length > 0) em.moveEnemyToNearest(enemy, [Rando.choice(valid)], occupied);
+    }
+}
+
+// ================================================================
+// ChaosAI — corrupt-spawn behavior. Heals on corrupted terrain, can
+// teleport (wraiths), swarms toward settlements when allied, multi-step
+// movement, longrange attacks, boss spawning, terrain shatter.
+//
+// Internal def.behavior keys ('chase', 'kite', 'guard', 'boss', 'teleport')
+// dispatch through moveEnemyStep and enemyAttacks. They share enough that
+// keeping them in one class beats four trivial subclasses.
+// ================================================================
+
+class ChaosAI extends EnemyAI {
+    async takeTurn(enemy, def, occupied, ctx) {
+        const { player, world } = ctx;
+
+        // Heal on corrupted terrain
+        const effMax = ctx.enemyEffectiveMaxHp(enemy);
+        if (ctx.enemyOnCorruptedTerrain(enemy, def) && enemy.hp < effMax) {
+            enemy.hp = Math.min(effMax, enemy.hp + CORRUPT_REGEN);
+        }
+
+        const dist = hexDistance(enemy.q, enemy.r, player.q, player.r);
+        let aggro = this.baseAggro(def, ctx);
+
+        // Asteroids stealth: wraiths lose track entirely, others lose ASTEROIDS_STEALTH aggro.
+        const inAsteroids = ctx.playerInAsteroids();
+        if (inAsteroids && !(ctx.combatAlerted() && dist <= ALERT_RADIUS)) {
+            if (def.behavior === 'teleport') aggro = 0;
+            else aggro = Math.max(1, aggro - ASTEROIDS_STEALTH);
+        }
+        const prevKey = hexKey(enemy.q, enemy.r);
+
+        // Phase Wraith teleport (blocked by wraith_immune)
+        if (def.behavior === 'teleport' && dist <= aggro && !player.equipped('wraith_immune')
+            && Rando.bool(def.teleportChance)) {
+            await this.tryTeleport(enemy, def, occupied, prevKey, ctx);
+        }
+
+        // Aggro check comes first: a detected player rouses the swarm and
+        // overrides the swarm march. Guards camp their rift but still raise
+        // the alarm.
+        const isAggro = dist <= aggro;
+        if (isAggro) this.soundAlarm(enemy, ctx);
+
+        // Movement priority: aggro chase > hunt last-known target > swarm > wander.
+        // Aggro chase and a guard's camp logic both flow through moveEnemyStep;
+        // guards never hunt a roaming target or swarm.
+        const isGuard = def.behavior === 'guard';
+        const speed = def.speed || 1;
+        let moved = !isGuard && !isAggro &&
+            (this.tryHuntTarget(enemy, occupied, ctx) || this.trySwarmTrigger(enemy, occupied, ctx));
+        if (!moved) {
+            for (let step = 0; step < speed; step++) {
+                if (this.moveEnemyStep(enemy, def, dist, aggro, occupied, ctx)) moved = true;
+            }
+        }
+        if (moved && this.enemyIsVisible(enemy, prevKey, ctx)) { await ctx.animDelay(80); ctx.render(); }
+
+        const newDist = hexDistance(enemy.q, enemy.r, player.q, player.r);
+        const attacked = this.enemyAttacks(enemy, def, newDist, ctx);
+        if (attacked) { await ctx.animDelay(150); ctx.render(); }
+
+        this.tryTerrainShatter(enemy, def, ctx);
+    }
+
+    async tryTeleport(enemy, def, occupied, prevKey, ctx) {
+        const { player, world } = ctx;
+        const valid = hexesInRange(player.q, player.r, def.teleportRange).filter(t => {
+            const k = hexKey(t.q, t.r);
+            const h = world.getHex(t.q, t.r);
+            if (!h || !world.isPassable(h) || occupied.has(k)) return false;
+            if (t.q === player.q && t.r === player.r) return false;
+            const poi = world.poiAt(t.q, t.r);
+            if (poi && (poi.type === POI.STARBASE || poi.type === POI.OUTPOST)) return false;
+            return true;
+        });
+        if (valid.length === 0) return;
+        occupied.delete(hexKey(enemy.q, enemy.r));
+        const dest = Rando.choice(valid);
+        enemy.q = dest.q; enemy.r = dest.r;
+        occupied.add(hexKey(enemy.q, enemy.r));
+        if (this.enemyIsVisible(enemy, prevKey, ctx)) { await ctx.animDelay(100); ctx.render(); }
+    }
+
+    moveEnemyStep(enemy, def, dist, aggro, occupied, ctx) {
+        const { player, em, world } = ctx;
+        if (def.behavior === 'guard') {
+            if (hexDistance(enemy.q, enemy.r, enemy.homeQ, enemy.homeR) > def.guardRadius) {
+                em.moveEnemyToward(enemy, enemy.homeQ, enemy.homeR, occupied, world);
+                return true;
+            }
+            if (dist <= aggro) {
+                const next = em.getNextStepToward(enemy, player.q, player.r, occupied, world);
+                if (next && hexDistance(next.q, next.r, enemy.homeQ, enemy.homeR) <= def.guardRadius) {
+                    occupied.delete(hexKey(enemy.q, enemy.r));
+                    enemy.q = next.q; enemy.r = next.r;
+                    occupied.add(hexKey(enemy.q, enemy.r));
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (def.behavior === 'kite') {
+            if (dist <= aggro) {
+                if (dist < KITE_MIN_DIST) em.moveEnemyAway(enemy, player.q, player.r, occupied, player.q, player.r, world);
+                else if (dist > KITE_MAX_DIST) em.moveEnemyToward(enemy, player.q, player.r, occupied, world);
+                return true;
+            }
+            if (Rando.bool(WANDER_CHANCE)) { em.wanderEnemy(enemy, occupied, player.q, player.r, world); return true; }
+            return false;
+        }
+        if (def.behavior === 'boss') {
+            if (dist <= aggro) { em.moveEnemyToward(enemy, player.q, player.r, occupied, world); return true; }
+            return false;
+        }
+        // chase or default
+        if (dist <= aggro) {
+            em.moveEnemyToward(enemy, player.q, player.r, occupied, world);
+            return true;
+        }
+        if (Rando.bool(WANDER_CHANCE)) {
+            em.wanderEnemy(enemy, occupied, player.q, player.r, world);
+            return true;
+        }
+        return false;
+    }
+
+    enemyAttacks(enemy, def, newDist, ctx) {
+        if (def.behavior === 'kite') {
+            if (Rando.bool(KITE_FIRE_CHANCE) && this.enemyCanLongrangeAttack(enemy, def, newDist, ctx)) {
+                this.doEnemyLongrange(enemy, def, ctx);
+                return true;
+            }
+            return false;
+        }
+        if (newDist === 1) {
+            this.doEnemyPointblank(enemy, def, ctx);
+            return true;
+        }
+        const firesAtRange = def.behavior === 'guard' || def.behavior === 'boss';
+        if (firesAtRange && this.enemyCanLongrangeAttack(enemy, def, newDist, ctx)) {
+            this.doEnemyLongrange(enemy, def, ctx);
+            return true;
+        }
+        return false;
+    }
+
+    tryTerrainShatter(enemy, def, ctx) {
+        if (!def.chaosSpawned || !Rando.bool(SHATTER_CHANCE)) return;
+        const { world } = ctx;
+        const eHex = world.getHex(enemy.q, enemy.r);
+        if (!eHex) return;
+        const undistressed = UNDISTRESSED_VERSION[eHex.terrain];
+        if (undistressed !== undefined) eHex.terrain = undistressed;
+        if (SHATTERED_VERSION[eHex.terrain] === undefined) return;
+        const poi = world.poiAt(enemy.q, enemy.r);
+        if (poi && (poi.type === POI.STARBASE || poi.type === POI.OUTPOST)) return;
+        eHex.terrain = SHATTERED_VERSION[eHex.terrain];
+        for (const coord of hexesInRange(eHex.q, eHex.r, SHATTER_RADIUS)) {
+            const h = world.getHex(coord.q, coord.r);
+            if (!h) continue;
+            const hPoi = world.poiAt(coord.q, coord.r);
+            if (hPoi && (hPoi.type === POI.STARBASE || hPoi.type === POI.OUTPOST)) continue;
+            h.shatteredCount++;
+            if (DISTRESSED_VERSION[h.terrain] !== undefined) {
+                h.terrain = DISTRESSED_VERSION[h.terrain];
+            }
+        }
+    }
+
+    pickSwarmTarget(enemy, ctx) {
+        const settlements = ctx.world.pois
+            .filter(p => p.type === POI.STARBASE || p.type === POI.OUTPOST)
+            .map(p => ({ poi: p, dist: hexDistance(enemy.q, enemy.r, p.q, p.r) }))
+            .sort((a, b) => a.dist - b.dist);
+        if (settlements.length === 0) return null;
+        const weighted = settlements.slice(0, SWARM_WEIGHTS.length)
+            .map((s, i) => ({ item: s.poi, weight: SWARM_WEIGHTS[i] }));
+        return Rando.weighted(weighted);
+    }
+
+    // Swarm trigger: when SWARM_ALLIES+ chaos allies cluster within SWARM_RADIUS, pick a settlement
+    // to march on and set it as the target. The march itself is handled by
+    // tryHuntTarget, which shares the targetQ/R field with the alarm. The
+    // Unraveler swarms too — it marches at the head of its spawn.
+    trySwarmTrigger(enemy, occupied, ctx) {
+        const { em } = ctx;
+        const nearbyAllies = em.enemies.filter(e =>
+            e !== enemy &&
+            hexDistance(e.q, e.r, enemy.q, enemy.r) <= SWARM_RADIUS &&
+            em.getDef(e.type)?.chaosSpawned
+        ).length;
+        if (nearbyAllies < SWARM_ALLIES) return false;
+        const target = this.pickSwarmTarget(enemy, ctx);
+        if (!target) return false;
+        enemy.targetQ = target.q;
+        enemy.targetR = target.r;
+        return this.tryHuntTarget(enemy, occupied, ctx);
+    }
+}
+
+// ================================================================
+// Registry. Add a new AI here when introducing a new enemy class.
+// `chaos` is the catch-all (chase/kite/guard/boss/teleport).
+// ================================================================
+
+const faunaAI = new FaunaAI();
+const monsterAI = new MonsterAI();
+const derelictWardenAI = new DerelictWardenAI();
+const chaosAI = new ChaosAI();
+
+const BEHAVIOR_AI = {
+    fauna: faunaAI,
+    monster: monsterAI,
+    'derelict-warden': derelictWardenAI,
+};
+
+function aiFor(behavior) {
+    return BEHAVIOR_AI[behavior] || chaosAI;
+}
+
+// ================================================================
+// Round orchestrator. Player regen → burn ticks → per-enemy AI →
+// guardian respawn → chaos rift spawn → fauna spawn → platforms
+// → turn advance. Behavior preserved 1:1 from the index.js original.
+// ================================================================
+
+function buildOccupiedSet(player, em) {
+    const occupied = new Set(em.enemies.map(e => hexKey(e.q, e.r)));
+    occupied.add(hexKey(player.q, player.r));
+    return occupied;
+}
+
+function regenPlayerAtPhaseStart(ctx) {
+    const { player, logCombat } = ctx;
+    player.hp = Math.min(player.maxHP(), player.hp + PLAYER_REGEN);
+
+    const healAmt = player.sumEquipped('heal', 'healPerTurn');
+    if (healAmt) player.hp = Math.min(player.maxHP(), player.hp + healAmt);
+    const reviveItem = player.equipped('revive');
+    if (reviveItem) {
+        player.hp = Math.min(player.maxHP(), player.hp + reviveItem.reviveHp);
+        player.energy = Math.min(player.maxEnergy(), player.energy + reviveItem.reviveEnergy);
+    }
+    const enAmt = player.sumEquipped('energy_regen', 'energyRegen');
+    if (enAmt) player.energy = Math.min(player.maxEnergy(), player.energy + enAmt);
+    const chaosCirclet = player.equipped('chaos_circlet');
+    if (chaosCirclet && isChaosTerrain(ctx.playerTerrain())) {
+        player.energy = Math.min(player.maxEnergy(), player.energy + 1);
+        logCombat(say('log_chaos_circlet', {}), 'log-info');
+    }
+}
+
+function tickBurns(ctx) {
+    const { em, killEnemy, logCombat } = ctx;
+    for (const enemy of [...em.enemies]) {
+        if (!enemy.burnDamage || enemy.burnDamage <= 0) continue;
+        const bDef = em.getDef(enemy.type);
+        enemy.hp -= enemy.burnDamage;
+        logCombat(say('log_burn', { dmg: enemy.burnDamage, name: bDef.name }), 'log-dmg');
+        enemy.burnDamage = 0;
+        if (enemy.hp <= 0) killEnemy(enemy, {});
+    }
+}
+
+// What a chaos source may spawn: CHAOS_SPAWN_POOL, minus the wraith once WRAITH_CAP
+// of them are on the map.
+function chaosSpawnPool(em) {
+    const wraithCount = em.enemies.filter(e => e.type === ENEMY_TYPE.PHASE_WRAITH).length;
+    return wraithCount >= WRAITH_CAP
+        ? CHAOS_SPAWN_POOL.filter(t => t !== ENEMY_TYPE.PHASE_WRAITH)
+        : CHAOS_SPAWN_POOL;
+}
+
+// Where a chaos spawn lands: the nearest free passable hex to (q, r), never (q, r) itself.
+// Searches outward one ring at a time over passable hexes (occupied ones are walked
+// through), picks at random among the free hexes of the first ring that has any, and
+// returns null once a ring is empty (nothing further can be reached).
+function nearestFreeHex(q, r, occupied, world) {
+    const stepCost = hex => world.isPassable(hex) ? 1 : Infinity;
+    for (let radius = 1; ; radius++) {
+        const costs = bfsHexes({ q, r }, world.hexes, stepCost, radius);
+        const ring = [...costs].filter(([, cost]) => cost === radius).map(([key]) => key);
+        if (ring.length === 0) return null;
+        const free = ring.filter(key => !occupied.has(key));
+        if (free.length > 0) return parseHexKey(Rando.choice(free));
+    }
+}
+
+function respawnGuardians(occupied, ctx) {
+    const { world, em } = ctx;
+    for (const poi of world.pois) {
+        if (poi.type !== POI.RIFT && poi.type !== POI.MAW) continue;
+        if (poi.closed) continue;
+        // Skip Maw while the Unraveler is alive AND nearby — guardians only pour
+        // forth if the Unraveler has been displaced (beyond UNRAVELER_LEASH).
+        if (poi.type === POI.MAW) {
+            const unraveler = em.enemies.find(e => e.type === ENEMY_TYPE.UNRAVELER);
+            if (unraveler && hexDistance(unraveler.q, unraveler.r, poi.q, poi.r) <= UNRAVELER_LEASH) continue;
+        }
+        const hasGuardian = em.enemies.some(e =>
+            e.type === ENEMY_TYPE.RIFT_GUARDIAN && hexDistance(poi.q, poi.r, e.q, e.r) <= GUARDIAN_PRESENCE_RADIUS
+        );
+        if (hasGuardian) continue;
+        if (!Rando.bool(GUARDIAN_RESPAWN_CHANCE)) continue;
+        if (occupied.has(hexKey(poi.q, poi.r))) continue;
+        const g = em.spawn(ENEMY_TYPE.RIFT_GUARDIAN, poi.q, poi.r, poi.q, poi.r);
+        if (!g) continue;
+        poi.guardianId = g.id;
+        poi.guardianDefeated = false;
+        occupied.add(hexKey(poi.q, poi.r));
+    }
+}
+
+// The places a turn's chaos spawn can come from, each with equal weight: every open
+// rift, the Maw until it is sealed, and the original Unraveler (the re-formed one,
+// noSpawn, is not a source). A source says where the search for a free hex starts
+// (q, r), the home its spawn gets given the hex it lands on (homeOf: the rift, or
+// that hex itself for no home), whether it stops at CHAOS_THREAT_CAP (capped) and the
+// log line its spawn prints (logKey, null: silent).
+function chaosSpawnSources(world, em) {
+    const rifts = world.pois
+        .filter(poi => poi.type === POI.RIFT && !poi.closed)
+        .map(poi => ({ q: poi.q, r: poi.r, homeOf: () => poi, capped: true, logKey: null }));
+    const maws = world.pois
+        .filter(poi => poi.type === POI.MAW && !poi.closed)
+        .map(poi => ({ q: poi.q, r: poi.r, homeOf: spot => spot, capped: true, logKey: null }));
+    const unravelers = em.enemies
+        .filter(e => e.type === ENEMY_TYPE.UNRAVELER && !e.noSpawn)
+        .map(e => ({ q: e.q, r: e.r, homeOf: spot => spot, capped: false, logKey: 'log_unraveler_spawns' }));
+    return [...rifts, ...maws, ...unravelers];
+}
+
+// One roll a turn; a success spawns one pool enemy at one source drawn uniformly.
+// Capped sources stay in the draw at CHAOS_THREAT_CAP: landing on one then spawns nothing.
+function spawnChaos(occupied, ctx) {
+    const { world, em, logCombat } = ctx;
+    const sources = chaosSpawnSources(world, em);
+    if (sources.length === 0) return;
+    if (!Rando.bool(CHAOS_SPAWN_CHANCE)) return;
+    const source = Rando.choice(sources);
+    if (source.capped && em.chaosThreat() >= CHAOS_THREAT_CAP) return;
+    const spot = nearestFreeHex(source.q, source.r, occupied, world);
+    if (!spot) return;
+    const type = Rando.choice(chaosSpawnPool(em));
+    const home = source.homeOf(spot);
+    em.spawn(type, spot.q, spot.r, home.q, home.r);
+    occupied.add(hexKey(spot.q, spot.r));
+    if (source.logKey) logCombat(say(source.logKey, { name: em.getDef(type).name }), 'log-info');
+}
+
+async function runEnemyAiPhase(ctx) {
+    regenPlayerAtPhaseStart(ctx);
+    tickBurns(ctx);
+
+    const occupied = buildOccupiedSet(ctx.player, ctx.em);
+
+    for (const enemy of [...ctx.em.enemies]) {
+        if (ctx.isGameOver()) break;
+        const def = ctx.em.getDef(enemy.type);
+        if (!def) continue;
+        if (enemy.stunnedNextTurn) {
+            enemy.stunnedNextTurn = false;
+            enemy.turnsSinceSpawn++;
+            continue;
+        }
+        enemy.turnsSinceSpawn++;
+        ctx.enemyActing(enemy);
+        await aiFor(def.behavior).takeTurn(enemy, def, occupied, ctx);
+    }
+
+    if (ctx.isGameOver()) return;
+
+    if (ctx.player.warpShieldTurns > 0) ctx.player.warpShieldTurns--;
+    if (ctx.player.reflectTurns > 0) ctx.player.reflectTurns--;
+
+    respawnGuardians(occupied, ctx);
+    spawnChaos(occupied, ctx);
+
+    // Fauna population maintenance
+    ctx.em.spawnFauna(ctx.world, ctx.player.q, ctx.player.r,
+        (q, r) => pickSpawnPack(q, r, ctx.player, ctx.em));
+
+    ctx.tickPlatforms();
+    ctx.advanceTurn();
+}

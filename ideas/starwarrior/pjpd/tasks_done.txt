@@ -1,0 +1,55 @@
+Priority:   95
+Status: Done
+ID: dynamics-tdf2
+Created: 2026-11-29T21:43:46Z
+Updated: 2026-11-29T21:51:09Z
+
+Rewrite DYNAMICS.md for the space theme. Goal: DYNAMICS.md describes Star Warrior, a close adaptation of the Warrior design where a lone starship fights chaos rifts. Settled design: plains/forest/hills/quarry become open space/asteroid field/nebula/debris field; no water or mountains (the map rim is an impassable Sector Edge, nothing blocks line of fire, Water Skip and Mountain Skip are gone); every attack is gunfire in two reaches, point-blank (next hex, draws return fire, Assault stat) and long-range (range 2+, never answered, Tracking stat); stats are Assault/Tracking/Reactor/Hull; Aether is Energy (EN); gold is credits; havens/villages/huts/ruins/breaches/scrolls/garrisons are starbases/outposts/hermitages/derelicts/rifts/beacons/platforms; magic gear is xenotech. Done when: DYNAMICS.md has no fantasy terms left and its tables match config.js.
+----
+Priority:   90
+Status: Done
+ID: themerename-4pia
+Created: 2026-11-29T21:43:46Z
+Updated: 2026-11-29T21:51:09Z
+
+Rename code, tests and docs identifiers to the space vocabulary in one uniform pass. Goal: identifiers, DOM ids, text keys and constants use the same words as DYNAMICS.md (TERRAIN.SPACE/ASTEROIDS/NEBULA/DEBRIS, POI.STARBASE/OUTPOST/HERMITAGE/DERELICT/RIFT/BEACON/PLATFORM, stats assault/tracking/reactor/hull, energy, credits, xenotech/standard, pointblank/longrange, fauna, device slot, datacore, cargoCache, pod) so nobody has to translate. Settled design: skill ids follow their new names where a name changed (jump_drive, threat_scan, supply_drop, repair_drones, ram_scoop, ion_burst, leech_burst, starbase_barrage, signal_trawl, deepscan, afterburner, field_repairs, emergency_jump, arc_cascade, scorch, shredding_volley, starchart, broadside, evade); ids whose name already differed stay (channel, respec, loot, execute, stun_blow, piercing_shot). Standard gear, name pools, creature name parts and POI symbols are reskinned in config.js and enemies.js. Save key is starwarrior_save. Done when: all node test/*.js checks pass and grep finds no old-theme identifiers.
+----
+Priority:   88
+Status: Done
+ID: gunsonly-g25e
+Created: 2026-11-29T21:43:46Z
+Updated: 2026-11-29T21:51:09Z
+
+Remove hand-to-hand trappings, water, mountains and the skip skills from the rules. Goal: combat reads as gunfire only and the map has no water or mountains. Settled design: a point-blank shot leaves the ship on its hex whether or not the target dies (no advance onto the wreck); the rim of the map is TERRAIN.EDGE (impassable); terrain is open space below SPACE_PCT of the density map and nebula above; hasLOS is a single always-clear hook; Water Skip and Mountain Skip and their targeting kinds are deleted, leaving four core beacon skills; Ram Scoop counts clean passable hexes only. Done when: node test/*.js pass and grep finds no water/mountain references in code.
+----
+Priority:   80
+Status: Done
+ID: spacetext-yna8
+Created: 2026-11-29T21:43:46Z
+Updated: 2026-11-29T21:51:09Z
+
+Rewrite every player-facing line in text.js to the space theme. Goal: no fantasy prose remains (sages, villagers, wells, blades, footsteps, crops, land); the lines describe a lone starship, starbases, outposts, a hermit on a hollowed-out rock, derelicts, rifts, beacons, void fauna and gunfire. Settled design: keep every key, kind and {placeholder} exactly; functional labels keep one variant; point-blank and long-range are the two attack words, return fire replaces counter-attack, credits show as "cr", Energy as EN; no vampire imagery, and harm-coded verbs only on harm effects. Done when: node test/text.js passes and a grep of text.js for the old fantasy words is empty.
+----
+Priority:   78
+Status: Done
+ID: spacerender-bjpv
+Created: 2026-11-29T21:43:46Z
+Updated: 2026-11-29T21:51:09Z
+
+Give the canvas and page a space look and replace the fantasy sprite sheets. Goal: the map reads as space and counters show ships and void creatures, not the animal and demon silhouettes in sprites.png and sprites_guardians.png. Settled design: draw procedural canvas glyphs (player ship, one distinct silhouette per chaos enemy type, a tier-seeded creature shape per fauna def that is stable across save and load, shifting forms for the Rift Guardian and the Unraveler); dark starfield background with deterministic per-hex stars; terrain drawn as open space, rocks for asteroid fields, coloured haze for nebula, wreckage for debris and derelicts, red fracture for shattered and a sickly tint for distressed; the point-blank attack icon becomes twin chevrons instead of a sword; page title and intro read STAR WARRIOR; CSS palette moves to a cockpit-console look. The sprite PNGs and sprite_sheet.js are deleted once unused. Done when: node test/scripts.js and the other node checks pass and no code references the sprite sheets.
+----
+Priority:   70
+Status: Done
+ID: smoke-7vdb
+Created: 2026-11-29T21:43:46Z
+Updated: 2026-11-29T22:24:22Z
+
+Add test/smoke.js, a Node check that boots the real index.js against a small DOM stub (test/domstub.js), starts a new game and plays scripted turns: move, a point-blank shot, a long-range shot, a skill cast, end turn through the enemy and spawn phases, save and load. Goal: catch runtime breaks (missing DOM ids, text keys, renamed fields) that the per-module checks cannot see. Settled design: persistent script under test/, no browser, seeded through Rando where possible, fails with a non-zero exit and the thrown error. Done when: node test/smoke.js passes and CLAUDE.md lists it.
+----
+Priority:   60
+Status: Done
+ID: docsync-vxj6
+Created: 2026-11-29T21:44:20Z
+Updated: 2026-11-29T22:32:32Z
+
+Reconcile ONTOLOGY.md, DECISIONS.md, CLAUDE.md and README.md with the ported Star Warrior code. Goal: the docs describe the space game as built. Settled design: ONTOLOGY and CLAUDE.md were renamed mechanically and need a read-through for sentences that no longer make sense, removed features (water, mountains, skips, sprite sheets, advance on kill) and new ones (Sector Edge, procedural glyphs, smoke test); DECISIONS.md keeps its history and gains dated entries for the port's calls (guns only with two reaches, no water or mountains, identifiers renamed, sprites replaced); README becomes a short description of Star Warrior. Done when: grep of the docs for old-theme words finds only deliberate history in DECISIONS.md and every constant named in ONTOLOGY section 6 exists in config.js.
