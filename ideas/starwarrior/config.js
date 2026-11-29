@@ -433,8 +433,8 @@ const WEAPONS = [
     { id: 'mass_driver', name: 'Mass Driver', type: 'pointblank', damage: 4, range: 0, special: null, price: 45, tier: 3, xenotech: false },
     { id: 'fusion_cannon', name: 'Fusion Cannon', type: 'pointblank', damage: 4, range: 0, special: null, price: 45, tier: 3, xenotech: false },
     { id: 'torpedo_tube', name: 'Torpedo Tube', type: 'longrange', damage: 4, range: 3, special: null, price: 45, tier: 3, xenotech: false },
-    { id: 'disruptor_battery', name: 'Disruptor Battery', type: 'pointblank', damage: 5, range: 0, special: null, price: 70, tier: 4, xenotech: false },
-    { id: 'siege_lance', name: 'Siege Lance', type: 'longrange', damage: 5, range: 4, special: null, price: 70, tier: 4, xenotech: false }
+    { id: 'plasma_battery', name: 'Plasma Battery', type: 'pointblank', damage: 5, range: 0, special: null, price: 70, tier: 4, xenotech: false },
+    { id: 'siege_pulsor', name: 'Siege Pulsor', type: 'longrange', damage: 5, range: 4, special: null, price: 70, tier: 4, xenotech: false }
 ];
 
 // A weapon counts as longrange iff it has reach — range > 0. This (not the `type`
@@ -499,11 +499,11 @@ const ARCHETYPES_GENERAL = [
 // a 6-damage gun is a Powercannon, 5-defense armor is Plate. The top row absorbs
 // anything above 6 — heavy weapons double their damage past the end of the table.
 const COMMON_POINTBLANK = [
-    ['Blaster', 'Pulse Gun', 'Repeater'],
-    ['Autocannon', 'Scattergun', 'Flak Gun', 'Plasma Gun', 'Ripper', 'Bolter'],
-    ['Slipcannon', 'Mass Driver', 'Ion Cannon', 'Shock Cannon', 'Fusion Gun'],
-    ['Great Cannon', 'Ion Battery', 'High Disruptor', 'Blazecannon', 'Sun Cannon', 'Maul Driver'],
-    ['Powercannon', 'Rift Battery', 'Star Cannon', 'Worldbreaker', 'Godcannon', 'Astral Battery']
+    ['Blaster', 'Pulse Gun', 'Repeater', 'Light Lance'],
+    ['Autocannon', 'Scattergun', 'Flak Gun', 'Plasma Gun', 'Ripper', 'Bolter', 'Lance', 'Ion Lance'],
+    ['Slipcannon', 'Mass Driver', 'Ion Cannon', 'Shock Cannon', 'Fusion Gun', 'Shock Lance'],
+    ['Great Cannon', 'Ion Battery', 'High Disruptor', 'Blazecannon', 'Sun Cannon', 'Maul Driver', 'High Lance', 'Sun Lance'],
+    ['Powercannon', 'Rift Battery', 'Star Cannon', 'Worldbreaker', 'Godcannon', 'Astral Battery', 'Star Lance', 'Godlance']
 ];
 const OTHER_POINTBLANK = [
     ['Stinger', 'Spitter', 'Popgun'],
@@ -515,19 +515,20 @@ const OTHER_POINTBLANK = [
 // Common nouns are listed three times so they roll roughly three times as often as the rest.
 const POINTBLANK_ITEMS = COMMON_POINTBLANK.map((c, i) => [...c, ...c, ...c, ...OTHER_POINTBLANK[i]]);
 
+// A lance is a point-blank gun; the long-range pool says Beam where a lance would fit.
 const COMMON_LONGRANGE = [
     ['Light Railgun', 'Needler', 'Darter', 'Micro-Missile'],
-    ['Railgun', 'Bolt Launcher', 'Carbine Lance', 'Hexlauncher', 'Coil Launcher', 'Missile Rack', 'Scatter Lance'],
-    ['Long Lance', 'Beam Cannon', 'Rail Rifle', 'Launcher', 'Torpedo Tube', 'Boltcaster', 'Flechette Rail'],
-    ['Great Lance', 'Coilgun', 'Hexthrower', 'Storm Lance', 'Graviton Launcher', 'Tachyon Lance', 'Siege Rail'],
-    ['Siege Lance', 'Great Rail', 'Nova Torpedo', 'Dragonmaw', 'Void Lance', 'Worldpiercer'],
+    ['Railgun', 'Bolt Launcher', 'Carbine Beam', 'Hexlauncher', 'Coil Launcher', 'Missile Rack', 'Scatter Beam'],
+    ['Long Beam', 'Beam Cannon', 'Rail Rifle', 'Launcher', 'Torpedo Tube', 'Boltcaster', 'Flechette Rail'],
+    ['Great Beam', 'Coilgun', 'Hexthrower', 'Storm Beam', 'Graviton Launcher', 'Tachyon Beam', 'Siege Rail'],
+    ['Siege Pulsor', 'Great Rail', 'Nova Torpedo', 'Dragonmaw', 'Void Beam', 'Worldpiercer'],
 ];
 const OTHER_LONGRANGE = [
-    ['Slinger', 'Caster'],
-    ['Javelin Rack'],
-    ['Arbalest', 'Rod Launcher'],
-    ['Emitter', 'Accelerator'],
-    ['Emitter', 'Accelerator']
+    ['Slinger', 'Caster', 'Light Pulsor', 'Burster'],
+    ['Javelin Rack', 'Pulsor', 'Twin Pulsor', 'Burst Rail'],
+    ['Arbalest', 'Rod Launcher', 'Heavy Pulsor', 'Burst Launcher'],
+    ['Emitter', 'Accelerator', 'Great Pulsor', 'Storm Burster'],
+    ['Emitter', 'Accelerator', 'Star Pulsor', 'Nova Burster']
 ];
 const LONGRANGE_ITEMS = COMMON_LONGRANGE.map((c, i) => [...c, ...c, ...c, ...OTHER_LONGRANGE[i]]);
 const ARMOR_ITEMS = [

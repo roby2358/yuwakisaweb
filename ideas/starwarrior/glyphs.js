@@ -364,18 +364,25 @@ function markFractures(ctx, x, y, size, q, r) {
     ctx.stroke();
 }
 
-// Distressed terrain: one slash in the fracture colour, the first crack of the
-// shattering next door. Every slash leans the same way, a little off true.
-const SLASH_HALF_LENGTH = 0.55;   // of the hex size
+// Distressed terrain: one short slash in the fracture colour, the first crack of
+// the shattering next door. It is broken at its middle into two arms that meet
+// at an oblique angle; the hex's hash turns the whole mark and sets the bend.
+const SLASH_ARM_LENGTH = 0.275;          // of the hex size, each arm
+const SLASH_BEND = [Math.PI / 6, Math.PI * 5 / 12];   // how far off straight: 30 to 75 degrees
 function markSlash(ctx, x, y, size, q, r) {
-    const centre = hexSpot(q, r, 130, size * 0.15);
-    const lean = -Math.PI / 3 + (hexUnit(q, r, 132) - 0.5) * 0.5;
-    const dx = size * SLASH_HALF_LENGTH * Math.cos(lean), dy = size * SLASH_HALF_LENGTH * Math.sin(lean);
+    const elbow = hexSpot(q, r, 130, size * 0.15);
+    const turn = hexUnit(q, r, 132) * 2 * Math.PI;
+    const side = hexHash(q, r, 133) % 2 ? 1 : -1;
+    const bend = SLASH_BEND[0] + hexUnit(q, r, 134) * (SLASH_BEND[1] - SLASH_BEND[0]);
+    const back = turn + Math.PI + side * bend;
+    const arm = size * SLASH_ARM_LENGTH;
+    const ex = x + elbow.dx, ey = y + elbow.dy;
     ctx.strokeStyle = FRACTURE_COLOR;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(x + centre.dx - dx, y + centre.dy - dy);
-    ctx.lineTo(x + centre.dx + dx, y + centre.dy + dy);
+    ctx.moveTo(ex + arm * Math.cos(turn), ey + arm * Math.sin(turn));
+    ctx.lineTo(ex, ey);
+    ctx.lineTo(ex + arm * Math.cos(back), ey + arm * Math.sin(back));
     ctx.stroke();
 }
 

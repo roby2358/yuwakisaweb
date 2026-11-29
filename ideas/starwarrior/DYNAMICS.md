@@ -218,7 +218,7 @@ Items are either **xenotech** (unique, procedurally generated, special propertie
 | Plasma Cannon | 3 | 25 | 2 |
 | Mass Driver | 4 | 45 | 3 |
 | Fusion Cannon | 4 | 45 | 3 |
-| Disruptor Battery | 5 | 70 | 4 |
+| Plasma Battery | 5 | 70 | 4 |
 
 ### Standard Long Guns (6)
 | Name | Dmg | Range | Price | Tier |
@@ -228,7 +228,7 @@ Items are either **xenotech** (unique, procedurally generated, special propertie
 | Missile Rack | 2 | 2 | 12 | 1 |
 | Railgun | 3 | 3 | 25 | 2 |
 | Torpedo Tube | 4 | 3 | 45 | 3 |
-| Siege Lance | 5 | 4 | 70 | 4 |
+| Siege Pulsor | 5 | 4 | 70 | 4 |
 
 ### Standard Armor (4)
 | Name | Def | Price | Tier |
