@@ -364,20 +364,19 @@ function markFractures(ctx, x, y, size, q, r) {
     ctx.stroke();
 }
 
-// Distressed terrain: a sickly blotch and a couple of spores.
-const BLOTCH_COLOR = 'rgba(175, 205, 60, 0.2)';
-const SPORE_COLOR = 'rgba(205, 235, 90, 0.6)';
-function markBlotch(ctx, x, y, size, q, r) {
-    const blotch = hexSpot(q, r, 130, size * 0.3);
-    ctx.fillStyle = BLOTCH_COLOR;
+// Distressed terrain: one slash in the fracture colour, the first crack of the
+// shattering next door. Every slash leans the same way, a little off true.
+const SLASH_HALF_LENGTH = 0.55;   // of the hex size
+function markSlash(ctx, x, y, size, q, r) {
+    const centre = hexSpot(q, r, 130, size * 0.15);
+    const lean = -Math.PI / 3 + (hexUnit(q, r, 132) - 0.5) * 0.5;
+    const dx = size * SLASH_HALF_LENGTH * Math.cos(lean), dy = size * SLASH_HALF_LENGTH * Math.sin(lean);
+    ctx.strokeStyle = FRACTURE_COLOR;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(x + blotch.dx, y + blotch.dy, size * 0.38, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = SPORE_COLOR;
-    for (let k = 0; k < 2; k++) {
-        const { dx, dy } = hexSpot(q, r, 133 + k * 2, size * 0.7);
-        ctx.fillRect(x + dx, y + dy, 1.5, 1.5);
-    }
+    ctx.moveTo(x + centre.dx - dx, y + centre.dy - dy);
+    ctx.lineTo(x + centre.dx + dx, y + centre.dy + dy);
+    ctx.stroke();
 }
 
 // Sector Edge: hazard hatching, the same on every hex, and no stars.
@@ -428,7 +427,7 @@ for (const [base, shattered] of Object.entries(SHATTERED_VERSION)) {
     TERRAIN_MARKS[shattered] = [...TERRAIN_MARKS[base], markFractures];
 }
 for (const [base, distressed] of Object.entries(DISTRESSED_VERSION)) {
-    TERRAIN_MARKS[distressed] = [...TERRAIN_MARKS[base], markBlotch];
+    TERRAIN_MARKS[distressed] = [...TERRAIN_MARKS[base], markSlash];
 }
 
 function drawTerrainMarks(ctx, terrain, x, y, size, q, r) {

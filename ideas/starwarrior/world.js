@@ -6,6 +6,10 @@
 // each a distinct learnable optional skill).
 const HERMITAGE_COUNT = 12;
 
+// The four sides the Maw can sit against, each as a depth: how far a hex lies
+// toward that side.
+const MAW_SIDES = [h => h.col, h => -h.col, h => h.row, h => -h.row];
+
 const SPECIAL_TERRAINS = new Set([
     TERRAIN.SPECIAL_SPACE, TERRAIN.SPECIAL_ASTEROIDS, TERRAIN.SPECIAL_NEBULA
 ]);
@@ -187,11 +191,13 @@ class GameWorld {
         const used = new Set();
         const self = this;
 
-        function place(type, count, preferRight, reachable) {
+        // `depth`, when given, ranks hexes: the pool is tried deepest first, ties in
+        // random order. Without it the pool is tried in random order.
+        function place(type, count, depth, reachable) {
             let pool = candidates.filter(h => !used.has(hexKey(h.q, h.r)));
             if (reachable) pool = pool.filter(h => reachable.has(hexKey(h.q, h.r)));
-            if (preferRight) pool.sort((a, b) => b.col - a.col);
-            else Rando.shuffle(pool);
+            Rando.shuffle(pool);
+            if (depth) pool.sort((a, b) => depth(b) - depth(a));
 
             let placed = 0;
             for (const hex of pool) {
@@ -219,14 +225,16 @@ class GameWorld {
             return placed;
         }
 
-        place(POI.STARBASE, Rando.int(...STARBASE_COUNT), false);
-        place(POI.OUTPOST, Rando.int(...OUTPOST_COUNT), false);
-        place(POI.DERELICT, Rando.int(...DERELICT_COUNT), false);
-        place(POI.MAW, 1, true);
+        place(POI.STARBASE, Rando.int(...STARBASE_COUNT));
+        place(POI.OUTPOST, Rando.int(...OUTPOST_COUNT));
+        place(POI.DERELICT, Rando.int(...DERELICT_COUNT));
+        // The Maw sits hard against one side of the map, drawn at random, anywhere
+        // along it; the player starts at the settlement farthest from it.
+        place(POI.MAW, 1, Rando.choice(MAW_SIDES));
         // Rifts must be reachable from the Maw — otherwise the player
         // can never close them and they waste an encounter slot.
-        place(POI.RIFT, Rando.int(...RIFT_COUNT), false, this.mawDistanceMap());
-        place(POI.HERMITAGE, HERMITAGE_COUNT, false);
+        place(POI.RIFT, Rando.int(...RIFT_COUNT), null, this.mawDistanceMap());
+        place(POI.HERMITAGE, HERMITAGE_COUNT);
     }
 
     // Every prize hex (special terrain, not claimed by a POI) holds one reward,

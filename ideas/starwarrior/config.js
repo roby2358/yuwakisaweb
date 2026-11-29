@@ -185,11 +185,11 @@ const POI_RANGE_BONUS = {
 
 const POI_SYMBOLS = {
     [POI.STARBASE]: '\u{1F6F0}', // 🛰 station
-    [POI.OUTPOST]: '\u{1F4E1}', // 📡 dish
+    [POI.OUTPOST]: '\u{1FA90}', // 🪐 a settled world
     [POI.DERELICT]: '\u2699',    // ⚙ wreckage
     [POI.RIFT]: '\u058D',  // ֍ swirl
     [POI.MAW]: '\u2738',     // ✸ pulsing star
-    [POI.HERMITAGE]: '\u{1FA90}', // 🪐 the hermit's rock
+    [POI.HERMITAGE]: '\u{1F4E1}', // 📡 the hermit's dish
     [POI.BEACON]: '\u{1F4A0}', // 💠 data beacon
     [POI.PLATFORM_BUILD]: '\u{1F6A7}', // 🚧 construction sign
     [POI.PLATFORM]: '\u265C'  // ♜ black rook

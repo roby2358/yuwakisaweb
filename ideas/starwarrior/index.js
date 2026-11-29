@@ -53,11 +53,11 @@ const TERRAIN_COLORS = {
     [TERRAIN.SHATTERED_NEBULA]: '#3a1030',
     [TERRAIN.SHATTERED_ASTEROIDS]: '#3a1a12',
     [TERRAIN.SHATTERED_DEBRIS]: '#33161a',
-    // Distressed: the base gone a sickly yellow-green.
-    [TERRAIN.DISTRESSED_SPACE]: '#1a2412',
-    [TERRAIN.DISTRESSED_NEBULA]: '#3a3440',
-    [TERRAIN.DISTRESSED_ASTEROIDS]: '#3a3a1c',
-    [TERRAIN.DISTRESSED_DEBRIS]: '#2c3a28',
+    // Distressed: the base a third of the way to its shattered red, under one slash.
+    [TERRAIN.DISTRESSED_SPACE]: '#140d18',
+    [TERRAIN.DISTRESSED_NEBULA]: '#321746',
+    [TERRAIN.DISTRESSED_ASTEROIDS]: '#32221a',
+    [TERRAIN.DISTRESSED_DEBRIS]: '#25222a',
     [TERRAIN.DERELICTS]: '#262d36',
     [TERRAIN.RIFT]: '#2a0838',
     [TERRAIN.MAW]: '#3a0408',

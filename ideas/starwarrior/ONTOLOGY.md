@@ -380,7 +380,7 @@ Families (ids in `TERRAIN`, names in `TERRAIN_NAMES`):
 *Serves:* G-1, G-2, "Living map".
 
 Placement order and counts: starbases (STARBASE_COUNT range), outposts (OUTPOST_COUNT range),
-derelicts (DERELICT_COUNT range), the Maw (one, on the passable hex with the highest column that
+derelicts (DERELICT_COUNT range), the Maw (one, against a side of the map drawn at random from `MAW_SIDES`: the passable hex deepest toward that side, ties in random order, that
 fits), rifts (RIFT_COUNT range, only on hexes reachable from the Maw), hermitages
 (HERMITAGE_COUNT). Each picks shuffled candidates from passable, unused hexes and skips any
 within POI_MIN_DIST of an earlier POI; a type that runs out of room places fewer.
