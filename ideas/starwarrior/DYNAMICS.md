@@ -37,7 +37,7 @@ The polynomial XP curve and rift escalation create a natural tension point aroun
 
 - Rectangular hex grid (`MAP_COLS` × `MAP_ROWS`), pointy-top hexes, axial coordinates (q, r)
 - Generated via diamond-square density map (HEIGHTMAP_SIZE, HEIGHTMAP_ROUGHNESS), then terrain assigned by density percentile: open space below SPACE_PCT, nebula above
-- ASTEROIDS_SHARE of the map is carved from open space into asteroid fields, DEBRIS_SHARE from nebula into debris fields, and PRIZE_SHARE becomes sparkling special hexes (split across space, asteroids and nebula) that each hide a prize
+- STAR_SHARE of the map is scattered through open space as single star hexes, DEBRIS_SHARE from nebula into debris fields, and PRIZE_SHARE becomes sparkling special hexes (split across space, star and nebula hexes) that each hide a prize
 - Nothing inside the map is impassable except the rifts and the Maw, and nothing blocks a line of fire. The outermost ring of hexes is the Sector Edge, which no one can enter
 - Points of interest placed with a minimum distance constraint (POI_MIN_DIST); beacons and platforms come later and are exempt
 - Map validated on generation (up to MAP_ATTEMPTS tries): every starbase must reach the Maw, and at least half the starbases must lie far from it
@@ -48,18 +48,18 @@ The polynomial XP curve and rift escalation create a natural tension point aroun
 | Terrain  | Move Cost  | Combat Effect | Notes |
 |----------|------------|---------------|-------|
 | Open Space | 1        | None | Bulk of the map |
-| Asteroid Field | 2    | +1 defense | Carved from open space. Hides you: enemies' aggro range shrinks (ASTEROIDS_STEALTH) |
+| Star | 2    | +1 defense | A sun, scattered singly through open space; you fly its close orbit. Its glare makes you hard to hit and hides you: enemies' aggro range shrinks (STAR_STEALTH) |
 | Nebula   | 2          | +1 long-range range | The dense band of the density map. Charged gas carries a beam farther |
 | Debris Field | 2      | None | Carved from nebula during generation |
-| Glittering Drift / Jeweled Belt / Radiant Veil | as space / asteroids / nebula | as space / asteroids / nebula | Special (prize) hexes, marked with a sparkle until their prize is taken |
+| Glittering Drift / Jewel Star / Radiant Veil | as space / star / nebula | as space / star / nebula | Special (prize) hexes, marked with a sparkle until their prize is taken |
 | Derelict | 2          | +1 long-range range | Derelict POI terrain |
 | Rift / Maw | Impassable | — | Chaos rifts. A sealed one becomes Nebula |
 | Shattered Space | 2 | None | Created by chaos corruption |
-| Shattered Asteroids | 3 | +1 defense | Shattered but still provides cover |
+| Shattered Star | 3 | +1 defense | Shattered but its glare still covers you |
 | Shattered Nebula | 3 | +1 long-range range | Shattered but still charged |
 | Shattered Debris | 3 | None | Created by chaos corruption |
 | Distressed Space | 1 | None | Near shattered terrain, same costs as normal |
-| Distressed Asteroids | 2 | +1 defense | Near shattered terrain, same costs as normal |
+| Distressed Star | 2 | +1 defense | Near shattered terrain, same costs as normal |
 | Distressed Nebula | 2 | +1 long-range range | Near shattered terrain, same costs as normal |
 | Distressed Debris | 2 | None | Near shattered terrain, same costs as normal |
 
@@ -129,7 +129,7 @@ Press 1-5 to activate a hotbar skill; some skills (Restore, Emergency Jump, the 
 - **Momentum**: momentum armor adds defense per hex moved this turn.
 - **Stat Defense**: Hull and Assault each add defense (see Player).
 - **POI Defense**: +3 defense on starbases and platforms, +2 on outposts.
-- **Terrain Defense**: +1 defense in asteroids (including special, shattered and distressed variants); ranger_defense adds more on asteroids, nebula, debris and derelicts.
+- **Terrain Defense**: +1 defense on a star hex (including special, shattered and distressed variants); ranger_defense adds more on stars, nebula, debris and derelicts.
 
 ## Enemies
 
@@ -150,7 +150,7 @@ Every enemy grows stronger near the Maw: within MAW_PROXIMITY_FRACTION of the fa
 Any enemy with a `range` is long-range (`enemyIsLongrange`); every long-range def carries `longrangeAttack`, the strength of its shot (equal to `attack` for the Flux Lancer and close to it for long-range fauna). Long-range tokens carry an amber arrow badge in the top-right corner. Firing needs line of sight. Dual attackers (Rift Guardian, Unraveler) point-blank when adjacent and otherwise fire when they have a shot. The kiting Flux Lancer fires only when not in point-blank range, and only half the time (KITE_FIRE_CHANCE). Chasers (Void Stalker, Rift Crawler, Drudge, Brute) only point-blank.
 
 ### Enemy Behaviors
-Enemies always know where you are; aggro is a plain distance check against their aggro range (detect range unless the def sets its own). Asteroids hides you: enemies' aggro range drops by ASTEROIDS_STEALTH and Phase Wraiths lose you entirely, unless you've attacked or cast this turn and they're within ALERT_RADIUS. A threat_shroud passive shrinks aggro range too.
+Enemies always know where you are; aggro is a plain distance check against their aggro range (detect range unless the def sets its own). A star's glare hides you: enemies' aggro range drops by STAR_STEALTH and Phase Wraiths lose you entirely, unless you've attacked or cast this turn and they're within ALERT_RADIUS. A threat_shroud passive shrinks aggro range too.
 - **Alarm and hunt**: an aggroed enemy marks your hex as a target for itself and every enemy within ALARM_RADIUS; they hunt toward that spot across turns until they reach it.
 - **Swarm**: a chaos enemy with SWARM_ALLIES or more chaos allies nearby picks a nearby settlement and marches on it.
 - **Chase**: A* pathfinding toward the player when in aggro range, else WANDER_CHANCE to wander randomly.
@@ -397,7 +397,7 @@ Nothing in this sector blocks a line of fire: there are no mountains to hide beh
 Explore cautiously from the starting settlement. The Worn Pulse Gun (1 damage) and Scrap Launcher (1 damage, range 2) mean early fights are slow — hunt the weak fauna far from the Maw for XP and credits while avoiding chaos-spawned enemies until you upgrade. Fly through sparkling special hexes for their hidden credits, datacores and the odd xenotech item. Buy a weapon from the Outfitter ASAP; even a standard upgrade transforms your combat ability, and a xenotech one is a windfall worth saving toward. Avoid derelicts until level 2+ since searching one stirs up tougher-than-local creatures. Collect the core beacons near the start for the crossing and meta kit (Reroute Power is always the nearest), and visit starbases and hermitages whenever safe — each gives a Skill Point on the first visit, and a free optional skill is a windfall. Levelling grants a Skill Point, not a skill, so your early optional skills come from hermitages and beacons, and your SP decides how many of them you can keep trained; what a hermitage or beacon offers shapes the build: Phase Step for mobility, Cosmic Bolt/Penetrating Shot for long-range damage, Siphon Strike for sustain, Shockwave for defensive AoE, Shakedown for economy, Ram Scoop for resource management, or Deepscan for scouting.
 
 ### Mid Game (Levels 4-6)
-Assault the first rift. Use terrain tactically: asteroids for +1 defense and to slip past enemies' notice, nebula and derelicts for +1 long-range range. Clear derelicts for equipment upgrades and credits. Seal the first rift to clear chaos out of that part of the map (the spawns it would have had land at the sources still open: the other rifts, the Maw and the Unraveler) — and don't dawdle once its guardian falls, since a new one can re-form at an unguarded rift. Restore may take a few casts to seal it. Weapon specials start mattering: armor_pierce and ignore_defense weapons cut through Guardian defense, charge weapons reward aggressive movement-into-attack, defense_shred weapons weaken enemies over sustained fights. Spend SP on ranks for the skills you lean on. Non-combat skills like Prospect, Salvage, and Supply Drop fund equipment purchases, and Restore near settlements earns their gratitude in credits. If you can afford Star Charts from the Broker, use it to reveal the POIs around you and plan your route to the next rift.
+Assault the first rift. Use terrain tactically: a star's glare for +1 defense and to slip past enemies' notice, nebula and derelicts for +1 long-range range. Clear derelicts for equipment upgrades and credits. Seal the first rift to clear chaos out of that part of the map (the spawns it would have had land at the sources still open: the other rifts, the Maw and the Unraveler) — and don't dawdle once its guardian falls, since a new one can re-form at an unguarded rift. Restore may take a few casts to seal it. Weapon specials start mattering: armor_pierce and ignore_defense weapons cut through Guardian defense, charge weapons reward aggressive movement-into-attack, defense_shred weapons weaken enemies over sustained fights. Spend SP on ranks for the skills you lean on. Non-combat skills like Prospect, Salvage, and Supply Drop fund equipment purchases, and Restore near settlements earns their gratitude in credits. If you can afford Star Charts from the Broker, use it to reveal the POIs around you and plan your route to the next rift.
 
 ### Late Game (Levels 7-10)
 Seal the rest of the rifts. Gear up for the Maw. Starfall trivializes mob fights with 15 + 2×Reactor AoE, but only if a hermitage or beacon this run carries it — or you reach level 10 for Signal Trawl to offer it. Void Salvo gives long-range builds a devastating finisher. The Unraveler fight demands both damage output and sustain — pure Assault builds lack healing, pure Reactor builds lack kill speed. The Unraveler's dual attack (12 point-blank + 6 long-range at range 6), 6 defense, the Maw-proximity buff on everything near the Maw, and the chaos that keeps arriving beside it and the Maw (both are spawn sources, and the Unraveler's share ignores the threat cap) mean you need to close quickly or get overwhelmed. Killing it isn't the end: it re-forms in place of another chaos enemy until none are left, so thinning the chaos around the map pays off here. Emergency Jump provides an emergency escape if things go wrong. Threat Scan helps plan your approach by revealing enemy concentration. Starbase Barrage can devastate enemies that follow you back to a starbase or outpost.

@@ -9,19 +9,19 @@ const TERRAIN = {
     EDGE: 0,        // the impassable rim of the map
     SPACE: 1,
     NEBULA: 2,
-    ASTEROIDS: 4,
+    STAR: 4,
     DEBRIS: 5,
     // Prize hexes — lighter-tinted "special" versions of the base terrain.
     SPECIAL_SPACE: 6,
-    SPECIAL_ASTEROIDS: 7,
+    SPECIAL_STAR: 7,
     SPECIAL_NEBULA: 8,
     SHATTERED_SPACE: 9,
     SHATTERED_NEBULA: 10,
-    SHATTERED_ASTEROIDS: 11,
+    SHATTERED_STAR: 11,
     SHATTERED_DEBRIS: 12,
     DISTRESSED_SPACE: 13,
     DISTRESSED_NEBULA: 14,
-    DISTRESSED_ASTEROIDS: 15,
+    DISTRESSED_STAR: 15,
     DISTRESSED_DEBRIS: 16,
     DERELICTS: 17,
     RIFT: 18,
@@ -31,9 +31,9 @@ const TERRAIN = {
 function isChaosTerrain(t) { return t >= TERRAIN.SHATTERED_SPACE && t <= TERRAIN.DISTRESSED_DEBRIS; }
 
 const RANGER_TERRAIN = [
-    TERRAIN.ASTEROIDS, TERRAIN.NEBULA, TERRAIN.DEBRIS,
-    TERRAIN.SPECIAL_ASTEROIDS, TERRAIN.SPECIAL_NEBULA,
-    TERRAIN.SHATTERED_ASTEROIDS, TERRAIN.DISTRESSED_ASTEROIDS,
+    TERRAIN.STAR, TERRAIN.NEBULA, TERRAIN.DEBRIS,
+    TERRAIN.SPECIAL_STAR, TERRAIN.SPECIAL_NEBULA,
+    TERRAIN.SHATTERED_STAR, TERRAIN.DISTRESSED_STAR,
     TERRAIN.SHATTERED_NEBULA, TERRAIN.DISTRESSED_NEBULA,
     TERRAIN.SHATTERED_DEBRIS, TERRAIN.DISTRESSED_DEBRIS,
     TERRAIN.DERELICTS
@@ -45,18 +45,18 @@ const TERRAIN_NAMES = {
     [TERRAIN.EDGE]: 'Sector Edge',
     [TERRAIN.SPACE]: 'Open Space',
     [TERRAIN.NEBULA]: 'Nebula',
-    [TERRAIN.ASTEROIDS]: 'Asteroid Field',
+    [TERRAIN.STAR]: 'Star',
     [TERRAIN.DEBRIS]: 'Debris Field',
     [TERRAIN.SPECIAL_SPACE]: 'Glittering Drift',
-    [TERRAIN.SPECIAL_ASTEROIDS]: 'Jeweled Belt',
+    [TERRAIN.SPECIAL_STAR]: 'Jewel Star',
     [TERRAIN.SPECIAL_NEBULA]: 'Radiant Veil',
     [TERRAIN.SHATTERED_SPACE]: 'Shattered Space',
     [TERRAIN.SHATTERED_NEBULA]: 'Shattered Nebula',
-    [TERRAIN.SHATTERED_ASTEROIDS]: 'Shattered Asteroids',
+    [TERRAIN.SHATTERED_STAR]: 'Shattered Star',
     [TERRAIN.SHATTERED_DEBRIS]: 'Shattered Debris',
     [TERRAIN.DISTRESSED_SPACE]: 'Distressed Space',
     [TERRAIN.DISTRESSED_NEBULA]: 'Distressed Nebula',
-    [TERRAIN.DISTRESSED_ASTEROIDS]: 'Distressed Asteroids',
+    [TERRAIN.DISTRESSED_STAR]: 'Distressed Star',
     [TERRAIN.DISTRESSED_DEBRIS]: 'Distressed Debris',
     [TERRAIN.DERELICTS]: 'Derelict',
     [TERRAIN.RIFT]: 'Rift',
@@ -67,18 +67,18 @@ const MOVEMENT_COST = {
     [TERRAIN.EDGE]: Infinity,
     [TERRAIN.SPACE]: 1,
     [TERRAIN.NEBULA]: 2,
-    [TERRAIN.ASTEROIDS]: 2,
+    [TERRAIN.STAR]: 2,
     [TERRAIN.DEBRIS]: 2,
     [TERRAIN.SPECIAL_SPACE]: 1,
-    [TERRAIN.SPECIAL_ASTEROIDS]: 2,
+    [TERRAIN.SPECIAL_STAR]: 2,
     [TERRAIN.SPECIAL_NEBULA]: 2,
     [TERRAIN.SHATTERED_SPACE]: 2,
     [TERRAIN.SHATTERED_NEBULA]: 3,
-    [TERRAIN.SHATTERED_ASTEROIDS]: 3,
+    [TERRAIN.SHATTERED_STAR]: 3,
     [TERRAIN.SHATTERED_DEBRIS]: 3,
     [TERRAIN.DISTRESSED_SPACE]: 1,
     [TERRAIN.DISTRESSED_NEBULA]: 2,
-    [TERRAIN.DISTRESSED_ASTEROIDS]: 2,
+    [TERRAIN.DISTRESSED_STAR]: 2,
     [TERRAIN.DISTRESSED_DEBRIS]: 2,
     [TERRAIN.DERELICTS]: 2,
     // Chaos rifts are impassable terrain — the RIFT_GUARDIAN spawns onto one
@@ -92,37 +92,37 @@ const MOVEMENT_COST = {
 const SHATTERED_VERSION = {
     [TERRAIN.SPACE]: TERRAIN.SHATTERED_SPACE,
     [TERRAIN.NEBULA]: TERRAIN.SHATTERED_NEBULA,
-    [TERRAIN.ASTEROIDS]: TERRAIN.SHATTERED_ASTEROIDS,
+    [TERRAIN.STAR]: TERRAIN.SHATTERED_STAR,
     [TERRAIN.DEBRIS]: TERRAIN.SHATTERED_DEBRIS
 };
 
 const UNSHATTERED_VERSION = {
     [TERRAIN.SHATTERED_SPACE]: TERRAIN.SPACE,
     [TERRAIN.SHATTERED_NEBULA]: TERRAIN.NEBULA,
-    [TERRAIN.SHATTERED_ASTEROIDS]: TERRAIN.ASTEROIDS,
+    [TERRAIN.SHATTERED_STAR]: TERRAIN.STAR,
     [TERRAIN.SHATTERED_DEBRIS]: TERRAIN.DEBRIS
 };
 
 const DISTRESSED_VERSION = {
     [TERRAIN.SPACE]: TERRAIN.DISTRESSED_SPACE,
     [TERRAIN.NEBULA]: TERRAIN.DISTRESSED_NEBULA,
-    [TERRAIN.ASTEROIDS]: TERRAIN.DISTRESSED_ASTEROIDS,
+    [TERRAIN.STAR]: TERRAIN.DISTRESSED_STAR,
     [TERRAIN.DEBRIS]: TERRAIN.DISTRESSED_DEBRIS
 };
 
 const UNDISTRESSED_VERSION = {
     [TERRAIN.DISTRESSED_SPACE]: TERRAIN.SPACE,
     [TERRAIN.DISTRESSED_NEBULA]: TERRAIN.NEBULA,
-    [TERRAIN.DISTRESSED_ASTEROIDS]: TERRAIN.ASTEROIDS,
+    [TERRAIN.DISTRESSED_STAR]: TERRAIN.STAR,
     [TERRAIN.DISTRESSED_DEBRIS]: TERRAIN.DEBRIS
 };
 
-// +1 defense in asteroids (including shattered and distressed)
+// +1 defense on a star hex (including shattered and distressed)
 const TERRAIN_DEFENSE_BONUS = {
-    [TERRAIN.ASTEROIDS]: 1,
-    [TERRAIN.SPECIAL_ASTEROIDS]: 1,
-    [TERRAIN.SHATTERED_ASTEROIDS]: 1,
-    [TERRAIN.DISTRESSED_ASTEROIDS]: 1
+    [TERRAIN.STAR]: 1,
+    [TERRAIN.SPECIAL_STAR]: 1,
+    [TERRAIN.SHATTERED_STAR]: 1,
+    [TERRAIN.DISTRESSED_STAR]: 1
 };
 
 // +1 longrange range on nebula (including shattered and distressed)
@@ -277,7 +277,7 @@ function enemyIsLongrange(def) {
 const HEIGHTMAP_SIZE = 129;          // diamond-square grid side (2^n + 1)
 const HEIGHTMAP_ROUGHNESS = 0.55;
 const SPACE_PCT = 0.85;              // density percentile below which a hex is open space; nebula above
-const ASTEROIDS_SHARE = 0.10;           // of interior hexes
+const STAR_SHARE = 0.10;           // of interior hexes
 const DEBRIS_SHARE = 0.02;
 const DEBRIS_MIN = 2;
 const PRIZE_SHARE = 0.01;            // of interior hexes, split across the three prize terrains
@@ -398,9 +398,9 @@ const GUARDIAN_PRESENCE_RADIUS = 3;
 const UNRAVELER_LEASH = 11;
 
 // Enemy AI
-const ASTEROIDS_STEALTH = 2;            // aggro lost while the player stands in asteroids
+const STAR_STEALTH = 2;            // aggro lost while the player sits in a star's glare
 const THREAT_SHROUD_REDUCTION = 2;
-const ALERT_RADIUS = 5;              // an alerted fight this close ignores asteroids stealth
+const ALERT_RADIUS = 5;              // an alerted fight this close sees through star glare
 const ALARM_RADIUS = 2;
 const HUNT_COLD_RADIUS = 3;
 const FAUNA_WANDER_CHANCE = 0.3;

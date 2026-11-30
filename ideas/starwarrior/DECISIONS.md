@@ -255,7 +255,7 @@ last map is used anyway.
 
 ### D-15 Enemies sense the player by distance alone — *Decided*
 Aggro is a hex-distance check with no fog or line-of-sight test. Firing still needs LOS.
-- **Alternatives:** require LOS, or asteroids stealth rules, before an enemy notices.
+- **Alternatives:** require LOS, or star glare rules, before an enemy notices.
 - **Why:** the player already has an overwhelming advantage.
 - **Evidence:** none measured.
 - **History:**
@@ -585,7 +585,7 @@ under the new names.
 
 ### D-35 No water or mountains; a Sector Edge rim; hasLOS is an always-clear hook — *Decided*
 Interior terrain is open space below the SPACE_PCT density percentile and nebula above,
-with asteroid and debris fields carved out as before. The outer ring of the map is
+with star hexes (asteroid fields until D-40) and debris fields carved out as before. The outer ring of the map is
 `TERRAIN.EDGE`, "Sector Edge", which no one can enter. Inside the map only rifts and the
 Maw are impassable, and nothing blocks a line of fire. `hasLOS` stays as the one function
 every shot, long-range skill and enemy shot calls; it answers yes for any two hexes on the
@@ -627,8 +627,8 @@ Reconfigure and Retrain, each on its one beacon near the start.
 Code, data keys, constants, test names and docs all use the space names: the stats are
 assault, tracking, reactor and hull (Warrior: might, reflex, warding, vigor); credits
 (gold); starbase, outpost, hermitage, derelict, rift, beacon and platform (haven, village,
-hut, ruin, breach, scroll, garrison); space, nebula, asteroids and debris (plains, hills,
-forest, quarry); xenotech and standard gear; fauna (wildlife); and the two reaches of D-34.
+hut, ruin, breach, scroll, garrison); space, nebula, star and debris (plains, hills,
+forest, quarry; the forest slot was asteroids until D-40); xenotech and standard gear; fauna (wildlife); and the two reaches of D-34.
 - **Alternatives:** a display-only reskin that keeps Warrior's identifiers and changes only
   `text.js` and the name fields in `config.js`.
 - **Why:** no translation tax. With a display-only reskin every reader of the code or the
@@ -645,7 +645,7 @@ forest, quarry); xenotech and standard gear; fauna (wildlife); and the two reach
 ### D-38 Procedural glyphs replace the sprite sheets — *Decided*
 Every token and terrain mark is drawn by code in `glyphs.js`: the player's ship, one
 silhouette per chaos type, a creature per fauna def built from its tier and reach, the
-changing forms of the Rift Guardian and the Unraveler, and the stars, rocks, haze,
+changing forms of the Rift Guardian and the Unraveler, and the starfield, suns, haze,
 wreckage and fractures over each hex's base colour. There are no image files. Nothing is
 random at draw time and no art is saved.
 - **Alternatives:** draw or commission a space sprite sheet; keep Warrior's fantasy
@@ -677,6 +677,22 @@ adjacent, flew in to fire, or jumped in with a blink_ring.
   - 2026-11-29: decided and built with the port. `MoveAndAttackAction` lost both advance
     branches. ONTOLOGY's move-and-attack rule and command row, and DYNAMICS's point-blank
     paragraph, say the ship holds its hex.
+
+### D-40 The cover terrain is a star, not an asteroid field — *Decided*
+The terrain in Warrior's forest slot (move cost 2, +1 defense, lowers enemy aggro) is a
+star: `TERRAIN.STAR`, with its special, shattered and distressed forms, `STAR_SHARE` and
+`STAR_STEALTH`. Each is a single hex scattered through open space, drawn as one bright disc
+with a plain corona, its tint and size taken from a hash of the hex. The rules are
+unchanged; the reason given for them is the glare.
+- **Alternatives:** keep the asteroid field the port first used (three rocks per hex).
+- **Why:** the user asked for it. Because the slot is scattered one hex at a time, single
+  suns read better than one-hex "fields", and they are the brightest thing on a dark map.
+- **Evidence:** not measured.
+- **History:**
+  - 2026-11-30: decided and built. Identifiers renamed (ASTEROIDS to STAR, the aggro helper
+    to `starModifiedAggro`, `playerInStar`); `markSun` replaces the rock mark and the
+    background starfield mark is `markStarfield`. No save version bump: terrain ids are
+    numbers and did not change.
 
 ### Code structure
 
@@ -855,8 +871,8 @@ describes the code side. Constants are named as in ONTOLOGY's Numbers table.
 22. Enemy stats in SPEC differ from `ENEMY_DEFS` (e.g. Flux Lancer range, Phase Wraith
     speed and HP, Void Stalker and Rift Guardian also fire at range). The Phase Wraith
     teleports only when the player is within its aggro and not wearing wraith_immune.
-23. Fauna behaviors monster and derelict-warden, the alarm/hunt/swarm system, asteroids
-    stealth, threat_shroud, the Maw proximity buff, the corrupted-terrain buff and heal,
+23. Fauna behaviors monster and derelict-warden, the alarm/hunt/swarm system, star
+    glare (forest stealth in Warrior), threat_shroud, the Maw proximity buff, the corrupted-terrain buff and heal,
     and enemy terrain shattering are absent from SPEC.
 24. Enemy AI: SPEC says attacks happen after all enemy movement (and contradicts itself in
     Turn Structure). Code: each enemy moves then attacks, one enemy at a time. Enemies also

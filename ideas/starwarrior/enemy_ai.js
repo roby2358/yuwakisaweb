@@ -7,7 +7,7 @@
 //
 // The ctx passed to runEnemyAiPhase must supply (mirrors actions.js pattern):
 //   state (live getters):    player, world, em, victory, sound
-//   predicates (functions):  combatAlerted, isGameOver, playerInAsteroids, playerTerrain
+//   predicates (functions):  combatAlerted, isGameOver, playerInStar, playerTerrain
 //   combat math (functions): enemyPointblankAttack, enemyLongrangeAttack, enemyDefense,
 //                            enemyEffectiveMaxHp, enemyOnCorruptedTerrain
 //   side-effects (callbacks): dealDamageToPlayer, killEnemy, gainXP,
@@ -138,13 +138,13 @@ class EnemyAI {
         ctx.render();
     }
 
-    // Asteroids stealth: drop aggro range by ASTEROIDS_STEALTH unless the player has
+    // Star glare: drop aggro range by STAR_STEALTH unless the player has
     // already alerted combat (and is within ALERT_RADIUS).
-    asteroidsModifiedAggro(enemy, aggro, ctx) {
-        if (!ctx.playerInAsteroids()) return aggro;
+    starModifiedAggro(enemy, aggro, ctx) {
+        if (!ctx.playerInStar()) return aggro;
         const dist = hexDistance(enemy.q, enemy.r, ctx.player.q, ctx.player.r);
         if (ctx.combatAlerted() && dist <= ALERT_RADIUS) return aggro;
-        return Math.max(1, aggro - ASTEROIDS_STEALTH);
+        return Math.max(1, aggro - STAR_STEALTH);
     }
 
     baseAggro(def, ctx) {
@@ -251,7 +251,7 @@ class EnemyAI {
 
 class FaunaAI extends EnemyAI {
     async takeTurn(enemy, def, occupied, ctx) {
-        const aggro = this.asteroidsModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
+        const aggro = this.starModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
         if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
         const prevKey = hexKey(enemy.q, enemy.r);
         if (this.tryHuntTarget(enemy, occupied, ctx)) { await this.animateMove(enemy, prevKey, ctx); return; }
@@ -269,7 +269,7 @@ class FaunaAI extends EnemyAI {
 
 class MonsterAI extends EnemyAI {
     async takeTurn(enemy, def, occupied, ctx) {
-        const aggro = this.asteroidsModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
+        const aggro = this.starModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
         if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
 
         const { player, em, world } = ctx;
@@ -298,7 +298,7 @@ class MonsterAI extends EnemyAI {
 
 class DerelictWardenAI extends EnemyAI {
     async takeTurn(enemy, def, occupied, ctx) {
-        const aggro = this.asteroidsModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
+        const aggro = this.starModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
         if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
 
         const { player, em, world } = ctx;
@@ -354,11 +354,11 @@ class ChaosAI extends EnemyAI {
         const dist = hexDistance(enemy.q, enemy.r, player.q, player.r);
         let aggro = this.baseAggro(def, ctx);
 
-        // Asteroids stealth: wraiths lose track entirely, others lose ASTEROIDS_STEALTH aggro.
-        const inAsteroids = ctx.playerInAsteroids();
-        if (inAsteroids && !(ctx.combatAlerted() && dist <= ALERT_RADIUS)) {
+        // Star glare: wraiths lose track entirely, others lose STAR_STEALTH aggro.
+        const inStar = ctx.playerInStar();
+        if (inStar && !(ctx.combatAlerted() && dist <= ALERT_RADIUS)) {
             if (def.behavior === 'teleport') aggro = 0;
-            else aggro = Math.max(1, aggro - ASTEROIDS_STEALTH);
+            else aggro = Math.max(1, aggro - STAR_STEALTH);
         }
         const prevKey = hexKey(enemy.q, enemy.r);
 

@@ -3,7 +3,7 @@
 // otherwise DOM-free (checked by node test/glyphs.js):
 //   - counter glyphs: the player's ship, one silhouette per chaos enemy type,
 //     a creature per fauna def, and the shifting forms of the shape-shifters;
-//   - terrain marks: the stars, rocks, haze, wreckage, fractures and so on drawn
+//   - terrain marks: the starfield, suns, haze, wreckage, fractures and so on drawn
 //     over a hex's base colour.
 // Nothing here is random at draw time. Fauna shapes derive from the def's tier
 // and reach, terrain marks from a hash of the hex's (q, r), so a redraw, or a
@@ -205,7 +205,7 @@ function enemyGlyph(type, def) {
 // Each mark is (ctx, x, y, size, q, r): it draws a few primitives around the
 // hex centre (x, y), placed by hexUnit so they never move between frames, and
 // stays inside the hex's inscribed circle (0.86 * size). The stars are the one
-// exception: they slide with the pan (see markStars) and fill the whole hex.
+// exception: they slide with the pan (see markStarfield) and fill the whole hex.
 
 function hexHash(q, r, i) {
     let h = Math.imul(q, 0x27d4eb2d) ^ Math.imul(r, 0x165667b1) ^ Math.imul(i + 1, 0x9e3779b1);
@@ -240,7 +240,7 @@ const STAR_LAYERS = [
 // Each hex draws the stars that lie over it right now, so a star crosses from
 // hex to hex as the view pans and is hidden by fog or starless terrain. The pan
 // is read off the hex itself: (x, y) is where its map pixel landed on screen.
-function markStars(ctx, x, y, size, q, r) {
+function markStarfield(ctx, x, y, size, q, r) {
     const home = hexToPixel(q, r);
     const panX = x - home.x, panY = y - home.y;
     STAR_LAYERS.forEach((layer, i) => {
@@ -262,22 +262,24 @@ function markStars(ctx, x, y, size, q, r) {
     });
 }
 
-const ROCK_COLOR = '#8a7c68';
-const ROCK_SIDES = 5;
-function markRocks(ctx, x, y, size, q, r) {
-    ctx.fillStyle = ROCK_COLOR;
-    ctx.beginPath();
-    for (let k = 0; k < 3; k++) {
-        const { dx, dy } = hexSpot(q, r, 20 + k * 10, size * 0.5);
-        const rad = size * (0.12 + 0.12 * hexUnit(q, r, 22 + k * 10));
-        for (let i = 0; i < ROCK_SIDES; i++) {
-            const a = i * 2 * Math.PI / ROCK_SIDES + k;
-            const rr = rad * (0.7 + 0.3 * hexUnit(q, r, 23 + k * 10 + i));
-            const px = x + dx + rr * Math.cos(a), py = y + dy + rr * Math.sin(a);
-            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
+// A star hex: one bright disc at the hex centre under a plain corona (two faint
+// discs of the same tint). The hex's hash picks the tint, barely off white and
+// running from blue-white through yellow-white to a rose-white, and the size.
+const SUN_TINTS = ['238, 243, 255', '245, 248, 255', '255, 255, 255', '255, 251, 240', '255, 246, 226', '255, 240, 224', '255, 235, 230'];
+const SUN_RADIUS = [0.18, 0.36];                 // of the hex size, smallest to largest
+const SUN_CORONA = [[1.9, 0.09], [1.45, 0.16]];  // [radius as a multiple of the disc, alpha], outer first
+function markSun(ctx, x, y, size, q, r) {
+    const tint = SUN_TINTS[hexHash(q, r, 20) % SUN_TINTS.length];
+    const radius = size * (SUN_RADIUS[0] + hexUnit(q, r, 21) * (SUN_RADIUS[1] - SUN_RADIUS[0]));
+    for (const [reach, alpha] of SUN_CORONA) {
+        ctx.fillStyle = 'rgba(' + tint + ', ' + alpha + ')';
+        ctx.beginPath();
+        ctx.arc(x, y, radius * reach, 0, Math.PI * 2);
+        ctx.fill();
     }
+    ctx.fillStyle = 'rgb(' + tint + ')';
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
     ctx.fill();
 }
 
@@ -418,16 +420,16 @@ const markMawRings = ringsMark(3, 'rgba(255, 23, 68, 0.6)');
 
 const TERRAIN_MARKS = {
     [TERRAIN.EDGE]: [markEdgeHatch],
-    [TERRAIN.SPACE]: [markStars],
-    [TERRAIN.NEBULA]: [markStars, markHaze],
-    [TERRAIN.ASTEROIDS]: [markStars, markRocks],
-    [TERRAIN.DEBRIS]: [markStars, markDebris],
+    [TERRAIN.SPACE]: [markStarfield],
+    [TERRAIN.NEBULA]: [markStarfield, markHaze],
+    [TERRAIN.STAR]: [markStarfield, markSun],
+    [TERRAIN.DEBRIS]: [markStarfield, markDebris],
     [TERRAIN.DERELICTS]: [markHull, markWreckScraps],
     [TERRAIN.RIFT]: [markRiftRings],
     [TERRAIN.MAW]: [markMawRings]
 };
 TERRAIN_MARKS[TERRAIN.SPECIAL_SPACE] = [...TERRAIN_MARKS[TERRAIN.SPACE], markGlimmer];
-TERRAIN_MARKS[TERRAIN.SPECIAL_ASTEROIDS] = [...TERRAIN_MARKS[TERRAIN.ASTEROIDS], markGlimmer];
+TERRAIN_MARKS[TERRAIN.SPECIAL_STAR] = [...TERRAIN_MARKS[TERRAIN.STAR], markGlimmer];
 TERRAIN_MARKS[TERRAIN.SPECIAL_NEBULA] = [...TERRAIN_MARKS[TERRAIN.NEBULA], markGlimmer];
 // A shattered or distressed hex keeps its base terrain's marks under the damage.
 for (const [base, shattered] of Object.entries(SHATTERED_VERSION)) {

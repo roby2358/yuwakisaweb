@@ -99,7 +99,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 | reachable | Map<hexKey, cost> \| null | From computeReachable. |
 | attackable | Set<hexKey> \| null | From computeAttackable. |
 | targeting | {skill, validHexes} \| null | skill is a skill id, `'__longrange__'` or `'__pointblank__'`. |
-| combatAlerted | bool | Set by any attack or skill; cleared at player-turn start. Cancels asteroids stealth nearby. |
+| combatAlerted | bool | Set by any attack or skill; cleared at player-turn start. Cancels star glare nearby. |
 | threatOverlay | Map<hexKey, number> \| null | Threat Scan heat map until dismissed. |
 | showingWorldMap, hoveredHex, panX/panY, panning, dragCandidate, pan origin | view state | UI only. |
 | shifterFaces | WeakMap<Enemy, int> | View only. Which of its `SHIFTER_FORMS` (glyphs.js) a Rift Guardian or the Unraveler shows; picked at random when first drawn and dropped when that enemy next acts, so it changes shape between turns. Not saved. |
@@ -337,22 +337,22 @@ Families (ids in `TERRAIN`, names in `TERRAIN_NAMES`):
 
 | Family | Members | Notes |
 |---|---|---|
-| Base | Sector Edge, Open Space, Nebula, Asteroid Field, Debris Field | Sector Edge is the outer ring of the map and is impassable. No terrain blocks a line of fire. |
-| Special (prize) | Glittering Drift, Jeweled Belt, Radiant Veil | Lighter versions of space/asteroids/nebula; hold a hidden prize. |
-| Shattered | Shattered Space/Nebula/Asteroids/Debris | Made by chaos; higher move cost. |
-| Distressed | Distressed Space/Nebula/Asteroids/Debris | Near shattered hexes; same costs as base. |
+| Base | Sector Edge, Open Space, Nebula, Star, Debris Field | Sector Edge is the outer ring of the map and is impassable. No terrain blocks a line of fire. |
+| Special (prize) | Glittering Drift, Jewel Star, Radiant Veil | Lighter versions of space/star/nebula; hold a hidden prize. |
+| Shattered | Shattered Space/Nebula/Star/Debris | Made by chaos; higher move cost. |
+| Distressed | Distressed Space/Nebula/Star/Debris | Near shattered hexes; same costs as base. |
 | POI terrain | Derelict, Rift, Maw | Derelict passable; Rift and Maw impassable. |
 
 - Move cost per terrain: `MOVEMENT_COST`. Player cost: `playerMoveCost(hex)` — a starbase or
   outpost hex costs SETTLEMENT_MOVE_COST; with `strider` any finite cost above 1 becomes 1.
-- Defense bonus: `TERRAIN_DEFENSE_BONUS` (asteroids family) and `POI_DEFENSE_BONUS` (starbase,
+- Defense bonus: `TERRAIN_DEFENSE_BONUS` (star family) and `POI_DEFENSE_BONUS` (starbase,
   outpost, platform) for the occupant player.
 - Long-range range bonus: `TERRAIN_RANGE_BONUS` (nebula family, derelicts) and `POI_RANGE_BONUS`
   (platform).
 - `RANGER_TERRAIN` lists the terrains where `ranger_defense` applies.
 - `isChaosTerrain(t)`: shattered or distressed. Lookups `SHATTERED_VERSION`,
   `UNSHATTERED_VERSION`, `DISTRESSED_VERSION`, `UNDISTRESSED_VERSION` map between families.
-- Asteroids stealth: the player on Asteroids or Distressed Asteroids lowers enemy aggro (see Agents).
+- Star glare: the player on Star or Distressed Star lowers enemy aggro (see Agents).
 
 ### Map generation [D]
 
@@ -363,9 +363,9 @@ Families (ids in `TERRAIN`, names in `TERRAIN_NAMES`):
    floor(row/2)). Each hex stores its value in `elevation`.
 2. Edge hexes (the outer ring) are Sector Edge. Interior hexes are sorted by density:
    open space below the SPACE_PCT percentile, nebula above.
-3. ASTEROIDS_SHARE of the interior count, taken from random space, becomes asteroids.
+3. STAR_SHARE of the interior count, taken from random space, becomes star hexes.
    max(DEBRIS_MIN, DEBRIS_SHARE of the interior) random nebula become debris.
-4. Special hexes: PRIZE_SHARE of the interior, split evenly across space, asteroids and
+4. Special hexes: PRIZE_SHARE of the interior, split evenly across space, star and
    nebula, become their special version.
 5. POIs (below). Steps 1-5 repeat up to MAP_ATTEMPTS times until `_validate()` passes:
    at least one starbase and the Maw exist, every starbase has a path to the Maw, and at least
@@ -1071,7 +1071,7 @@ monster → MonsterAI, derelict-warden → DerelictWardenAI, anything else → C
 - Enemies know the player's exact position at all times. Aggro is a pure distance check
   (no fog, no LOS). Firing asks `hasLOS`, which is always clear. [D]
 - Aggro range = aggroRange or detectRange; −THREAT_SHROUD_REDUCTION (floor 1) with
-  threat_shroud. Asteroids stealth: the player in asteroids lowers it by ASTEROIDS_STEALTH
+  threat_shroud. Star glare: the player on a star hex lowers it by STAR_STEALTH
   (floor 1), and Phase Wraiths lose aggro entirely, unless combatAlerted and the enemy is
   within ALERT_RADIUS.
 - Enemies read each other's positions (occupied set) and their own home.
@@ -1173,7 +1173,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | MAP_COLS × MAP_ROWS | 100 × 100 | hexes | config.js |
 | HEIGHTMAP_SIZE / HEIGHTMAP_ROUGHNESS | 129 / 0.55 | | config.js; used in world._generateRectGrid |
 | SPACE_PCT | 0.85 | density percentile (open space below, nebula above) | config.js; used in world._assignTerrain |
-| ASTEROIDS_SHARE | 0.10 | of interior | config.js; used in world._assignTerrain |
+| STAR_SHARE | 0.10 | of interior | config.js; used in world._assignTerrain |
 | DEBRIS_SHARE / DEBRIS_MIN | 0.02 / 2 | of interior / hexes | config.js; used in world._assignTerrain |
 | PRIZE_SHARE | 0.01 | of interior, split 3 ways | config.js; used in world._placeSpecialHexes |
 | PRIZE_WEIGHTS | credits 7, datacore 2, xenotech item 1 | weight | config.js; used in world._placePrizes |
@@ -1266,7 +1266,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | WRAITH_CAP | 10 | wraiths | config.js; used in enemy_ai.js |
 | GUARDIAN_RESPAWN_CHANCE / GUARDIAN_PRESENCE_RADIUS | 0.3 / 3 | per turn / hexes | config.js; used in enemy_ai.respawnGuardians |
 | UNRAVELER_LEASH | 11 | hexes | config.js; used in enemy_ai.respawnGuardians |
-| ASTEROIDS_STEALTH / THREAT_SHROUD_REDUCTION / ALERT_RADIUS | 2 / 2 / 5 | hexes | config.js; used in enemy_ai.js |
+| STAR_STEALTH / THREAT_SHROUD_REDUCTION / ALERT_RADIUS | 2 / 2 / 5 | hexes | config.js; used in enemy_ai.js |
 | ALARM_RADIUS / HUNT_COLD_RADIUS | 2 / 3 | hexes | config.js; used in enemy_ai.js |
 | FAUNA_WANDER_CHANCE / WANDER_CHANCE / GUARDIAN_WANDER_CHANCE | 0.3 / 0.5 / 0.5 | | config.js; used in enemy_ai.js |
 | MONSTER_LURK_RADIUS / DERELICT_PATROL_RADIUS / DERELICT_PATROL_CHANCE | 2 / 2 / 0.3 | | config.js; used in enemy_ai.js |

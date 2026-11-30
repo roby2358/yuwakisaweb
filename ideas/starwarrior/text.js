@@ -975,7 +975,7 @@ const TEXT = (() => {
         spec_hp_bonus: label('+{hpBonus} HP'),
         spec_mp_bonus: label('+{mpBonus} MP'),
         spec_opportunist: label('25% credits on kill'),
-        spec_ranger_defense: label('+{rangerBonus} def on asteroids/nebula'),
+        spec_ranger_defense: label('+{rangerBonus} def at stars/nebula'),
         spec_reveal_maw: label('Reveals chaos'),
         spec_revive: label('+{reviveHp} HP +{reviveEnergy} EN/turn'),
         spec_soul_harvest: label('+{soulHarvestXP} XP/kill'),

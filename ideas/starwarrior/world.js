@@ -11,7 +11,7 @@ const HERMITAGE_COUNT = 12;
 const MAW_SIDES = [h => h.col, h => -h.col, h => h.row, h => -h.row];
 
 const SPECIAL_TERRAINS = new Set([
-    TERRAIN.SPECIAL_SPACE, TERRAIN.SPECIAL_ASTEROIDS, TERRAIN.SPECIAL_NEBULA
+    TERRAIN.SPECIAL_SPACE, TERRAIN.SPECIAL_STAR, TERRAIN.SPECIAL_NEBULA
 ]);
 
 class GameWorld {
@@ -159,8 +159,8 @@ class GameWorld {
         const space = inner.filter(h => h.terrain === TERRAIN.SPACE);
         Rando.shuffle(space);
         let idx = 0;
-        const asteroidsCount = Math.round(n * ASTEROIDS_SHARE);
-        for (let i = 0; i < asteroidsCount && idx < space.length; i++, idx++) space[idx].terrain = TERRAIN.ASTEROIDS;
+        const starCount = Math.round(n * STAR_SHARE);
+        for (let i = 0; i < starCount && idx < space.length; i++, idx++) space[idx].terrain = TERRAIN.STAR;
         const nebula = inner.filter(h => h.terrain === TERRAIN.NEBULA);
         Rando.shuffle(nebula);
         const debrisCount = Math.max(DEBRIS_MIN, Math.round(n * DEBRIS_SHARE));
@@ -168,13 +168,13 @@ class GameWorld {
         this._placeSpecialHexes(inner, n);
     }
 
-    // Prize hexes: lighter-tinted "special" versions of space / asteroids / nebula.
+    // Prize hexes: lighter-tinted "special" versions of space / stars / nebula.
     // ~1% of the map, split across the three terrains. The prize each one holds
     // is rolled later in _placePrizes, once POIs have claimed their hexes.
     _placeSpecialHexes(inner, n) {
         const kinds = [
             [TERRAIN.SPACE, TERRAIN.SPECIAL_SPACE],
-            [TERRAIN.ASTEROIDS, TERRAIN.SPECIAL_ASTEROIDS],
+            [TERRAIN.STAR, TERRAIN.SPECIAL_STAR],
             [TERRAIN.NEBULA, TERRAIN.SPECIAL_NEBULA],
         ];
         const perKind = Math.max(1, Math.round(n * PRIZE_SHARE / kinds.length));
@@ -326,7 +326,7 @@ class GameWorld {
     }
 
     // In-game drop (e.g. the Maw's RETURN beacon): lands on any passable hex —
-    // nebula, asteroids, whatever — and leaves the terrain unchanged. Null if nowhere fits.
+    // nebula, stars, whatever — and leaves the terrain unchanged. Null if nowhere fits.
     dropBeacon(skillId, originQ, originR, pred) {
         const candidates = this._beaconCandidates(originQ, originR, pred);
         if (candidates.length === 0) return null;

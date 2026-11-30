@@ -36,27 +36,27 @@ const SKILL_SLOTS = 5;
 
 // ---- Display constants ----
 const COUNTER_SIZE = 28;
-// A hex's base fill; glyphs.js draws its marks (stars, rocks, haze...) on top.
+// A hex's base fill; glyphs.js draws its marks (starfield, suns, haze...) on top.
 // The world map (M) shows these colours alone.
 const TERRAIN_COLORS = {
     [TERRAIN.EDGE]: '#15171c',
     [TERRAIN.SPACE]: '#0a0f1f',
     [TERRAIN.NEBULA]: '#2d1b52',
-    [TERRAIN.ASTEROIDS]: '#2e271f',
+    [TERRAIN.STAR]: '#1c2238',
     [TERRAIN.DEBRIS]: '#1e2832',
-    // Prize hexes: a lighter glimmer of space / asteroids / nebula.
+    // Prize hexes: a lighter glimmer of space / star / nebula.
     [TERRAIN.SPECIAL_SPACE]: '#1a2748',
-    [TERRAIN.SPECIAL_ASTEROIDS]: '#4d4131',
+    [TERRAIN.SPECIAL_STAR]: '#2f3a5e',
     [TERRAIN.SPECIAL_NEBULA]: '#4a2f84',
     // Shattered: the base burnt toward red, under red fractures.
     [TERRAIN.SHATTERED_SPACE]: '#260a0c',
     [TERRAIN.SHATTERED_NEBULA]: '#3a1030',
-    [TERRAIN.SHATTERED_ASTEROIDS]: '#3a1a12',
+    [TERRAIN.SHATTERED_STAR]: '#2e1016',
     [TERRAIN.SHATTERED_DEBRIS]: '#33161a',
     // Distressed: the base a third of the way to its shattered red, under one slash.
     [TERRAIN.DISTRESSED_SPACE]: '#140d18',
     [TERRAIN.DISTRESSED_NEBULA]: '#321746',
-    [TERRAIN.DISTRESSED_ASTEROIDS]: '#32221a',
+    [TERRAIN.DISTRESSED_STAR]: '#221c2c',
     [TERRAIN.DISTRESSED_DEBRIS]: '#25222a',
     [TERRAIN.DERELICTS]: '#262d36',
     [TERRAIN.RIFT]: '#2a0838',
@@ -106,7 +106,7 @@ let targeting = null;       // { skill, validHexes: Set } or null
 let hoveredHex = null;
 let threatOverlay = null;   // Map<string, number> or null — threat heatmap for Threat Scan
 let showingWorldMap = false;
-let combatAlerted = false;  // set when player attacks; nearby enemies ignore asteroids stealth
+let combatAlerted = false;  // set when player attacks; nearby enemies ignore star glare
 let skillLibrary = new SkillLibrary();  // authority for skill discovery/partition this run
 
 // Turn timing metrics (session-only, rolling window of last 1000 turns).
@@ -192,7 +192,7 @@ const enemyAiCtx = {
     // predicates
     combatAlerted: () => combatAlerted,
     isGameOver: () => gameOver,
-    playerInAsteroids: () => playerInAsteroids(),
+    playerInStar: () => playerInStar(),
     playerTerrain: () => playerTerrain(),
     // combat math (still owned by index.js)
     enemyPointblankAttack: (e, d) => enemyPointblankAttack(e, d),
@@ -233,7 +233,7 @@ function hexToScreen(q, r) { const p = hexToPixel(q, r); return { x: p.x + panX,
 function screenToHex(sx, sy) { return pixelToHex(sx - panX, sy - panY); }
 
 function playerTerrain() { return world.getHex(player.q, player.r)?.terrain; }
-function playerInAsteroids() { const t = playerTerrain(); return t === TERRAIN.ASTEROIDS || t === TERRAIN.DISTRESSED_ASTEROIDS; }
+function playerInStar() { const t = playerTerrain(); return t === TERRAIN.STAR || t === TERRAIN.DISTRESSED_STAR; }
 function playerPoiDefense() { const poi = world.poiAt(player.q, player.r); return poi ? (POI_DEFENSE_BONUS[poi.type] || 0) : 0; }
 function playerDefense() { return player.defense(playerTerrain()) + playerPoiDefense(); }
 

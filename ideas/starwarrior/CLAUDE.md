@@ -106,7 +106,7 @@ Canvas clicks are ignored when `phase !== 'player'`.
 - Tokens are counters with a vector glyph from `glyphs.js`, drawn by `drawGlyph(ctx, glyph, cx, cy, radius, ink, paper)`:
   - `PLAYER_GLYPH` for the ship; `enemyGlyph(type, def)` returns the fixed silhouette of a chaos type (`CHAOS_GLYPHS`) or a fauna glyph built from the def's tier and reach
   - the Rift Guardian and the Unraveler are shape-shifters: `shifterGlyph(enemy)` in index.js picks one of the type's `SHIFTER_FORMS` and keeps it until that enemy next acts
-- Terrain is a base colour plus `drawTerrainMarks(ctx, terrain, x, y, size, q, r)` (stars, rocks, haze, wreckage, fractures, the Sector Edge hatch), placed by a hash of (q, r); the stars alone are three parallax layers (`STAR_LAYERS`) that slide against the map as the view pans, each hex drawing the stars over it
+- Terrain is a base colour plus `drawTerrainMarks(ctx, terrain, x, y, size, q, r)` (starfield, suns, haze, wreckage, fractures, the Sector Edge hatch), placed by a hash of (q, r); the background starfield alone is three parallax layers (`STAR_LAYERS`) that slide against the map as the view pans, each hex drawing the stars over it. A star hex (`TERRAIN.STAR`, drawn by `markSun`) is terrain, not background
 - Nothing is random at draw time and no art is saved, so a redraw or a load shows the same picture
 - HTML overlay panels (Character/Skills/Inventory) slide in from right
 - Dialog overlay for starbases/outposts/derelicts/level-up/skill choice/shop
