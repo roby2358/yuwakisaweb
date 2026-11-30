@@ -469,8 +469,7 @@ class ChaosAI extends EnemyAI {
             this.doEnemyPointblank(enemy, def, ctx);
             return true;
         }
-        const firesAtRange = def.behavior === 'guard' || def.behavior === 'boss';
-        if (firesAtRange && this.enemyCanLongrangeAttack(enemy, def, newDist, ctx)) {
+        if (this.enemyCanLongrangeAttack(enemy, def, newDist, ctx)) {
             this.doEnemyLongrange(enemy, def, ctx);
             return true;
         }

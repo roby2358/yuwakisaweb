@@ -31,7 +31,7 @@ node test/glyphs.js
 node test/smoke.js
 ```
 
-`test/smoke.js` plays a whole seeded game against a small DOM stub and takes about 20
+`test/smoke.js` plays a whole seeded game against a small DOM stub and takes about 30
 seconds.
 
 ## Docs

@@ -221,9 +221,9 @@ const ENEMY_TYPE = {
 
 const ENEMY_DEFS = {
     [ENEMY_TYPE.VOID_STALKER]: {
-        name: 'Void Stalker', label: 'V', hp: 15, attack: 5, defense: 1,
+        name: 'Void Stalker', label: 'V', hp: 15, attack: 5, longrangeAttack: 4, defense: 1,
         speed: 2, detectRange: 5, xp: 15, credits: 2, behavior: 'chase',
-        chaosSpawned: true
+        range: 3, chaosSpawned: true
     },
     [ENEMY_TYPE.RIFT_CRAWLER]: {
         name: 'Rift Crawler', label: 'C', hp: 30, attack: 8, defense: 4,
@@ -246,9 +246,9 @@ const ENEMY_DEFS = {
         chaosSpawned: true
     },
     [ENEMY_TYPE.BRUTE]: {
-        name: 'Brute', label: 'B', hp: 20, attack: 7, defense: 1,
+        name: 'Brute', label: 'B', hp: 20, attack: 7, longrangeAttack: 6, defense: 1,
         speed: 1, detectRange: 4, xp: 25, credits: 3, behavior: 'chase',
-        chaosSpawned: true
+        range: 3, chaosSpawned: true
     },
     [ENEMY_TYPE.RIFT_GUARDIAN]: {
         name: 'Rift Guardian', label: 'G', hp: 50, attack: 10, longrangeAttack: 8, defense: 5,

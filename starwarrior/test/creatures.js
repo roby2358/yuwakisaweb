@@ -1,6 +1,6 @@
 // test/creatures.js — every fauna tier gets a pointblank creature and a longrange
-// counterpart; longrange ones are marked by enemyIsLongrange, reach 2/3/4 by tier
-// band, and hold well under half the spawn weight at any peak tier. Every
+// one; longrange ones are marked by enemyIsLongrange, reach 2/3/4 by tier
+// band, and hold about three quarters of the spawn weight at any peak tier. Every
 // longrange def (fauna and ENEMY_DEFS) carries a numeric longrangeAttack.
 'use strict';
 
@@ -34,7 +34,7 @@ for (let peak = 0; peak < NUM_CREATURE_TIERS; peak++) {
     const weights = spawnTierWeights(defs, peak);
     const total = weights.reduce((s, w) => s + w.weight, 0);
     const longrangeShare = weights.filter(w => enemyIsLongrange(defs[w.item])).reduce((s, w) => s + w.weight, 0) / total;
-    assert.ok(longrangeShare > 0.15 && longrangeShare < 0.3, 'longrange share ' + longrangeShare.toFixed(2) + ' at peak ' + peak);
+    assert.ok(longrangeShare > 0.65 && longrangeShare < 0.8, 'longrange share ' + longrangeShare.toFixed(2) + ' at peak ' + peak);
 }
 
 console.log('creatures ok');

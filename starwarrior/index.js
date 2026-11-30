@@ -535,7 +535,7 @@ function drawCounter(cx, cy, color, label, hpPct, labelColor, stats, glyph) {
     }
     // HP bar under counter
     if (hpPct < 1) {
-        const bw = s, bh = 3, bx = cx - bw / 2, by = cy + s / 2 + 3;
+        const bw = s, bh = 6, bx = cx - bw / 2, by = cy + s / 2 + 3;
         ctx.fillStyle = '#333'; ctx.fillRect(bx, by, bw, bh);
         const g = Math.round(hpPct * 255);
         const rd = Math.round((1 - hpPct) * 255);
@@ -1558,7 +1558,7 @@ function drawScene() {
         if (specialPrizeHex(hex)) {
             // Mystery prize — a little sparkle in the wild, reward concealed until claimed.
             ctx.fillStyle = PRIZE_COLOR;
-            ctx.font = 'bold ' + Math.floor(HEX_SIZE * 0.6) + 'px monospace';
+            ctx.font = 'bold ' + Math.floor(HEX_SIZE * 1.2) + 'px monospace';
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             ctx.fillText(PRIZE_GLYPH, x, y);
         } else {

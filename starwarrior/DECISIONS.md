@@ -382,7 +382,7 @@ pool and WRAITH_CAP are unchanged.
     the Unraveler-minions rule), entity tables and Numbers table, DYNAMICS and CLAUDE.md
     were updated.
 
-### D-32 Two of seven chaos spawns shoot; the Void Stalker is point-blank only — *Decided*
+### D-32 Two of seven chaos spawns shoot; the Void Stalker is point-blank only — *Superseded by D-41*
 The Void Stalker has no long-range attack: it is the fast point-blank unit (speed 2) and nothing
 else about it changed. Two slow point-blank units join the chaos pool, the Drudge (weak) and the
 Brute (strong), both plain chasers with no long-range attack and no special drops.
@@ -413,6 +413,8 @@ the Brute each have their own silhouette in `CHAOS_GLYPHS`, like every chaos typ
     and dual-attack section, and CLAUDE.md's rendering notes were updated.
   - 2026-11-29: the sprite sheets were replaced by procedural glyphs (D-38), so the fixed
     sprite cells are gone and the Drudge and the Brute got glyphs of their own.
+  - 2026-11-30: superseded by D-41 for Star Warrior; the Stalker and the Brute shoot. The
+    pool and its slot counts stand.
 
 ### D-33 Hovering a long-range enemy shows its shot strength and range — *Decided*
 The context bar reads "name (HP hp/max)" for a point-blank enemy, as before, and
@@ -694,6 +696,35 @@ unchanged; the reason given for them is the glare.
     background starfield mark is `markStarfield`. No save version bump: terrain ids are
     numbers and did not change.
 
+### D-41 Most enemies shoot: three quarters of fauna, and every chaos type but three — *Decided*
+Fauna spawn weights are flipped: a tier's long-range creature weighs 1 and its point-blank
+one POINTBLANK_CREATURE_SPAWN_WEIGHT (0.4), so about three quarters of fauna on the map
+shoot. Among chaos, the Void Stalker (shot 4, range 3) and the Brute (shot 6, range 3) gain
+a long-range attack; only the Rift Crawler, the Phase Wraith and the Drudge are point-blank
+only. The two keep their chase behaviour: they close every turn, strike point-blank when
+they end their move adjacent, and otherwise fire if the player is within their range. CHAOS_SPAWN_POOL is
+unchanged, so four slots in seven shoot. Supersedes D-32's point-blank-only Stalker.
+- **Alternatives:** keep Warrior's mix (a fifth of fauna and two chaos slots in seven
+  shooting); arm the chasers but have them hold and fire like long-range fauna.
+- **Why:** designer's call for the space theme: ships and creatures here fight with guns,
+  so shooting is the norm and a point-blank attacker the exception. The exact fauna ratio
+  is not important.
+- **Evidence:** Measured by: `node test/creatures.js` → long-range fauna hold 0.71 of the
+  spawn weight at every peak tier (the check accepts 0.65 to 0.8). Modeled by: a one-off
+  simulation of the pack picker, not committed, which gave 71 to 78 percent long-range
+  fauna by head count across player attack and spawn tier (unverified in play). The
+  Stalker's and Brute's shot numbers are first values, not playtested.
+- **History:**
+  - 2026-11-30: decided and built. enemies.js swaps LONGRANGE_CREATURE_SPAWN_WEIGHT for
+    POINTBLANK_CREATURE_SPAWN_WEIGHT; config.js gives the Stalker and the Brute `range` and
+    `longrangeAttack`; `ChaosAI.enemyAttacks` lets any long-range chaos enemy fire when not
+    adjacent instead of only guards and the boss. test/creatures.js expects the new share.
+    Fauna defs are saved with the run, so a game in progress keeps its old fauna weights,
+    while its Stalkers and Brutes start shooting (chaos defs are read from config.js); no
+    save version bump. ONTOLOGY's enemy types, ChaosAI rule and Numbers row, DYNAMICS's
+    spawn mix, enemy table, dual-attack and fauna sections, and CLAUDE.md's module graph
+    were updated.
+
 ### Code structure
 
 ### D-17 Inline tunables get constant names — *Decided*
@@ -741,6 +772,15 @@ its SKILL_POWER preview call.
 ## Records
 
 Dated changes that are history but not a single decision, newest first.
+
+### 2026-11-30 — HP bars, prize sparkles and shatter cracks drawn twice as large
+
+The designer asked for three marks to be doubled: the HP bar under a counter
+is 6px tall (was 3, `drawCounter` in index.js), the prize sparkle is drawn at HEX_SIZE × 1.2
+(was 0.6, index.js), and the cracks on a shattered hex are 2.8 wide (was 1.4,
+`markFractures` in glyphs.js). The single slash on a distressed hex (`markSlash`) deliberately stays
+at 1.4. Display only; no rule, number or
+save shape changed.
 
 ### 2026-11-29 — Docs reconciled with the ported code
 

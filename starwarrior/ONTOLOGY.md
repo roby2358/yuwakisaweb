@@ -514,9 +514,10 @@ Glittering Drift, so they also sit on a special-looking hex but hold no other pr
 
 *Serves:* G-4, G-5.
 
-- **Chaos** (`ENEMY_DEFS`, all chaosSpawned): Void Stalker (chase, point-blank, the fast one), Rift
-  Crawler (chase, point-blank), Flux Lancer (kite, long-range), Phase Wraith (teleport), Drudge
-  (chase, point-blank, weak), Brute (chase, point-blank, strong), Rift Guardian (guard, point-blank and
+- **Chaos** (`ENEMY_DEFS`, all chaosSpawned): Void Stalker (chase, point-blank and long-range,
+  the fast one), Rift Crawler (chase, point-blank), Flux Lancer (kite, long-range), Phase Wraith
+  (teleport, point-blank), Drudge (chase, point-blank, weak), Brute (chase, point-blank and
+  long-range, strong), Rift Guardian (guard, point-blank and
   long-range), The Unraveler (boss, point-blank and long-range, a chaos spawn source until its first
   death). Their stats are the rows of `ENEMY_DEFS`.
 - **Fauna tiers** (`generateCreatureTypes`, per run): NUM_CREATURE_TIERS tiers. Tier i
@@ -526,11 +527,11 @@ Glittering Drift, so they also sit on a special-looking hex but hold no other pr
   CREATURE_XP_PER_ATTACK), credits (max(1, floor(attack/3))), tier, behavior, chaosSpawned
   false:
   - **point-blank**: hp ≈ attack × CREATURE_HP_PER_ATTACK ± jitter, defense floor(attack/4),
-    spawnWeight 1, a procedural name (prefix + predator + suffix).
+    spawnWeight POINTBLANK_CREATURE_SPAWN_WEIGHT, a procedural name (prefix + predator + suffix).
   - **long-range**: attack and longrangeAttack = round(attack × LONGRANGE_CREATURE_ATTACK_RATIO), hp
     ≈ attack × LONGRANGE_CREATURE_HP_PER_ATTACK ± jitter (floor LONGRANGE_CREATURE_HP_MIN),
     defense floor(attack/6), range from LONGRANGE_CREATURE_BANDS by tier band (one band per
-    four tiers), spawnWeight LONGRANGE_CREATURE_SPAWN_WEIGHT, a name with a band role word.
+    four tiers), spawnWeight 1, a name with a band role word.
   - behavior by tier attack (`faunaBehaviorFor`): fauna below MONSTER_ATTACK,
     monster below DERELICT_WARDEN_ATTACK, else derelict-warden.
   - colors from a ColorTheory scheme, saturation shifted per role.
@@ -1136,7 +1137,7 @@ teleport (Phase Wraith, in aggro, no wraith_immune, chance teleportChance):
 if in aggro: alarm
 move: not guard, not aggro → hunt target or swarm; else up to speed steps by behavior
 attack: kite fires with chance KITE_FIRE_CHANCE if it has a shot;
-        others point-blank if adjacent, else guard/boss fire if they have a shot
+        others point-blank if adjacent, else fire if long-range with a shot
 then: terrain shatter
 ```
 Step by behavior: **guard** returns home beyond guardRadius, else steps toward the player
@@ -1253,7 +1254,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | CREATURE_DETECT_BASE / CREATURE_DETECT_MAX / CREATURE_AGGRO_MIN | 4 / 7 / 3 | hexes | config.js; used in enemies.generateCreatureTypes |
 | CREATURE_XP_PER_ATTACK / CREATURE_HP_PER_ATTACK | 2 / 4 (±3) | | config.js; used in enemies.generateCreatureTypes |
 | LONGRANGE_CREATURE_ATTACK_RATIO / LONGRANGE_CREATURE_HP_PER_ATTACK / LONGRANGE_CREATURE_HP_MIN | 0.75 / 2.5 (±2) / 4 | | config.js; used in enemies.longrangeCreatureDef |
-| LONGRANGE_CREATURE_SPAWN_WEIGHT | 0.25 | | enemies.js |
+| POINTBLANK_CREATURE_SPAWN_WEIGHT | 0.4 | long-range fauna weigh 1: about three quarters of fauna shoot | enemies.js |
 | LONGRANGE_CREATURE_BANDS | ranges 2 / 3 / 4, four tiers each | hexes | enemies.js |
 | MONSTER_ATTACK / DERELICT_WARDEN_ATTACK | 20 / 30 | attack | config.js; used in enemies.faunaBehaviorFor |
 | SPAWN_TIER_SIGMA | 2 | tiers | config.js; used in enemies.spawnTierWeights |

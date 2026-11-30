@@ -349,7 +349,7 @@ const FRACTURE_COLOR = 'rgba(255, 61, 46, 0.9)';
 const FRACTURE_SEGMENTS = 3;
 function markFractures(ctx, x, y, size, q, r) {
     ctx.strokeStyle = FRACTURE_COLOR;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
     for (let k = 0; k < 2; k++) {
         const start = hexSpot(q, r, 110 + k * 10, size * 0.12);

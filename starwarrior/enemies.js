@@ -21,11 +21,11 @@ const CREATURE_NAME_PREDATORS = [
     'moth','hydra','leech','mantis','urchin','serpent'
 ];
 
-// Each tier has a pointblank creature and a rarer longrange one. The longrange weight
-// keeps them near a quarter of fauna on the map (their packs run a bit
-// larger, since pack size divides by attack) — enough to shape an approach,
-// not so many that clusters of shooters pin the player down.
-const LONGRANGE_CREATURE_SPAWN_WEIGHT = 0.25;
+// Each tier has a longrange creature and a rarer pointblank one: in space most
+// things shoot. The pointblank weight keeps shooters near three quarters of
+// fauna on the map (their packs run a bit larger, since pack size divides by
+// attack), with enough close creatures left that closing in is still a threat.
+const POINTBLANK_CREATURE_SPAWN_WEIGHT = 0.4;
 
 // Longrange tier bands (early / mid / late): each band's reach, and the role words
 // appended to the creature's procedural name so the role reads in the log too.
@@ -136,7 +136,7 @@ class EnemyManager {
                 hp: attack * CREATURE_HP_PER_ATTACK + Rando.int(-3, 3),
                 attack,
                 defense: Math.floor(attack / 4),
-                spawnWeight: 1,
+                spawnWeight: POINTBLANK_CREATURE_SPAWN_WEIGHT,
                 color: variedCreatureColor(baseColor, 0.1)
             };
 
@@ -145,7 +145,7 @@ class EnemyManager {
         }
     }
 
-    // The longrange counterpart of a tier: frailer than its pointblank kin, shoots
+    // The longrange creature of a tier: frailer than its pointblank kin, shoots
     // and strikes at three-quarters of the tier's attack (longrangeAttack equals
     // attack). Behavior keys off the tier's attack, so the top
     // tier is a longrange derelict-warden.
@@ -163,7 +163,7 @@ class EnemyManager {
             longrangeAttack: attack,
             range: band.range,
             defense: Math.floor(tierAttack / 6),
-            spawnWeight: LONGRANGE_CREATURE_SPAWN_WEIGHT,
+            spawnWeight: 1,
             color: variedCreatureColor(baseColor, -0.15)
         };
     }
