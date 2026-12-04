@@ -629,6 +629,7 @@ respawnGuardians(); spawnChaos(); spawnFauna(); tickPlatforms(); advanceTurn()
 *Serves:* G-3.
 ```
 turn++; missions.expireSlots()        # missions/ONTOLOGY.md "Rolling and expiring slots"
+missions.checkMission(); missions.checkTimeout()      # "Checking the goal", then "Abandon and timeout"
 mp = maxMP()
 if any enemy adjacent and no disengage: mp = max(1, floor(mp / ENGAGED_MP_DIVISOR))
 clear movedThisTurn, hexesMovedThisTurn, phaseStep/afterburner flags; evadeSkillBonus = 0
@@ -1300,7 +1301,9 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 ## §7 Commands and events (the interface)
 
 There is no formal command API. The de facto commands are the input handlers and dialog
-buttons in `index.js`, which build `Action` objects (`actions.js`) with `actionCtx`.
+buttons in `index.js`, which build `Action` objects (`actions.js`) with `actionCtx`. Every one is run by
+`playerAct(action)`, which checks the active mission's goal once the action is done
+(`missions.checkMission()`).
 Commands return nothing; an illegal command is a no-op, sometimes with a log line. [P:
 formalized from the code]
 

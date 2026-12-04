@@ -808,6 +808,42 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — Mission lifecycle built: offers, accept, goal check, complete, abandon, timeout
+
+The `Missions` class in `missions/missions.js` gained `isDocked`, `offersAt(poi)` and
+`workOutOffer(poi)`, `whyNotAccept` and `accept(poi, slot)`, `checkMission()`,
+`complete()`, `abandon()` and `checkTimeout()`. Both templates gained
+`identifyAt(ctx, def, base, level)`, and every MissionDef a `nameKey`. `missionCtx` in
+index.js gained `victory` and `logCombat`. Every player action in index.js now runs through
+`playerAct(action)`, which checks the goal after it, and `advanceTurn` calls
+`checkMission()` and then `checkTimeout()` after `expireSlots()`. text.js gained the
+mission names, the reasons an offer cannot be accepted and the four log lines. There are no
+panels yet, so nothing in play offers or accepts a mission; completion, abandon and lapse
+report through log lines. The save shape did not change (a slot could already carry an
+offer and the record already carried `active`), so SAVE_VERSION stays. `test/missions.js`
+gained the lifecycle checks, and `test/smoke.js` completes a delivery by a real move, lets
+one lapse on turn advance, saves and loads with one active and abandons it.
+
+Calls the build made where the mission system's ONTOLOGY was silent: a mission whose
+identify lands on an anchor a standing offer of the same mission already has is passed over
+for the next mission in the shuffle, not identified again for another anchor, so a slot
+can come out 'none' where a second look might have found a different base; an offer's
+expiry is drawn when the slot becomes an offer, and one `SLOT_TURNS` table gives every
+state its range; accept identifies again through `identifyAt`, which looks at the one
+anchor base, so the anchor never moves, a target that has appeared since clears needsSetup
+and a haul is never withdrawn; accept checks legality before identifying, so trying a
+locked offer never withdraws it, and runs setup before measuring the timeout; accept
+answers `{ accepted, why }` with `why` a text key, while a slot that is not the base's or
+not an offer, `offersAt` away from the base and `abandon` with no mission throw as caller
+mistakes; a withdrawn offer is a log line as well as a reason; the tight credits are
+rounded to a whole number; mission credits count toward the score's credits collected, as
+the settlement reward's do; the xenotech reward is any xenotech item, announced by the
+existing found-item line; the abandon and lapse lines and return values give the
+reputation actually lost, which is less than the cost at the floor; and the timeout is
+checked only on turn advance, after the goal, so a mission met on its last turn is paid.
+The mission system's ONTOLOGY marks the lifecycle built and the panels, markers and notices
+unbuilt; the main ONTOLOGY (advance turn, the commands preamble) and CLAUDE.md were updated.
+
 ### 2026-12-04 — Haul template and the timeout function built: Deliver and Courier
 
 `missions/missions.js` gained `MISSION_TEMPLATES.haul` (`identify`, an empty `setup`,

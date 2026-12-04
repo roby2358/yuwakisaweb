@@ -7,9 +7,10 @@ table). Built so far: the skill point change under "Changes to the main game", a
 in `missions/missions.js` (the Missions class and its save record, slot dealing, rolling and
 expiry, levels, the curves, the windfall draw, and the `MISSION_DEFS` /
 `MISSION_TEMPLATES` tables with their dispatch), and the Clear template with its three
-missions (Clean, Relieve, Cull), the Haul template with its two (Deliver, Courier) and the
-timeout function. Headings marked "(built)" are in the code;
-every other rule here is unbuilt. Where code exists it wins where the two disagree.
+missions (Clean, Relieve, Cull), the Haul template with its two (Deliver, Courier), the
+timeout function, and the lifecycle (working out a base's offers, accept, the goal check,
+complete, abandon and timeout), which reports through log lines until the panels exist.
+Headings marked "(built)" are in the code; every other rule here is unbuilt. Where code exists it wins where the two disagree.
 
 `MISSIONS.md` beside this file is the design discussion: every mission type considered,
 the reasoning, and what comes after the first version. Where the two differ, this file is
@@ -65,9 +66,9 @@ Reputation changes only through `addReputation(points)`, which holds it at REPUT
 |---|---|---|
 | state | 'none' \| 'random' \| 'offer' | The two placeholders and a concrete offer. |
 | expiresTurn | int | Never shown to the player. |
-| offer | Offer \| absent | Present only in state 'offer'. Nothing sets that state yet. |
+| offer | Offer \| absent | Present only in state 'offer'. |
 
-### Offer
+### Offer (built)
 
 | Field | Type | Notes |
 |---|---|---|
@@ -78,9 +79,9 @@ Reputation changes only through `addReputation(points)`, which holds it at REPUT
 | anchorPoiId | poi id | The base at the anchor (every first-version mission is anchored on one). |
 | needsSetup | bool | False when identify found a target already on the map. |
 
-### Mission (the active mission)
+### Mission (the active mission) (built)
 
-An Offer plus:
+An Offer plus (needsSetup as accept found it):
 
 | Field | Type | Notes |
 |---|---|---|
@@ -94,7 +95,7 @@ No `progress` is needed yet: all five goals are conditions on the world or on wh
 | Field | Notes |
 |---|---|
 | id | |
-| nameKey, briefKey | Text keys in `text.js`. Unbuilt: they arrive with the panels' text. |
+| nameKey, briefKey | Text keys in `text.js`. `nameKey` is built (the log lines name the mission); `briefKey` arrives with the panels' text. |
 | template | 'clear' \| 'haul'. Dispatches identify, setup and goal. |
 | sources | POI types that may offer it. |
 | params | Clear: `filter` (an entry of `CLEAR_FILTERS`: `shattered`, `enemies`, `peakFauna`), `radius`, `anchors` (the POI types it may be anchored on). Haul: none. |
@@ -103,19 +104,19 @@ No `progress` is needed yet: all five goals are conditions on the world or on wh
 ### Derived
 
 - `reputationLevel()` = −1 if reputation < 0, else the largest R in 0..MISSION_LEVEL_MAX with REPUTATION_FOR_LEVEL(R) ≤ reputation. (built)
-- `isDocked(poi)` = the ship is on the POI's hex.
+- `isDocked(poi)` = the ship is on the POI's hex. (built)
 
 ---
 
 ## §2 Invariants
 
-- At most one active mission. [D]
+- At most one active mission. [D] (built)
 - `reputation ≥ REPUTATION_FLOOR`. [D] (built)
 - Every starbase has SLOTS_BY_POI.starbase slots and every outpost SLOTS_BY_POI.outpost, from new game on. [D] (built)
-- An offer's level is within 1 of the reputation level at the moment it was worked out, clamped to 0..MISSION_LEVEL_MAX. [D]
-- Working out an offer changes nothing on the map. Setup runs only on accept. [D] (built for both templates' identify)
-- A mission owns nothing on the map. Abandoning or timing out removes the mission and its markers and nothing else. [D]
-- A slot in state 'offer' never changes its offer; it only expires or is accepted. [D]
+- An offer's level is within 1 of the reputation level at the moment it was worked out, clamped to 0..MISSION_LEVEL_MAX. [D] (built)
+- Working out an offer changes nothing on the map. Setup runs only on accept. [D] (built)
+- A mission owns nothing on the map. Abandoning or timing out removes the mission and its markers and nothing else. [D] (built; there are no markers yet)
+- A slot in state 'offer' never changes its offer; it only expires or is accepted. [D] (built)
 - Starbase and outpost hexes are never shattered and never damaged by a mission. [D] (built for Clean setup)
 
 ---
@@ -156,7 +157,7 @@ source itself included for the clear missions and excluded for the haul missions
 levels 0 and 1 is less than POI_MIN_DIST, so low-level clear missions are about the source
 base itself and haul missions are not offered until level 2. [P]
 
-### Slot lifecycle [D] (roll and the three expiries built)
+### Slot lifecycle [D] (built, but for the panel that asks for the offers)
 
 ```
 none   ──expires──▶ roll
@@ -167,7 +168,7 @@ offer  ──accepted──▶ roll
 roll: state = chance(SLOT_RANDOM_CHANCE) ? random : none; new expiresTurn
 ```
 
-### Mission lifecycle [D]
+### Mission lifecycle [D] (built, but for the panels)
 
 ```
 offer ──accept (docked, no active mission)──▶ active
@@ -199,7 +200,7 @@ on turn advance: each slot with expiresTurn ≤ turn: roll(slot)      # expireSl
 ```
 `rand` of a range is a whole number of turns, both ends included.
 
-### Opening the offer panel [D]
+### Opening the offer panel [D] (built, but for the panel)
 
 ```
 legal: docked at a starbase or outpost
@@ -209,8 +210,11 @@ each of its slots in state random:
   else:     state = none;  expiresTurn = turn + rand(NONE_TURNS)
 show every slot in state offer; none → "nothing on offer"
 ```
+In code: `Missions.offersAt(poi)` resolves the base's 'random' slots and returns its slots
+in state 'offer'; it throws when the ship is not docked there. A slot becomes an offer or
+'none' through `enterSlotState`, which gives it that state's expiry (`SLOT_TURNS`).
 
-### Working out an offer [D]
+### Working out an offer [D] (built)
 
 ```
 workOutOffer(poi):
@@ -223,7 +227,9 @@ workOutOffer(poi):
       return { missionId, level, rewardLevel, anchor, anchorPoiId, needsSetup }
   return nothing
 ```
-Two offers at one base may not share a mission and an anchor. [P]
+Two offers at one base may not share a mission and an anchor. [P] A mission whose
+identify lands on an anchor a standing offer of the same mission already has is passed
+over for the next mission in the shuffle; it is not identified again for another anchor.
 
 ### Windfall [D] (built)
 
@@ -266,7 +272,9 @@ out before the budget is reached, setup stops there. Spawned enemies have their 
 home. Clean draws straight from CHAOS_SPAWN_POOL (WRAITH_CAP is not applied).
 
 In code: `MISSION_TEMPLATES.clear` is `identify(ctx, def, poi, level)` → `{ anchor,
-anchorPoiId, needsSetup }` or null, `setup(ctx, mission)` and `goalMet(ctx, mission)`. Each
+anchorPoiId, needsSetup }` or null, `identifyAt(ctx, def, base, level)` (the same answer for
+one anchor base, which identify asks of every base in reach and accept asks again),
+`setup(ctx, mission)` and `goalMet(ctx, mission)`. Each
 `CLEAR_FILTERS` entry gives the template `matches`, `hasRoom` and `setup` for one kind of
 target. Shattering goes through `GameWorld.shatterHex` / `canShatter` (world.js), the routine
 chaos enemies use; spawning goes through `spawnToThreat` / `freeHexesAround` (enemies.js), the
@@ -285,8 +293,10 @@ identify(def, poi, level):
 setup: none (the cargo is implied by the active mission)
 goalMet(mission): the ship is on the anchor hex
 ```
+Its `identifyAt` always finds the dropoff: a base is never removed, so a haul offer is never
+withdrawn.
 
-### Accept [D]
+### Accept [D] (built)
 
 ```
 legal: docked at the offer's source; no active mission; the slot is in state offer;
@@ -298,6 +308,16 @@ if needsSetup: setup
 active = offer + { sourcePoiId, acceptedTurn = turn, timeoutTurn = turn + timeout(mission) }
 roll(slot)
 ```
+In code: `Missions.accept(poi, slot)` returns `{ accepted: true, mission }` or
+`{ accepted: false, why }`, `why` being a text key (`why_mission_not_docked`,
+`why_mission_active`, `why_mission_locked`, `why_mission_withdrawn`);
+`whyNotAccept(poi, offer)` gives the first three without accepting, for a disabled card.
+Identifying again goes through the template's `identifyAt(ctx, def, base, level)`, which
+looks at the one anchor base. A target that has appeared since the offer was worked out
+clears needsSetup. A withdrawn offer is also a log line. The legality checks come first, so
+a locked offer is never withdrawn by trying it. Setup runs before the timeout is measured.
+A slot that is not one of the base's, or not in state 'offer', is the caller's mistake and
+throws.
 
 ### Timeout [D] (built)
 
@@ -307,18 +327,18 @@ timeout = def.tight ? TIGHT_TRAVEL_FACTOR × travel + TIGHT_BASE
                     : TIMEOUT_TRAVEL_FACTOR × travel + TIMEOUT_BASE
 ```
 
-`missionTimeout(ctx, mission, source)` returns the turns; nothing calls it until Accept is
-built. `pathCost` is the ship's own movement cost at the time (terrain, the flat cost of a
-base hex, its equipment), enemies ignored. It throws when no route joins the two hexes. [P]
+`missionTimeout(ctx, mission, source)` returns the turns; accept calls it. `pathCost` is the
+ship's own movement cost at the time (terrain, the flat cost of a base hex, its equipment),
+enemies ignored. It throws when no route joins the two hexes. [P]
 
-### Checking the goal [D]
+### Checking the goal [D] (built)
 
 ```
 checkMission(): if active and goalMet(active): complete
 called after every player action (move, shot, skill) and on turn advance, before the timeout check
 ```
 
-### Complete [D]
+### Complete [D] (built, but for the reward panel and the markers)
 
 ```
 L = active.rewardLevel
@@ -332,8 +352,12 @@ reward panel: what was gained, the new reputation, and the new reputation level 
 Rewards are paid where the goal is met; there is no trip back to the source. The game's
 own settlement reward still fires for restoring terrain or killing a monster near a base,
 so a Clean, Relieve or Cull near a base can pay twice. That is intended.
+In code: `Missions.complete()` returns `{ mission, credits, reputation, sp, item }` for
+the panel to show. The tight credits are rounded to a whole number, and mission credits
+count toward the score's credits collected. The item is any xenotech item
+(`rollXenotechItem()`), announced by the game's own found-item log line.
 
-### Abandon and timeout [D]
+### Abandon and timeout [D] (built, but for the button, the notice and the markers)
 
 ```
 abandon (button in the mission panel, confirmed once), or turn ≥ active.timeoutTurn:
@@ -342,6 +366,10 @@ abandon (button in the mission panel, confirmed once), or turn ≥ active.timeou
   timeout only: a notice saying the mission lapsed and what it cost
 ```
 Whatever setup put on the map stays, as an ordinary problem.
+In code: `Missions.abandon()` and `Missions.checkTimeout()` return `{ mission,
+reputationLost }`, the points actually lost (less than the cost where the floor holds);
+both end in `forfeit`, and the log line gives the points actually lost. `abandon()` throws
+with no active mission. The timeout is checked on turn advance only.
 
 ### Curves [T] (built)
 
@@ -382,10 +410,10 @@ datacore drop rule and its invariants).
 
 ### Wiring [P]
 
-- `missions/missions.js` is a classic script listed in `index.html` after `enemies.js` and before `index.js`. It does not reach into `index.js` state: it receives a `missionCtx` built in `index.js`, like `actionCtx`. (built) `missionCtx` exposes the world, the enemy manager, the player and the turn as getters. The Clear template needs no more: shatter and hex lookups are on the world (`shatterHex`, `canShatter`, `getHex`, `isPassable`), spawn and the enemy list on the enemy manager, and `spawnToThreat` (enemies.js) takes the ctx as it is. For the timeout it also exposes `pathCost(from, to)`: the movement cost of the ship's best route between two hexes, `undefined` when there is none.
-- `MISSION_DEFS` (mission id → MissionDef) and `MISSION_TEMPLATES` (template name → `{ identify, setup, goalMet }`) hold both templates and the five missions. `missionTemplate(missionId)` returns a mission's template and throws on an unknown mission or template; everything that needs a mission's behaviour goes through it, never through a test on the mission id. (built)
+- `missions/missions.js` is a classic script listed in `index.html` after `enemies.js` and before `index.js`. It does not reach into `index.js` state: it receives a `missionCtx` built in `index.js`, like `actionCtx`. (built) `missionCtx` exposes the world, the enemy manager, the player and the turn as getters. The Clear template needs no more: shatter and hex lookups are on the world (`shatterHex`, `canShatter`, `getHex`, `isPassable`), spawn and the enemy list on the enemy manager, and `spawnToThreat` (enemies.js) takes the ctx as it is. For the timeout it also exposes `pathCost(from, to)`: the movement cost of the ship's best route between two hexes, `undefined` when there is none. For the lifecycle it exposes `victory` and `logCombat`.
+- `MISSION_DEFS` (mission id → MissionDef) and `MISSION_TEMPLATES` (template name → `{ identify, identifyAt, setup, goalMet }`) hold both templates and the five missions. `missionTemplate(missionId)` returns a mission's template and throws on an unknown mission or template; everything that needs a mission's behaviour goes through it, never through a test on the mission id. (built)
 - Starbase and outpost dialogs gain a Missions button.
-- `checkMission()` is called from the end of player actions and from turn advance; slot expiry (built: `advanceTurn` calls `missions.expireSlots()` right after the turn number rises) and the timeout check run on turn advance.
+- `checkMission()` is called from the end of player actions and from turn advance; slot expiry and the timeout check run on turn advance. (built: every player action in index.js runs through `playerAct(action)`, which checks the goal after it; `advanceTurn` calls `missions.expireSlots()`, `checkMission()` and `checkTimeout()`, in that order, right after the turn number rises)
 - Every player-facing line is a `TEXT` entry. Mission briefs are flavor and carry 20 variants each; labels and log lines carry one.
 
 ---
@@ -469,12 +497,14 @@ points needed for the next level.
 | Withdrawn offer | A line in the offer panel when accept finds nothing left to do |
 | Log lines | Accepted, completed, abandoned, lapsed |
 
+Built so far: the log lines, with a withdrawn offer as one more of them.
+
 ---
 
 ## §8 Checks
 
-- `test/missions.js` (Node, DOM-free). Built: slot dealing at new game, rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; the template dispatch; toJSON/fromJSON round trip; for Clean, Relieve and Cull against a generated world, identify (an existing target, a setup plan, nothing where there is no room, the map unchanged), setup (hex count, threat sum, shatter bookkeeping) and goalMet (restored, killed, lured out); for Deliver and Courier, identify (a base within reach and never the source, nothing at levels 0 and 1), goalMet (only on the anchor hex) and the timeout of a normal and a tight mission over a lane of known cost and for an anchor at the source. Unbuilt: abandon leaving the map unchanged apart from the mission.
-- `test/smoke.js`. Built: the save and load comparison includes `missions`; `missionCtx.pathCost` agrees with the ship's move cost. Unbuilt: open the offer panel at a base, accept, complete one clear and one haul mission, abandon one, let one lapse, save and load with a mission active.
+- `test/missions.js` (Node, DOM-free). Built: slot dealing at new game, rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; the template dispatch; toJSON/fromJSON round trip; for Clean, Relieve and Cull against a generated world, identify (an existing target, a setup plan, nothing where there is no room, the map unchanged), setup (hex count, threat sum, shatter bookkeeping) and goalMet (restored, killed, lured out); for Deliver and Courier, identify (a base within reach and never the source, nothing at levels 0 and 1), goalMet (only on the anchor hex) and the timeout of a normal and a tight mission over a lane of known cost and for an anchor at the source; for the lifecycle, a base's slots resolved (levels, missions by base type, no shared mission and anchor, 'none' where nothing is left to offer, the map unchanged), the accept rules (not docked, already active, a level above the ship's, a withdrawn offer, setup and timeout on accept), completion paying every row of the table at the reward level (tight credits, the xenotech chance), and an abandon and a timeout costing the real level's reputation, never past the floor, with the map unchanged.
+- `test/smoke.js`. Built: the save and load comparison includes `missions`; `missionCtx.pathCost` agrees with the ship's move cost; a delivery completed by a real move, a mission lapsing on turn advance, save and load with a mission active, an abandon. Unbuilt: open the offer panel at a base, accept, complete a clear mission.
 - `test/text.js` covers the new keys through its existing sweep.
 
 ---

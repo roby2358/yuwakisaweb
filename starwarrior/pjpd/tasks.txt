@@ -1,23 +1,3 @@
-Priority:   62
-Status: ToDo
-ID: missionflow-brzc
-Created: 2026-12-04T08:16:38Z
-Updated: 2026-12-04T08:16:38Z
-
-The mission lifecycle, wired into the game: working out offers, accepting, checking the goal, completing with rewards, abandoning and timing out. No panels yet beyond the minimum needed to drive it from tests.
-
-Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. This task covers the rules "Opening the offer panel", "Working out an offer", "Accept", "Checking the goal", "Complete" and "Abandon and timeout", and the "Mission lifecycle" diagram. It assumes the missions core and both templates (clear and haul) exist in missions/missions.js.
-
-Do:
-- Resolving slots: when a base's offers are asked for, each slot in the "random" state becomes a concrete offer (level drawn from offerLevels, mission drawn from the defs that base type may offer, identify, windfall roll) or "none" when nothing can be offered. Two offers at one base may not share a mission and an anchor.
-- accept: legal only when docked at the source, with no active mission, and when the offer's level is not above max(0, reputation level). It runs identify again; if the target is gone and setup has no room the offer is withdrawn; otherwise setup runs if needed, the mission becomes active with its timeoutTurn, and the slot is rolled.
-- checkMission() after every player action (move, shot, skill) and on turn advance, before the timeout check.
-- complete: credits (x1.5 for a tight mission), reputation, skill points and a chance of one xenotech item into the inventory, all at the mission's rewardLevel; active cleared. Rewards are paid where the goal is met. The existing settlement reward is left alone, so a clear mission near a base may pay twice; that is intended.
-- abandon and timeout: reputation falls by the reward reputation of the mission's real level, not below the floor; active cleared; nothing on the map is touched.
-- For now report completion, abandon and lapse through log lines (TEXT entries); the reward panel and lapse notice are a separate task.
-
-Done when: node test/missions.js covers resolving a base's slots, the accept rules (not docked, already active, level above the ship's, withdrawn offer), a completed mission paying the table's rewards at its rewardLevel, an abandon and a timeout each costing the right reputation and leaving the map as it was, and reputation never passing below -1. node test/smoke.js still passes.
-----
 Priority:   60
 Status: ToDo
 ID: offerpanel-5dpw

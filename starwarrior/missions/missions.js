@@ -5,11 +5,13 @@
 //
 // Loaded before index.js and never reaches into its state: a Missions instance
 // receives `missionCtx` (built in index.js, like actionCtx), which exposes the
-// live world, enemy manager, player and turn through getters.
+// live world, enemy manager, player, victory and turn through getters, the
+// ship's pathCost and the combat log (logCombat).
 //
 // Both templates are here: Clear (Clean, Relieve, Cull) and Haul (Deliver,
 // Courier). Everything that needs a mission's behaviour goes through missionTemplate(id),
-// never an if on the id. Nothing offers or accepts a mission yet.
+// never an if on the id. The Missions class runs the lifecycle: working out a
+// base's offers, accept, the goal check, complete, abandon and timeout.
 
 // ---- Numbers (missions/ONTOLOGY.md §6; all first guesses) ----
 const MISSION_LEVEL_MAX = 10;          // lowest is 0
@@ -49,15 +51,17 @@ const TIGHT_BASE = 5;
 const TIGHT_CREDITS_FACTOR = 1.5;
 
 const SLOT_STATE = { NONE: 'none', RANDOM: 'random', OFFER: 'offer' };
-// How long a freshly rolled slot lasts, by the placeholder it rolled to.
-const SLOT_ROLL_TURNS = { [SLOT_STATE.NONE]: NONE_TURNS, [SLOT_STATE.RANDOM]: RANDOM_TURNS };
+// How long a slot lasts from the moment it enters a state.
+const SLOT_TURNS = { [SLOT_STATE.NONE]: NONE_TURNS, [SLOT_STATE.RANDOM]: RANDOM_TURNS, [SLOT_STATE.OFFER]: OFFER_TURNS };
 
 // ---- Mission data and template dispatch ----
-// MISSION_DEFS: id -> { id, template, sources, params, tight } (the panels add
-// nameKey and briefKey with their text).
+// MISSION_DEFS: id -> { id, nameKey, template, sources, params, tight } (the
+// panels add briefKey with their text).
 // MISSION_TEMPLATES: template name -> {
 //   identify(ctx, def, poi, level): { anchor: {q, r}, anchorPoiId, needsSetup }, or
 //     null when the base `poi` has nothing to offer; changes nothing on the map
+//   identifyAt(ctx, def, base, level): the same for a mission anchored on `base`
+//     and no other, or null when there is no target there and no room for one
 //   setup(ctx, mission): puts the mission's target on the map
 //   goalMet(ctx, mission): bool, a live condition on the world }
 const MISSION_DEFS = {};
@@ -206,12 +210,20 @@ MISSION_TEMPLATES.clear = {
     // A base of a type the def anchors on, within reach of `poi` (itself included):
     // one that already has matches if any does, else one where setup has room.
     identify(ctx, def, poi, level) {
-        const { filter, radius, anchors } = def.params;
-        const bases = basesInReach(ctx, poi, anchors, level);
-        const withTarget = bases.filter(base => filter.matches(ctx, base, radius, level).length > 0);
-        if (withTarget.length > 0) return anchoredOn(Rando.choice(withTarget), false);
-        const withRoom = bases.filter(base => filter.hasRoom(ctx, base, radius));
-        if (withRoom.length > 0) return anchoredOn(Rando.choice(withRoom), true);
+        const plans = basesInReach(ctx, poi, def.params.anchors, level)
+            .map(base => MISSION_TEMPLATES.clear.identifyAt(ctx, def, base, level))
+            .filter(plan => plan !== null);
+        const withTarget = plans.filter(plan => !plan.needsSetup);
+        if (withTarget.length > 0) return Rando.choice(withTarget);
+        if (plans.length > 0) return Rando.choice(plans);
+        return null;
+    },
+
+    // Matches already at this base, else room for setup to put some there.
+    identifyAt(ctx, def, base, level) {
+        const { filter, radius } = def.params;
+        if (filter.matches(ctx, base, radius, level).length > 0) return anchoredOn(base, false);
+        if (filter.hasRoom(ctx, base, radius)) return anchoredOn(base, true);
         return null;
     },
 
@@ -228,11 +240,11 @@ MISSION_TEMPLATES.clear = {
     },
 };
 
-MISSION_DEFS.clean = { id: 'clean', template: 'clear', sources: BASE_POI_TYPES, tight: false,
+MISSION_DEFS.clean = { id: 'clean', nameKey: 'mission_clean', template: 'clear', sources: BASE_POI_TYPES, tight: false,
     params: { filter: CLEAR_FILTERS.shattered, radius: CLEAN_RADIUS, anchors: BASE_POI_TYPES } };
-MISSION_DEFS.relieve = { id: 'relieve', template: 'clear', sources: BASE_POI_TYPES, tight: false,
+MISSION_DEFS.relieve = { id: 'relieve', nameKey: 'mission_relieve', template: 'clear', sources: BASE_POI_TYPES, tight: false,
     params: { filter: CLEAR_FILTERS.enemies, radius: RELIEVE_RADIUS, anchors: BASE_POI_TYPES } };
-MISSION_DEFS.cull = { id: 'cull', template: 'clear', sources: [POI.OUTPOST], tight: false,
+MISSION_DEFS.cull = { id: 'cull', nameKey: 'mission_cull', template: 'clear', sources: [POI.OUTPOST], tight: false,
     params: { filter: CLEAR_FILTERS.peakFauna, radius: CULL_RADIUS, anchors: [POI.OUTPOST] } };
 
 // ---- Haul template (missions/ONTOLOGY.md §4 "Haul template") ----
@@ -245,6 +257,11 @@ MISSION_TEMPLATES.haul = {
         return anchoredOn(Rando.choice(dropoffs), false);
     },
 
+    // A dropoff is always there to deliver to.
+    identifyAt(ctx, def, base, level) {
+        return anchoredOn(base, false);
+    },
+
     // Nothing to put on the map: the cargo is implied by the active mission.
     setup(ctx, mission) {},
 
@@ -253,8 +270,10 @@ MISSION_TEMPLATES.haul = {
     },
 };
 
-MISSION_DEFS.deliver = { id: 'deliver', template: 'haul', sources: BASE_POI_TYPES, tight: false, params: {} };
-MISSION_DEFS.courier = { ...MISSION_DEFS.deliver, id: 'courier', tight: true };
+MISSION_DEFS.deliver = { id: 'deliver', nameKey: 'mission_deliver', template: 'haul', sources: BASE_POI_TYPES, tight: false, params: {} };
+MISSION_DEFS.courier = { ...MISSION_DEFS.deliver, id: 'courier', nameKey: 'mission_courier', tight: true };
+
+const missionName = mission => say(MISSION_DEFS[mission.missionId].nameKey, {});
 
 class Missions {
     constructor(ctx) {
@@ -273,12 +292,17 @@ class Missions {
 
     slotsAt(poi) { return this.slots.get(poi.id); }
 
-    // Rolls a slot to one of the two placeholders with a fresh, hidden expiry;
-    // whatever offer it held is gone. Returns the slot.
-    rollSlot(slot) {
-        slot.state = Rando.bool(SLOT_RANDOM_CHANCE) ? SLOT_STATE.RANDOM : SLOT_STATE.NONE;
-        const [min, max] = SLOT_ROLL_TURNS[slot.state];
+    // Puts a slot in a state, with that state's fresh, hidden expiry.
+    enterSlotState(slot, state) {
+        const [min, max] = SLOT_TURNS[state];
+        slot.state = state;
         slot.expiresTurn = this.ctx.turn + Rando.int(min, max);
+    }
+
+    // Rolls a slot to one of the two placeholders; whatever offer it held is
+    // gone. Returns the slot.
+    rollSlot(slot) {
+        this.enterSlotState(slot, Rando.bool(SLOT_RANDOM_CHANCE) ? SLOT_STATE.RANDOM : SLOT_STATE.NONE);
         delete slot.offer;
         return slot;
     }
@@ -305,6 +329,145 @@ class Missions {
 
     offerLevels() { return offerLevels(this.reputationLevel()); }
     canAccept(level) { return offerAcceptable(level, this.reputationLevel()); }
+
+    isDocked(poi) { return this.ctx.player.q === poi.q && this.ctx.player.r === poi.r; }
+
+    // ---- Offers (missions/ONTOLOGY.md §4 "Opening the offer panel", "Working out an offer") ----
+
+    // The offers of the base the ship is docked at: its slots in state 'offer',
+    // after every 'random' slot has become a concrete offer, or 'none' where
+    // nothing can be offered. Changes nothing on the map.
+    offersAt(poi) {
+        if (!this.isDocked(poi)) throw new Error('offers are read only while docked at the base');
+        const slots = this.slotsAt(poi);
+        for (const slot of slots.filter(s => s.state === SLOT_STATE.RANDOM)) {
+            const offer = this.workOutOffer(poi);
+            this.enterSlotState(slot, offer ? SLOT_STATE.OFFER : SLOT_STATE.NONE);
+            if (offer) slot.offer = offer;
+        }
+        return slots.filter(s => s.state === SLOT_STATE.OFFER);
+    }
+
+    // One offer for this base at a level drawn from those the ship is offered:
+    // the first mission, in random order, that the base may offer, that
+    // identifies a target, and that no standing offer here already has on the
+    // same anchor. Null when there is none.
+    workOutOffer(poi) {
+        const level = Rando.choice(this.offerLevels());
+        const standing = this.slotsAt(poi).filter(s => s.state === SLOT_STATE.OFFER).map(s => s.offer);
+        const defs = Object.values(MISSION_DEFS).filter(def => def.sources.includes(poi.type));
+        for (const def of Rando.shuffle(defs)) {
+            const found = missionTemplate(def.id).identify(this.ctx, def, poi, level);
+            if (!found) continue;
+            if (standing.some(o => o.missionId === def.id && o.anchorPoiId === found.anchorPoiId)) continue;
+            return { missionId: def.id, level, rewardLevel: level + windfallBoost(), ...found };
+        }
+        return null;
+    }
+
+    // ---- Accept (missions/ONTOLOGY.md §4 "Accept") ----
+
+    // Why this base's offer cannot be accepted now: a text key, or null when it can.
+    whyNotAccept(poi, offer) {
+        if (!this.isDocked(poi)) return 'why_mission_not_docked';
+        if (this.active) return 'why_mission_active';
+        if (!this.canAccept(offer.level)) return 'why_mission_locked';
+        return null;
+    }
+
+    // Accepts the offer in a slot of the base `poi`. Returns { accepted: true,
+    // mission }, or { accepted: false, why: text key }. The target is identified
+    // again: an offer with no target left and no room to set one up is withdrawn.
+    accept(poi, slot) {
+        if (!this.slotsAt(poi).includes(slot)) throw new Error('accept on a slot that is not one of base ' + poi.id);
+        if (slot.state !== SLOT_STATE.OFFER) throw new Error('accept on a slot in state ' + slot.state);
+        const offer = slot.offer;
+        const why = this.whyNotAccept(poi, offer);
+        if (why) return { accepted: false, why };
+
+        const ctx = this.ctx;
+        const template = missionTemplate(offer.missionId);
+        const anchorBase = ctx.world.pois.find(p => p.id === offer.anchorPoiId);
+        const found = template.identifyAt(ctx, MISSION_DEFS[offer.missionId], anchorBase, offer.level);
+        if (!found) {
+            this.rollSlot(slot);
+            ctx.logCombat(say('why_mission_withdrawn', {}), 'log-info');
+            return { accepted: false, why: 'why_mission_withdrawn' };
+        }
+
+        const mission = { ...offer, ...found, sourcePoiId: poi.id, acceptedTurn: ctx.turn };
+        if (mission.needsSetup) template.setup(ctx, mission);
+        const turns = missionTimeout(ctx, mission, poi);
+        mission.timeoutTurn = ctx.turn + turns;
+        this.active = mission;
+        this.rollSlot(slot);
+        ctx.logCombat(say('log_mission_accepted', { mission: missionName(mission), level: mission.level, turns }), 'log-info');
+        return { accepted: true, mission };
+    }
+
+    // ---- The active mission (missions/ONTOLOGY.md §4 "Checking the goal", "Complete", "Abandon and timeout") ----
+
+    // After every player action and on turn advance: a met goal completes the
+    // mission. Returns what complete() paid, or null.
+    checkMission() {
+        if (!this.active) return null;
+        if (!missionTemplate(this.active.missionId).goalMet(this.ctx, this.active)) return null;
+        return this.complete();
+    }
+
+    // Pays the active mission's rewards at its reward level, where the ship is,
+    // and clears it. Returns { mission, credits, reputation, sp, item } (item
+    // null without the xenotech roll).
+    complete() {
+        const mission = this.active;
+        const { player, victory } = this.ctx;
+        const L = mission.rewardLevel;
+        const creditsFactor = MISSION_DEFS[mission.missionId].tight ? TIGHT_CREDITS_FACTOR : 1;
+        const reward = {
+            mission,
+            credits: Math.round(MISSION_CURVES.rewardCredits(L) * creditsFactor),
+            reputation: MISSION_CURVES.rewardReputation(L),
+            sp: MISSION_CURVES.rewardSP(L),
+            item: Rando.bool(MISSION_CURVES.rewardXenotechChance(L)) ? rollXenotechItem() : null,
+        };
+        player.credits += reward.credits;
+        victory.creditsCollected += reward.credits;
+        this.addReputation(reward.reputation);
+        player.gainSP(reward.sp);
+        this.active = null;
+        this.ctx.logCombat(say('log_mission_completed', { mission: missionName(mission), credits: reward.credits,
+            reputation: reward.reputation, sp: reward.sp }), 'log-credits');
+        if (reward.item) {
+            player.inventory.push(reward.item.id);
+            this.ctx.logCombat(say('found_xenotech_item', { item: reward.item.name }), 'log-credits');
+        }
+        return reward;
+    }
+
+    // The player gives the active mission up.
+    abandon() {
+        if (!this.active) throw new Error('abandon with no active mission');
+        return this.forfeit('log_mission_abandoned');
+    }
+
+    // On turn advance, after checkMission: a mission whose time has run out lapses.
+    checkTimeout() {
+        if (!this.active || this.ctx.turn < this.active.timeoutTurn) return null;
+        return this.forfeit('log_mission_lapsed');
+    }
+
+    // The active mission ends unmet: reputation falls by the reward reputation
+    // of its real level (held at the floor) and nothing on the map is touched.
+    // Returns { mission, reputationLost }, the points actually lost.
+    forfeit(logKey) {
+        const mission = this.active;
+        const before = this.reputation;
+        this.addReputation(-MISSION_CURVES.rewardReputation(mission.level));
+        this.active = null;
+        const reputationLost = before - this.reputation;
+        this.ctx.logCombat(say(logKey, { mission: missionName(mission), reputation: reputationLost }), 'log-info');
+        return { mission, reputationLost };
+    }
 
     toJSON() {
         return { reputation: this.reputation, slots: [...this.slots], active: this.active };

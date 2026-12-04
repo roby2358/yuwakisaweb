@@ -188,7 +188,9 @@ const missionCtx = {
     get player() { return player; },
     get world() { return world; },
     get em() { return em; },
+    get victory() { return victory; },
     get turn() { return turn; },
+    logCombat: (...a) => logCombat(...a),
     // Movement cost of the ship's best route between two hexes, enemies ignored;
     // undefined when there is none.
     pathCost: (from, to) => bfsHexes(from, world.hexes, playerMoveCost, Infinity).get(hexKey(to.q, to.r)),
@@ -882,8 +884,15 @@ function refreshSelectionAfterAction() {
     else deselectPlayer();
 }
 
+// Every player action (move, shot, skill) runs through here: the active
+// mission's goal is checked once it is done.
+function playerAct(action) {
+    action.execute();
+    missions.checkMission();
+}
+
 function longrangeAttack(targetQ, targetR) {
-    new LongrangeAction(actionCtx, targetQ, targetR).execute();
+    playerAct(new LongrangeAction(actionCtx, targetQ, targetR));
 }
 
 function gainXP(amount) {
@@ -935,7 +944,7 @@ function executeSkill(skillId, targetQ, targetR) {
     if (isPointblankSkill(skill) && hexDistance(player.q, player.r, targetQ, targetR) > 1) {
         moveAdjacentForSkill(targetQ, targetR);
     }
-    new SkillAction(actionCtx, skillId, targetQ, targetR).execute();
+    playerAct(new SkillAction(actionCtx, skillId, targetQ, targetR));
     targeting = null;
 }
 
@@ -1164,11 +1173,11 @@ function resolveEndTurn() {
 function movePlayer(q, r) {
     const cost = reachable.get(hexKey(q, r));
     if (cost === undefined) return;
-    new MoveAction(actionCtx, q, r, cost).execute();
+    playerAct(new MoveAction(actionCtx, q, r, cost));
 }
 
 function moveAndAttack(enemyQ, enemyR) {
-    new MoveAndAttackAction(actionCtx, enemyQ, enemyR).execute();
+    playerAct(new MoveAndAttackAction(actionCtx, enemyQ, enemyR));
 }
 
 function eatPod() {
@@ -1293,6 +1302,8 @@ async function runEnemyPhase() {
 function advanceTurn() {
     turn++;
     missions.expireSlots();
+    missions.checkMission();
+    missions.checkTimeout();
     player.mp = player.maxMP();
     if (player.isEngaged(em.enemies) && !player.equipped('disengage')) {
         player.mp = Math.max(1, Math.floor(player.mp / ENGAGED_MP_DIVISOR));

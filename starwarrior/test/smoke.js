@@ -759,9 +759,35 @@ async function playSeed(seed) {
     expect(turnsPlayed >= MIN_TURNS, 'only ' + turnsPlayed + ' turns were played');
     for (const type of enemyTypes) expect(seenEnemies.has(type), 'enemy type ' + type + ' never took the field');
 
+    // ---- Missions: the goal check and the timeout run from the real handlers ----
+    // (test/missions.js covers the rules; this is the wiring into index.js.)
+    step = 'missions';
+    await standOnCleanSpace(G.player.q, G.player.r, OPEN_SPACE_SEARCH);
+    const farBase = G.world.pois.find(p => p.type === G.POI.STARBASE);
+    const haulTo = (anchor, timeoutTurn) => g('missions').active = { missionId: 'deliver', level: 0, rewardLevel: 0,
+        anchor: { q: anchor.q, r: anchor.r }, anchorPoiId: farBase.id, needsSetup: false,
+        sourcePoiId: farBase.id, acceptedTurn: G.turn, timeoutTurn };
+    await playTurn('a delivery made by a move', async () => {
+        clickHex(G.player.q, G.player.r);
+        const target = [...G.reachable].map(([k, cost]) => ({ ...G.parseHexKey(k), cost }))
+            .filter(h => !G.world.poiAt(h.q, h.r)).sort((a, b) => a.cost - b.cost)[0];
+        haulTo(target, G.turn + 100);
+        const had = { credits: G.player.credits, reputation: G.missions.reputation };
+        clickHex(target.q, target.r);
+        expect(G.missions.active === null, 'a move onto the dropoff did not complete the delivery');
+        expect(G.missions.reputation === had.reputation + 1 && G.player.credits >= had.credits + 10,
+            'a level 0 delivery paid ' + (G.player.credits - had.credits) + 'cr and ' + (G.missions.reputation - had.reputation) + ' reputation');
+    });
+    const reputationBefore = G.missions.reputation;
+    haulTo(farBase, G.turn + 1);
+    await playTurn('a mission lapses', async () => {});
+    expect(G.missions.active === null, 'a mission outlived its timeout turn');
+    expect(G.missions.reputation === reputationBefore - 1, 'a lapsed level 0 mission took reputation from ' + reputationBefore + ' to ' + G.missions.reputation);
+
     // ---- Save, load, and the loaded game is the saved one ----
     step = 'save and load';
     await standOnCleanSpace(G.player.q, G.player.r, OPEN_SPACE_SEARCH);
+    haulTo(farBase, G.turn + 1000);      // saved and loaded with a mission active
     // missionCtx's path cost is the ship's own movement cost: nothing to its own hex, one step to the next.
     const timeouts = g(`(() => {
         const here = { q: player.q, r: player.r, id: 'here' };
@@ -806,6 +832,9 @@ async function playSeed(seed) {
         const a = JSON.parse(savedRaw), b = JSON.parse(resaved);
         fail('saving the loaded game writes a different save; sections that differ: ' + Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).join(', '));
     }
+    expect(G.missions.active && G.missions.active.timeoutTurn === savedTurn + 1000, 'the active mission was not loaded');
+    g('missions.abandon()');
+    expect(G.missions.active === null && G.missions.reputation === reputationBefore - 2, 'abandoning a level 0 mission left reputation at ' + G.missions.reputation);
     await playTurn('a turn after loading', async () => {
         clickHex(G.player.q, G.player.r);
         expect(G.selected, 'the loaded game does not take a click');

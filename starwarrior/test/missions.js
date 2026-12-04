@@ -9,7 +9,12 @@
 // emptied by restoring, by killing and by moving the enemies out. Then the Haul
 // template (Deliver, Courier): identify picking another base within reach and
 // nothing at levels 0 and 1, goalMet on the dropoff hex alone, and the timeout
-// of a normal and a tight mission over routes of known cost.
+// of a normal and a tight mission over routes of known cost. Then the lifecycle
+// on the Missions class: a base's 'random' slots resolved to offers, the accept
+// rules (not docked, already active, a level above the ship's, a withdrawn
+// offer), a completed mission paying the table's rewards at its reward level,
+// and an abandon and a timeout costing the reputation of the mission's real
+// level, never past the floor, with the map left as it was.
 // Run: node test/missions.js
 'use strict';
 
@@ -26,7 +31,7 @@ const at = scripts.indexOf('missions/missions.js');
 assert.ok(at > scripts.indexOf('enemies.js') && at < scripts.indexOf('index.js'),
     'missions/missions.js must be listed after enemies.js and before index.js');
 assert.ok(scripts.indexOf('actions.js') > at);
-const g = load(scripts.slice(0, scripts.indexOf('actions.js') + 1), ['EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE',
+const g = load(scripts.slice(0, scripts.indexOf('actions.js') + 1), ['say', 'Player', 'ALL_EQUIPMENT', 'OFFER_TURNS', 'EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE',
     'CHAOS_SPAWN_POOL', 'SHATTER_RADIUS', 'UNSHATTERED_VERSION', 'UNDISTRESSED_VERSION', 'DISTRESSED_VERSION',
     'CLEAN_RADIUS', 'RELIEVE_RADIUS', 'CULL_RADIUS', 'CLEAN_CHAOS_SHARE', 'hexesInRange', 'hexDistance', 'hexKey',
     'missionTimeout', 'bfsHexes', 'MOVEMENT_COST', 'PLAYER_MP', 'hexNeighbors',
@@ -38,7 +43,7 @@ const { Missions, MISSION_CURVES, MISSION_DEFS, MISSION_TEMPLATES, missionTempla
     RANDOM_TURNS, NONE_TURNS, GameWorld, POI, NUM_CREATURE_TIERS, EnemyManager, SkillAction, TERRAIN, ENEMY_TYPE,
     CHAOS_SPAWN_POOL, SHATTER_RADIUS, UNSHATTERED_VERSION, UNDISTRESSED_VERSION, DISTRESSED_VERSION,
     CLEAN_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEAN_CHAOS_SHARE, hexesInRange, hexDistance, hexKey,
-    missionTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors } = g;
+    missionTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors, Player, ALL_EQUIPMENT, OFFER_TURNS, say } = g;
 
 // Arrays made inside the vm context have another realm's prototype; copy them
 // before a strict deepEqual.
@@ -50,12 +55,15 @@ const ctx = { world, turn: 1 };
 const bases = world.pois.filter(p => p.type === POI.STARBASE || p.type === POI.OUTPOST);
 
 // ---- New game: 3 slots per starbase, 2 per outpost, each a placeholder ----
-const TURN_RANGE = { [SLOT_STATE.RANDOM]: RANDOM_TURNS, [SLOT_STATE.NONE]: NONE_TURNS };
-function assertFreshlyRolled(slot, turn, what) {
-    assert.ok(slot.state === SLOT_STATE.RANDOM || slot.state === SLOT_STATE.NONE, what + ': state ' + slot.state);
+const TURN_RANGE = { [SLOT_STATE.RANDOM]: RANDOM_TURNS, [SLOT_STATE.NONE]: NONE_TURNS, [SLOT_STATE.OFFER]: OFFER_TURNS };
+function assertExpiryInRange(slot, turn, what) {
     const [min, max] = TURN_RANGE[slot.state];
     const left = slot.expiresTurn - turn;
     assert.ok(Number.isInteger(left) && left >= min && left <= max, what + ': a ' + slot.state + ' slot expires in ' + left + ' turns');
+}
+function assertFreshlyRolled(slot, turn, what) {
+    assert.ok(slot.state === SLOT_STATE.RANDOM || slot.state === SLOT_STATE.NONE, what + ': state ' + slot.state);
+    assertExpiryInRange(slot, turn, what);
     assert.ok(!('offer' in slot), what + ': a rolled slot holds an offer');
 }
 
@@ -508,7 +516,7 @@ for (const def of hauls) {
     assert.deepEqual(plain(def.sources), [POI.STARBASE, POI.OUTPOST]);
 }
 assert.deepEqual([deliver.tight, courier.tight], [false, true], 'Courier is the tight one');
-assert.deepEqual(plain({ ...courier, id: deliver.id, tight: deliver.tight }), plain(deliver), 'Courier is Deliver but for tight');
+assert.deepEqual(plain({ ...courier, id: deliver.id, nameKey: deliver.nameKey, tight: deliver.tight }), plain(deliver), 'Courier is Deliver but for its name and tight');
 
 // ---- identify: another base within reach, never the source; nothing at levels 0 and 1 ----
 const dropoffsFrom = (source, level) => bases.filter(base =>
@@ -595,5 +603,344 @@ assert.equal(missionTimeout(routes, haulTo(courier, laneOut[0]), starbase), 7);
 walledOff(outpost, 1, () => assert.throws(() => missionTimeout(routes, haulTo(deliver, outpost), starbase), /no route/));
 laneOut.forEach((h, i) => Object.assign(h, laneWas[i]));
 
+// ================================================================
+// The lifecycle: offers, accept, complete, abandon, timeout
+// ================================================================
+assert.equal(em.enemies.length, 0);
+const ship = new Player(starbase.q, starbase.r);
+const logged = [];
+const life = { world, em, player: ship, victory: { creditsCollected: 0 }, turn: 100,
+    pathCost: routes.pathCost, logCombat: msg => logged.push(msg) };
+const dock = base => Object.assign(ship, { q: base.q, r: base.r });
+const baseById = id => bases.find(p => p.id === id);
+const offerKey = offer => offer.missionId + '@' + offer.anchorPoiId;
+// A Missions with every slot empty, so each test puts in the offers it means to.
+function freshMissions() {
+    const fresh = new Missions(life);
+    fresh.dealSlots();
+    for (const slot of [...fresh.slots.values()].flat()) Object.assign(slot, { state: SLOT_STATE.NONE, expiresTurn: life.turn + 1000 });
+    return fresh;
+}
+// Puts a hand-made offer in a slot of the base and returns the slot.
+function standingOffer(m, base, slotIndex, def, anchorBase, level, rewardLevel, needsSetup) {
+    const slot = m.slotsAt(base)[slotIndex];
+    return Object.assign(slot, { state: SLOT_STATE.OFFER, expiresTurn: life.turn + 50,
+        offer: { ...missionAt(def, anchorBase, level), rewardLevel, needsSetup } });
+}
+const makeRandom = slots => slots.forEach(slot => { slot.state = SLOT_STATE.RANDOM; delete slot.offer; });
+
+// Every mission has a name in the text table.
+for (const def of Object.values(MISSION_DEFS)) assert.ok(say(def.nameKey, {}), def.id + ' has no name');
+
+// ---- Resolving a base's slots ----
+// A new ship (reputation level 0) is offered levels 0 and 1, which reach no
+// further than the base itself: each mission the base may offer, once.
+const OFFERED_AT_START = { [POI.STARBASE]: ['clean', 'relieve'], [POI.OUTPOST]: ['clean', 'cull', 'relieve'] };
+for (const base of [starbase, outpost]) {
+    const m = freshMissions();
+    dock(base);
+    const slots = m.slotsAt(base);
+    const drawn = new Set();
+    for (let i = 0; i < TRIES; i++) {
+        makeRandom(slots);
+        const before = mapState();
+        const offers = m.offersAt(base);
+        assert.equal(mapState(), before, 'working out offers changed the map');
+        assert.equal(m.active, null);
+        assert.ok(slots.every(s => s.state !== SLOT_STATE.RANDOM), 'a random slot was left unresolved');
+        assert.deepEqual(offers, slots.filter(s => s.state === SLOT_STATE.OFFER));
+        const possible = OFFERED_AT_START[base.type];
+        assert.equal(offers.length, Math.min(slots.length, possible.length), base.type + ' offer count');
+        assert.equal(new Set(offers.map(s => offerKey(s.offer))).size, offers.length, 'two offers share a mission and an anchor');
+        for (const slot of slots) {
+            assertExpiryInRange(slot, life.turn, 'resolved');
+            assert.equal('offer' in slot, slot.state === SLOT_STATE.OFFER, 'only an offer slot holds an offer');
+        }
+        for (const { offer } of offers) {
+            assert.ok(possible.includes(offer.missionId), base.type + ' offered ' + offer.missionId);
+            assert.ok(offer.level === 0 || offer.level === 1, 'level ' + offer.level + ' offered at reputation level 0');
+            assert.ok(offer.rewardLevel >= offer.level && offer.rewardLevel <= offer.level + 5, 'reward level ' + offer.rewardLevel);
+            assert.deepEqual(plain(offer), { missionId: offer.missionId, level: offer.level, rewardLevel: offer.rewardLevel,
+                anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup: true });
+            drawn.add(offer.missionId);
+        }
+        // A slot in state offer keeps its offer when the offers are asked for again.
+        const kept = JSON.stringify(slots);
+        m.offersAt(base);
+        assert.equal(JSON.stringify(slots), kept, 'asking again changed a standing offer');
+    }
+    assert.deepEqual([...drawn].sort(), OFFERED_AT_START[base.type], 'missions drawn at a ' + base.type);
+    // Slots that are not random are left alone; other bases' slots too.
+    const elsewhere = bases.find(p => p !== base);
+    makeRandom(m.slotsAt(elsewhere));
+    slots.forEach(slot => { slot.state = SLOT_STATE.NONE; delete slot.offer; });
+    assert.equal(m.offersAt(base).length, 0, 'a none slot produced an offer');
+    assert.ok(m.slotsAt(elsewhere).every(s => s.state === SLOT_STATE.RANDOM), 'another base had its slots resolved');
+    assert.throws(() => m.offersAt(elsewhere), /docked/);
+}
+// Further up, the level is drawn from the three on offer, hauls appear, anchors
+// spread to other bases and a windfall lifts some reward levels.
+{
+    const m = freshMissions();
+    m.reputation = MISSION_CURVES.REPUTATION_FOR_LEVEL(5);
+    dock(starbase);
+    const seen = { levels: new Set(), missions: new Set(), anchors: new Set(), boosts: new Set() };
+    for (let i = 0; i < TRIES * 5; i++) {
+        makeRandom(m.slotsAt(starbase));
+        const offers = m.offersAt(starbase).map(s => s.offer);
+        assert.equal(new Set(offers.map(offerKey)).size, offers.length, 'two offers share a mission and an anchor');
+        for (const offer of offers) {
+            const anchorBase = baseById(offer.anchorPoiId);
+            assert.ok(hexDistance(anchorBase.q, anchorBase.r, starbase.q, starbase.r) <= MISSION_CURVES.reach(offer.level), 'an anchor out of reach');
+            assert.ok(MISSION_DEFS[offer.missionId].sources.includes(POI.STARBASE), 'a starbase offered ' + offer.missionId);
+            seen.levels.add(offer.level);
+            seen.missions.add(offer.missionId);
+            seen.anchors.add(offer.anchorPoiId);
+            seen.boosts.add(offer.rewardLevel - offer.level);
+        }
+    }
+    assert.deepEqual([...seen.levels].sort(), [4, 5, 6], 'levels offered at reputation level 5');
+    assert.deepEqual([...seen.missions].sort(), ['clean', 'courier', 'deliver', 'relieve'], 'missions a starbase offers');
+    assert.ok(seen.anchors.size > 1, 'every offer is anchored on the same base');
+    assert.ok(seen.boosts.has(0) && seen.boosts.size > 1, 'no windfall in ' + TRIES * 15 + ' offers');
+    assert.equal(em.enemies.length, 0);
+}
+
+// ---- Accept: the rules ----
+{
+    const m = freshMissions();
+    dock(starbase);
+    const slot = standingOffer(m, starbase, 0, clean, starbase, 0, 0, true);
+    const locked = standingOffer(m, starbase, 1, relieve, starbase, 1, 1, true);
+    const refused = (s, why, what) => {
+        const before = mapState() + JSON.stringify(m.toJSON());
+        assert.deepEqual(plain(m.accept(starbase, s)), { accepted: false, why }, what);
+        assert.ok(say(why, {}), what + ': the reason is a text key');
+        assert.equal(mapState() + JSON.stringify(m.toJSON()), before, what + ': a refused accept changed something');
+    };
+    // Not docked at the source.
+    dock(hexNeighbors(starbase.q, starbase.r)[0]);
+    refused(slot, 'why_mission_not_docked', 'not docked');
+    dock(outpost);
+    refused(slot, 'why_mission_not_docked', 'docked at another base');
+    dock(starbase);
+    // A mission is already active.
+    m.active = { ...missionAt(deliver, outpost, 2), sourcePoiId: starbase.id, acceptedTurn: 1, timeoutTurn: 100000 };
+    refused(slot, 'why_mission_active', 'already active');
+    m.active = null;
+    // A level above the ship's: locked until reputation rises.
+    refused(locked, 'why_mission_locked', 'level 1 at reputation level 0');
+    m.reputation = MISSION_CURVES.REPUTATION_FOR_LEVEL(1) - 1;
+    refused(locked, 'why_mission_locked', 'a point short of level 1');
+    assert.throws(() => m.accept(outpost, slot), /not one of base/);
+    assert.throws(() => m.accept(starbase, m.slotsAt(starbase)[2]), /state none/);
+    assert.equal(logged.length, 0, 'a refused accept logged something');
+
+    // Accepted: setup runs, the mission is active with its timeout, the slot is rolled.
+    const offer = { ...slot.offer };
+    const accepted = m.accept(starbase, slot);
+    assert.equal(accepted.accepted, true);
+    assert.equal(m.active, accepted.mission);
+    assert.deepEqual(plain(m.active), plain({ ...offer, sourcePoiId: starbase.id, acceptedTurn: life.turn, timeoutTurn: life.turn + 50 }));
+    assert.equal(around(starbase, CLEAN_RADIUS).filter(isShattered).length, MISSION_CURVES.cleanHexes(0), 'clean setup on accept');
+    assert.ok(em.enemies.length >= 1, 'clean setup left no chaos');
+    assertFreshlyRolled(slot, life.turn, 'an accepted slot');
+    assert.equal(logged.length, 1);
+    assert.match(logged[0], /^Mission accepted: Clean, level 0\. 50 turns\.$/);
+    // With the reputation, the locked offer opens.
+    m.active = null;
+    m.reputation = MISSION_CURVES.REPUTATION_FOR_LEVEL(1);
+    // The target is identified again: enemies are there now, so relieve needs no setup.
+    const enemiesBefore = em.enemies.length;
+    const relieved = m.accept(starbase, locked).mission;
+    assert.equal(relieved.needsSetup, false, 'accept kept a setup plan with the target already there');
+    assert.equal(em.enemies.length, enemiesBefore, 'setup ran with the target already there');
+    assert.equal(relieved.level, 1);
+    // The other way: the offer found a target that has since gone, so accept sets one up.
+    m.active = null;
+    em.enemies.length = 0;
+    const gone = standingOffer(m, starbase, 0, relieve, starbase, 0, 0, false);
+    const setUp = m.accept(starbase, gone).mission;
+    assert.equal(setUp.needsSetup, true);
+    assert.ok(attackSum(em.enemies) >= MISSION_CURVES.threatBudget(0), 'accept did not set the gone target up again');
+    // A haul's timeout is from the source to the dropoff.
+    m.active = null;
+    m.reputation = MISSION_CURVES.REPUTATION_FOR_LEVEL(9);
+    for (const [def, expected] of [[deliver, 10 * Math.ceil(life.pathCost(starbase, outpost) / PLAYER_MP) + 50],
+        [courier, 2 * Math.ceil(life.pathCost(starbase, outpost) / PLAYER_MP) + 5]]) {
+        const hauled = m.accept(starbase, standingOffer(m, starbase, 0, def, outpost, 9, 9, false)).mission;
+        assert.equal(hauled.timeoutTurn - hauled.acceptedTurn, expected, def.id + ' timeout on accept');
+        assert.equal(hauled.sourcePoiId, starbase.id);
+        m.active = null;
+    }
+
+    // Withdrawn: the target is gone and setup has no room. The slot is rolled, nothing else changes.
+    restore(around(starbase, CLEAN_RADIUS).filter(isShattered));
+    em.enemies.length = 0;
+    m.reputation = 0;
+    for (const [def, needsSetup] of [[relieve, false], [clean, false], [relieve, true]]) {
+        const withdrawn = standingOffer(m, starbase, 0, def, starbase, 0, 0, needsSetup);
+        logged.length = 0;
+        walledOff(starbase, CLEAN_RADIUS, () => {
+            const before = mapState();
+            assert.deepEqual(plain(m.accept(starbase, withdrawn)), { accepted: false, why: 'why_mission_withdrawn' });
+            assert.deepEqual(logged, [say('why_mission_withdrawn', {})], 'a withdrawn offer says so');
+            assert.equal(mapState(), before, 'a withdrawn offer changed the map');
+        });
+        assert.equal(m.active, null);
+        assertFreshlyRolled(withdrawn, life.turn, 'a withdrawn slot');
+    }
+    assert.equal(m.reputation, 0, 'a withdrawn offer cost reputation');
+    assertShatterBookkeeping('after the accept rules');
+}
+
+// ---- Complete: the table's rewards at the mission's reward level ----
+const TIGHT_CREDITS = 1.5;
+{
+    const m = freshMissions();
+    dock(starbase);
+    const paid = fn => {
+        const before = { credits: ship.credits, sp: ship.sp, reputation: m.reputation, collected: life.victory.creditsCollected, items: ship.inventory.length };
+        const reward = fn();
+        return { reward, credits: ship.credits - before.credits, sp: ship.sp - before.sp, reputation: m.reputation - before.reputation,
+            collected: life.victory.creditsCollected - before.collected, items: ship.inventory.length - before.items };
+    };
+    const activeHaul = (def, level, rewardLevel) => {
+        m.active = { ...missionAt(def, outpost, level), rewardLevel, needsSetup: false, sourcePoiId: starbase.id, acceptedTurn: life.turn, timeoutTurn: life.turn + 1000 };
+        return m.active;
+    };
+    // Every row of the table, a real level of 2 throughout: the reward level alone sets the pay.
+    for (const [rewardLevel, , , , , , credits, reputation, sp] of CURVE_TABLE) {
+        for (const [def, factor] of [[deliver, 1], [courier, TIGHT_CREDITS]]) {
+            const mission = activeHaul(def, 2, rewardLevel);
+            dock(starbase);
+            const unmet = paid(() => m.checkMission());
+            assert.deepEqual([unmet.reward, unmet.credits, unmet.sp, unmet.reputation, m.active], [null, 0, 0, 0, mission], 'paid with the goal unmet');
+            dock(outpost);   // paid where the goal is met: no trip back
+            logged.length = 0;
+            const got = paid(() => m.checkMission());
+            const what = def.id + ' at reward level ' + rewardLevel;
+            assert.equal(got.credits, Math.round(credits * factor), what + ': credits');
+            assert.equal(got.collected, got.credits, what + ': credits collected');
+            assert.equal(got.reputation, reputation, what + ': reputation');
+            assert.equal(got.sp, sp, what + ': skill points');
+            assert.equal(m.active, null, what + ': still active');
+            assert.equal(got.reward.mission, mission);
+            assert.deepEqual([got.reward.credits, got.reward.reputation, got.reward.sp], [got.credits, got.reputation, got.sp]);
+            assert.equal(got.items, got.reward.item ? 1 : 0, what + ': inventory');
+            assert.match(logged[0], new RegExp('^Mission complete: ' + (def === deliver ? 'Deliver' : 'Courier') + '\\. \\+' + got.credits + 'cr, \\+' + reputation + ' reputation, \\+' + sp + ' SP\\.$'));
+            assert.equal(logged.length, got.reward.item ? 2 : 1);
+            assert.equal(m.checkMission(), null, 'a completed mission paid twice');
+        }
+    }
+    // A windfall may carry the reward level past the top: the curves go on.
+    activeHaul(deliver, MISSION_LEVEL_MAX, MISSION_LEVEL_MAX + 5);
+    const windfall = paid(() => m.checkMission());
+    assert.deepEqual([windfall.credits, windfall.reputation, windfall.sp], [640, 256, 4]);
+    // The xenotech item: one, straight into the inventory, at the reward level's chance.
+    activeHaul(deliver, 0, 30);   // 0.04 x 31: a sure thing
+    const sure = paid(() => m.checkMission());
+    assert.equal(sure.items, 1);
+    assert.equal(ship.inventory.at(-1), sure.reward.item.id);
+    assert.equal(ALL_EQUIPMENT[sure.reward.item.id].xenotech, true);
+    const CHANCE_LEVEL = 4, COMPLETIONS = 4000, chance = 0.2;
+    ship.inventory.length = 0;
+    for (let i = 0; i < COMPLETIONS; i++) { activeHaul(deliver, 0, CHANCE_LEVEL); m.checkMission(); }
+    const share = ship.inventory.length / COMPLETIONS;
+    assert.ok(Math.abs(share - chance) < 6 * Math.sqrt(chance * (1 - chance) / COMPLETIONS), 'xenotech share ' + share + ' against ' + chance);
+    ship.inventory.length = 0;
+
+    // A clear mission through accept: paid on the action that empties the area.
+    m.reputation = 0;
+    dock(starbase);
+    const cleanSlot = standingOffer(m, starbase, 0, clean, starbase, 0, 3, true);
+    m.accept(starbase, cleanSlot);
+    assert.equal(m.checkMission(), null, 'clean paid with the hexes still shattered');
+    restore(around(starbase, CLEAN_RADIUS).filter(isShattered));
+    const cleaned = paid(() => m.checkMission());
+    assert.deepEqual([cleaned.credits, cleaned.reputation, cleaned.sp], [80, 16, 2], 'a level 0 clean with a +3 windfall pays as level 3');
+    assert.equal(m.active, null);
+    em.enemies.length = 0;
+}
+
+// ---- Abandon and timeout: the reputation of the real level, the map as it was ----
+{
+    const m = freshMissions();
+    dock(starbase);
+    m.reputation = 10;
+    // Accepts a level 1 relieve with a +3 windfall at the starbase: enemies on the map.
+    const acceptRelieve = () => {
+        const { mission } = m.accept(starbase, standingOffer(m, starbase, 0, relieve, starbase, 1, 4, true));
+        assert.ok(em.enemies.length > 0);
+        return mission;
+    };
+    const paidNothing = fn => {
+        const before = JSON.stringify([ship.credits, ship.sp, ship.inventory, life.victory.creditsCollected, [...m.slots]]);
+        const map = mapState();
+        const result = fn();
+        assert.equal(mapState(), map, 'the map changed');
+        assert.equal(JSON.stringify([ship.credits, ship.sp, ship.inventory, life.victory.creditsCollected, [...m.slots]]), before, 'something was paid or a slot changed');
+        return result;
+    };
+    // Abandon.
+    assert.throws(() => m.abandon(), /no active mission/);
+    const abandoned = acceptRelieve();
+    logged.length = 0;
+    const gaveUp = paidNothing(() => m.abandon());
+    assert.equal(gaveUp.mission, abandoned);
+    assert.equal(gaveUp.reputationLost, 4);
+    assert.equal(m.reputation, 6, 'abandon costs the reward reputation of level 1, not of reward level 4');
+    assert.equal(m.active, null);
+    assert.deepEqual(logged, ['Mission abandoned: Relieve. -4 reputation.']);
+    em.enemies.length = 0;
+    // Timeout: on the turn timeoutTurn comes, not before.
+    const lapsing = acceptRelieve();
+    const startTurn = life.turn;
+    assert.equal(lapsing.timeoutTurn, startTurn + 50);
+    logged.length = 0;
+    for (life.turn = startTurn + 1; life.turn < lapsing.timeoutTurn; life.turn++) {
+        assert.equal(paidNothing(() => m.checkTimeout()), null, 'lapsed early');
+        assert.equal(m.active, lapsing);
+    }
+    const lapsed = paidNothing(() => m.checkTimeout());
+    assert.equal(lapsed.mission, lapsing);
+    assert.equal(lapsed.reputationLost, 4);
+    assert.equal(m.reputation, 2);
+    assert.equal(m.active, null);
+    assert.deepEqual(logged, ['Mission lapsed: Relieve. -4 reputation.']);
+    assert.equal(m.checkTimeout(), null, 'a lapsed mission lapsed again');
+    // On turn advance the goal is checked first: a mission met on its last turn is paid.
+    m.reputation = 10;
+    const justInTime = acceptRelieve();
+    life.turn = justInTime.timeoutTurn;
+    em.enemies.length = 0;
+    assert.ok(m.checkMission(), 'met on the last turn');
+    assert.equal(m.checkTimeout(), null);
+    assert.equal(m.reputation, 10 + 25);
+
+    // The floor: reputation never passes below -1, by abandon or by timeout.
+    acceptRelieve();
+    m.reputation = 2;
+    assert.equal(m.abandon().reputationLost, 3, 'the loss reported is the loss taken');
+    assert.equal(m.reputation, REPUTATION_FLOOR);
+    assert.equal(m.reputationLevel(), -1);
+    em.enemies.length = 0;
+    for (const end of [() => m.abandon(), () => { life.turn = m.active.timeoutTurn; return m.checkTimeout(); }]) {
+        m.active = { ...missionAt(relieve, starbase, MISSION_LEVEL_MAX), sourcePoiId: starbase.id, acceptedTurn: life.turn, timeoutTurn: life.turn + 5 };
+        assert.equal(end().reputationLost, 0);
+        assert.equal(m.reputation, -1, 'reputation passed below the floor');
+        assert.equal(m.active, null);
+    }
+    // In disgrace the ship still takes level 0 work, and completing it lifts it out.
+    const wayBack = m.accept(starbase, standingOffer(m, starbase, 0, relieve, starbase, 0, 0, true));
+    assert.equal(wayBack.accepted, true);
+    em.enemies.length = 0;
+    m.checkMission();
+    assert.equal(m.reputation, 0);
+    assert.equal(m.reputationLevel(), 0);
+}
+assertShatterBookkeeping('after the lifecycle');
+
 console.log('missions ok: ' + bases.length + ' bases, ' + allSlots().length + ' slots; clean, relieve and cull identified, set up and cleared at levels 0-' + MISSION_LEVEL_MAX
-    + '; deliver and courier identified (' + offeredAtLevel2 / hauls.length + ' bases offer one at level 2), delivered and timed');
+    + '; deliver and courier identified (' + offeredAtLevel2 / hauls.length + ' bases offer one at level 2), delivered and timed'
+    + '; offers resolved, accepted, completed, abandoned and lapsed');
