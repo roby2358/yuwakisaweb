@@ -1260,9 +1260,9 @@ function say(key, vars) {
 }
 
 // say() with the variant chosen by the caller: `index` is any whole number
-// from 0 up (a hash of what the line is about), wrapped to the entry's variants.
+// from 0 up (an offer's saved wording), wrapped to the entry's variants.
 // For flavor shown where the page redraws, so the same thing reads the same
-// each time and nothing is saved.
+// each time.
 function sayVariant(key, index, vars) {
     if (!Number.isInteger(index) || index < 0) throw new Error(`text: "${key}" variant index ${index}`);
     const entry = textEntry(key);

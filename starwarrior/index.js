@@ -1369,7 +1369,7 @@ function animDelay(ms) { return new Promise(r => setTimeout(r, ms)); }
 const SAVE_KEY = 'starwarrior_save';
 // Bump by 1 whenever a change breaks old saves (a field added to or renamed in any
 // toJSON/fromJSON, a changed save shape); leave it for non-breaking changes.
-const SAVE_VERSION = 9;
+const SAVE_VERSION = 10;
 
 function saveGame() {
     const data = {
@@ -3033,12 +3033,9 @@ function missionRewardsHtml(offer) {
     return say('mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp, chance: Math.round(rewards.xenotechChance * 100) }) + windfall;
 }
 
-// Which of a brief's variants an offer reads as: fixed by the offer's own
-// fields, so the card says the same thing each time the list is drawn.
-const missionWordingIndex = offer =>
-    hexHash(offer.anchorPoiId, offer.level, Object.keys(MISSION_DEFS).indexOf(offer.missionId));
-
 // One offer of the base `poi` as a card; `index` is its place among the base's offers.
+// The brief reads as the variant the offer drew for itself (offer.wording), so
+// the card says the same thing each time the list is drawn.
 function missionCardHtml(poi, offer, index) {
     const def = MISSION_DEFS[offer.missionId];
     const anchor = missionAnchorText(poi, offer);
@@ -3048,7 +3045,7 @@ function missionCardHtml(poi, offer, index) {
     const reason = [...whys].map(key => missionRefusalText(key, offer)).join(' ');
     return `<div class="mission-card">
         <div>${missionTitleHtml(offer)}</div>
-        <div class="mc-brief">${sayVariant(def.briefKey, missionWordingIndex(offer), { anchor: anchor.name })}</div>
+        <div class="mc-brief">${sayVariant(def.briefKey, offer.wording, { anchor: anchor.name })}</div>
         <div class="mc-facts">${anchor.where} · ${say('mission_card_timeout', { turns: missionTimeout(missionCtx, offer, poi) })}</div>
         <div class="mc-rewards">${missionRewardsHtml(offer)}</div>
         <div class="mc-abandon">${say('mission_card_abandon', { reputation: missionAbandonCost(offer) })}</div>

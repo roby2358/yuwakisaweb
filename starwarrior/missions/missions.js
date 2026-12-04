@@ -53,6 +53,10 @@ const TIGHT_CREDITS_FACTOR = 1.5;
 const NORMAL_TIMEOUT = { travelFactor: TIMEOUT_TRAVEL_FACTOR, base: TIMEOUT_BASE };
 const TIGHT_TIMEOUT = { travelFactor: TIGHT_TRAVEL_FACTOR, base: TIGHT_BASE };
 
+// An offer's wording is a whole number from 0 up to this, not included: which
+// variant of its brief it reads as (sayVariant wraps it to the brief's count).
+const WORDING_RANGE = 1000;
+
 const SLOT_STATE = { NONE: 'none', RANDOM: 'random', OFFER: 'offer' };
 // How long a slot lasts from the moment it enters a state.
 const SLOT_TURNS = { [SLOT_STATE.NONE]: NONE_TURNS, [SLOT_STATE.RANDOM]: RANDOM_TURNS, [SLOT_STATE.OFFER]: OFFER_TURNS };
@@ -407,7 +411,8 @@ class Missions {
     // One offer for this base at a level drawn from those the ship is offered:
     // the first mission, in random order, that the base may offer, that
     // identifies a target, and that no standing offer here already has on the
-    // same anchor. Null when there is none.
+    // same anchor. Null when there is none. The offer draws its wording here,
+    // once, and keeps it; the accepted mission carries it on.
     workOutOffer(poi) {
         const level = Rando.choice(this.offerLevels());
         const standing = this.slotsAt(poi).filter(s => s.state === SLOT_STATE.OFFER).map(s => s.offer);
@@ -416,7 +421,7 @@ class Missions {
             const found = missionTemplate(def.id).identify(this.ctx, def, poi, level);
             if (!found) continue;
             if (standing.some(o => o.missionId === def.id && o.anchorPoiId === found.anchorPoiId)) continue;
-            return { missionId: def.id, level, rewardLevel: level + windfallBoost(), ...found };
+            return { missionId: def.id, level, rewardLevel: level + windfallBoost(), wording: Rando.int(0, WORDING_RANGE - 1), ...found };
         }
         return null;
     }

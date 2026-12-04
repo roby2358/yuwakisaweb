@@ -77,13 +77,14 @@ Reputation changes only through `addReputation(points)`, which holds it at REPUT
 | missionId | id in MISSION_DEFS | clean, relieve, cull, deliver, courier. |
 | level | 0..MISSION_LEVEL_MAX | Sets reach, difficulty and the abandon cost. |
 | rewardLevel | int ≥ level | level + windfall boost; may pass MISSION_LEVEL_MAX. |
+| wording | int 0..WORDING_RANGE-1 | Which variant of the brief the offer reads as; drawn once when the offer is worked out. |
 | anchor | {q, r} | The point the goal is measured from, or the dropoff. |
 | anchorPoiId | poi id | The base at the anchor (every first-version mission is anchored on one). |
 | needsSetup | bool | False when identify found a target already on the map. |
 
 ### Mission (the active mission) (built)
 
-An Offer plus (needsSetup as accept found it):
+An Offer (its wording kept) plus (needsSetup as accept found it):
 
 | Field | Type | Notes |
 |---|---|---|
@@ -232,7 +233,8 @@ workOutOffer(poi):
     found = identify(def, poi, level)      # see templates; changes nothing
     if found and no standing offer here has this mission on found's anchor:
       rewardLevel = level + windfallBoost()
-      return { missionId, level, rewardLevel, anchor, anchorPoiId, needsSetup }
+      wording = rand(0 .. WORDING_RANGE - 1)
+      return { missionId, level, rewardLevel, wording, anchor, anchorPoiId, needsSetup }
   return nothing
 ```
 Two offers at one base may not share a mission and an anchor. [P] A mission whose
@@ -424,7 +426,7 @@ datacore drop rule and its invariants).
 - Starbase and outpost dialogs gain a Missions button. (built: it opens `showMissionsDialog(poi, notice)` in index.js)
 - The mission panel is a fourth side panel in `index.html` (`mission-panel`, HUD button `btn-mission`, key J), filled by `updateMissionPanel` in index.js. (built)
 - `checkMission()` is called from the end of player actions and from turn advance; slot expiry and the timeout check run on turn advance. (built: every player action in index.js runs through `playerAct(action)`, which checks the goal after it; `advanceTurn` calls `missions.expireSlots()`, `checkMission()` and `checkTimeout()`, in that order, right after the turn number rises; index.js reaches the last two through `checkMissionGoal()` and `checkMissionTimeout()`, which owe the reward and lapse dialogs for what they return)
-- Every player-facing line is a `TEXT` entry. Mission briefs are flavor and carry 20 variants each; labels and log lines carry one. (built: the five briefs and the lapse dialog's line of prose, `mission_lapse_prose`, carry 20; the reward dialog has no prose) An offer card's brief is `sayVariant(briefKey, missionWordingIndex(offer), ...)` (index.js): the variant is fixed by a hash of the offer's anchor POI id, level and mission, so a card reads the same each time the list is drawn and nothing is saved.
+- Every player-facing line is a `TEXT` entry. Mission briefs are flavor and carry 20 variants each; labels and log lines carry one. (built: the five briefs and the lapse dialog's line of prose, `mission_lapse_prose`, carry 20; the reward dialog has no prose) An offer card's brief is `sayVariant(briefKey, offer.wording, ...)` (index.js): the offer carries its own wording, an integer drawn once through Rando when the offer is worked out and saved with it, so a card reads the same each time the list is drawn and two successive offers of the same mission at the same base usually read differently. The accepted mission keeps the wording; the mission panel does not show the brief.
 
 ---
 
@@ -437,6 +439,7 @@ datacore drop rule and its invariants).
 | SLOTS_BY_POI | starbase 3, outpost 2 | slots | |
 | SLOT_RANDOM_CHANCE | 0.5 | | A rolled slot is 'random', else 'none'. |
 | OFFER_TURNS / RANDOM_TURNS / NONE_TURNS | 45-75 / 45-75 / 15-25 | turns | Ranges, so slots drift apart. |
+| WORDING_RANGE | 1000 | | An offer's wording is drawn from 0 up to it, not included; `sayVariant` wraps it to the brief's 20 variants. [P] |
 | WINDFALL_BOOSTS | +1 20%, +2 10%, +3 5%, +4 2%, +5 1% | | Else +0. |
 | POI_SPAN | 11 | hexes | POI_MIN_DIST + 1. |
 | MAP_REACH_LEVEL | 9 | level | From here reach is unlimited. |
@@ -546,7 +549,7 @@ offer panel and a log line.
 
 ## §8 Checks
 
-- `test/missions.js` (Node, DOM-free). Built: slot dealing at new game, rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; the template dispatch; each def's timeout, credits factor and tag key (Courier's the tight ones, a set tag key a real text key); toJSON/fromJSON round trip; for Clean, Relieve and Cull against a generated world, identify (an existing target, a setup plan, nothing where there is no room, the map unchanged), setup (hex count, threat sum, shatter bookkeeping) and goalMet (restored, killed, lured out); for Deliver and Courier, identify (a base within reach and never the source, nothing at levels 0 and 1), goalMet (only on the anchor hex) and the timeout of a normal and a tight mission over a lane of known cost and for an anchor at the source; for the lifecycle, a base's slots resolved (levels, missions by base type, no shared mission and anchor, 'none' where nothing is left to offer, the map unchanged), the accept rules (not docked, already active, a level above the ship's, a withdrawn offer, setup and timeout on accept), completion paying every row of the table at the reward level (tight credits, the xenotech chance), and an abandon and a timeout costing the real level's reputation, never past the floor, with the map unchanged.
+- `test/missions.js` (Node, DOM-free). Built: slot dealing at new game, rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; the template dispatch; each def's timeout, credits factor and tag key (Courier's the tight ones, a set tag key a real text key); toJSON/fromJSON round trip, an offer's and the active mission's wording included; for Clean, Relieve and Cull against a generated world, identify (an existing target, a setup plan, nothing where there is no room, the map unchanged), setup (hex count, threat sum, shatter bookkeeping) and goalMet (restored, killed, lured out); for Deliver and Courier, identify (a base within reach and never the source, nothing at levels 0 and 1), goalMet (only on the anchor hex) and the timeout of a normal and a tight mission over a lane of known cost and for an anchor at the source; for the lifecycle, a base's slots resolved (levels, missions by base type, no shared mission and anchor, an integer wording within WORDING_RANGE on every offer, offers of one mission, level and anchor not all reading as the same brief, 'none' where nothing is left to offer, the map unchanged), the accept rules (not docked, already active, a level above the ship's, a withdrawn offer, setup and timeout on accept, the offer's wording carried onto the mission), completion paying every row of the table at the reward level (tight credits, the xenotech chance), and an abandon and a timeout costing the real level's reputation, never past the floor, with the map unchanged.
 - `test/smoke.js`. Built: the save and load comparison includes `missions`; `missionCtx.pathCost` agrees with the ship's move cost; a delivery completed by a real move, a mission lapsing on turn advance, save and load with a mission active, an abandon. The offer panel opened through the Missions button of a starbase and of an outpost: a card per offer with its fields, Accept disabled on a locked offer with the level it needs, an accept that closes the panel and logs, Accept disabled on every card while a mission is active, and a withdrawn offer said on the panel with the list redrawn. The mission panel opened by its button and by J with no mission (it says so, and shows the standing) and with a Relieve active (every line, the count falling as an enemy goes, Abandon disabled outside the player phase, the confirmation declined and then confirmed); the marker drawn once on the map and once on the world map while a mission is active and not after; the reward dialog of a delivery (gains, standing, the level rise, kept when a level-up dialog opens over it, closed by OK); the lapse dialog on turn advance, closed by OK. Unbuilt: the smoke run does not complete a clear mission in play (`test/missions.js` checks the clear goals against a generated world).
 - `test/text.js` covers the new keys through its existing sweep.
 

@@ -1099,7 +1099,12 @@ async function playSeed(seed) {
         await killForReal(unraveler);
     }
     const maw = nearestPoi(G.POI.MAW);
-    expect(maw && maw.guardianDefeated, 'the Unraveler is dead but the Maw is not open to sealing');
+    // While the Unraveler roams beyond UNRAVELER_LEASH of the Maw a Rift Guardian
+    // may come through it and become the Maw's guardian; the Unraveler is then
+    // one more enemy, which clearEnemiesNear may already have removed (no kill,
+    // so nothing re-formed). That guardian holds the Maw: sealWithRestore kills it.
+    expect(maw && (maw.guardianDefeated || G.em.enemies.some(e => e.id === maw.guardianId)),
+        'the Unraveler is dead but the Maw is neither guarded nor open to sealing');
     await sealWithRestore(maw);
     const returnBeacon = G.world.pois.find(p => p.type === G.POI.BEACON && p.skill === 'return');
     expect(returnBeacon, 'sealing the Maw left no RETURN beacon');

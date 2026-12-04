@@ -993,6 +993,36 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — An offer carries its own wording; the hash is gone
+
+An offer card's brief took its variant from `missionWordingIndex(offer)`, a hash of the
+mission, level and anchor, so every level 0 Clean at one base read identically and a ship
+working from a home base saw few of a brief's 20 variants. The offer now carries
+`wording`, an integer drawn once through Rando (`Rando.int(0, WORDING_RANGE - 1)`,
+`WORDING_RANGE` 1000 in missions/missions.js) when `Missions.workOutOffer` builds it, and
+keeps it for its life. The range is wider than a brief's 20 variants on purpose: missions.js
+loads before text.js and does not know a brief's count, so the draw is a plain number and
+`sayVariant` wraps it, and 1000 is a multiple of 20, so every variant is equally likely.
+The accepted mission keeps it too, since accept copies the offer's fields. The card passes `offer.wording` to `sayVariant`, which wraps it to the brief's
+count. `missionWordingIndex` and its hash are removed. A card still reads the same on every
+redraw and after a load, and two successive offers of the same mission at the same base
+usually read differently. The mission panel does not show the brief, so nothing there
+changed. A saved offer and a saved active mission gained the field, so SAVE_VERSION went
+from 9 to 10. `test/missions.js` checks that a worked-out offer has an integer wording,
+that it survives a save round trip on an offer and on the active mission, that accept
+carries it on, and that repeated offers of one mission, level and anchor do not all read
+as the same brief. `missions/ONTOLOGY.md` (Offer, Mission, working out an offer, Wiring, the
+numbers, the test list), the main ONTOLOGY (the Missions entity's `active`, the `sayVariant`
+note, SAVE_VERSION) and CLAUDE.md's line on `test/missions.js` were updated.
+
+The extra Rando draw shifted the seeded smoke runs, and seed 3 then reached the Maw step
+with the Unraveler gone and a Rift Guardian holding the Maw: the Unraveler had roamed past
+UNRAVELER_LEASH, the Maw respawned a guardian as the guardian respawn rule allows, and the
+test's own clean-up helper had removed the Unraveler without a kill. That state is legal,
+so the step's assertion in `test/smoke.js` now accepts a Maw that is either open to sealing
+or held by a live guardian (which the sealing helper then kills). No game code changed for
+it.
+
 ### 2026-12-04 — Mission defs carry their timeout, credits factor and tag; tight is gone
 
 Each `MISSION_DEFS` entry had a boolean `tight`, tested in three places: `missionTimeout`,
@@ -1094,6 +1124,9 @@ One thing follows from the hash: the wording belongs to the mission, level and a
 to the one offer, so a later offer of the same mission at the same level on the same base
 reads the same as the earlier one did. The mission system's ONTOLOGY (the MissionDef table,
 Wiring, the lapse dialog) and CLAUDE.md were updated.
+
+Later the same day the hash was replaced: the offer now carries a saved `wording` of its
+own and SAVE_VERSION went to 10 (see "An offer carries its own wording; the hash is gone").
 
 ### 2026-12-04 — Mission panel, anchor marker, reward and lapse dialogs built
 

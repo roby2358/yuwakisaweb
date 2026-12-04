@@ -189,6 +189,20 @@ Done when: node test/text.js passes, and temporarily adding a say('no_such_key',
 ----
 Priority:   62
 Status: Done
+ID: briefvariety-96h6
+Created: 2026-12-04T15:14:08Z
+Updated: 2026-12-04T15:50:37Z
+
+An offer's brief wording should vary from offer to offer. Today missionWordingIndex(offer) in index.js picks the brief's variant from a hash of the mission, level and anchor, so every level 0 Clean at the same base reads identically and a player at a home base sees few of the 20 variants.
+
+Settled design: the offer carries its own wording. When an offer is worked out (Missions.workOutOffer in missions/missions.js) it draws wording, an integer, once through Rando, and keeps it for the life of the offer; the accepted mission keeps it too (it already copies the offer's fields). The offer card, and the mission panel if it shows the brief, pass offer.wording to sayVariant. Remove missionWordingIndex and its hash. A card still reads the same on every redraw, and two successive offers of the same mission at the same base usually read differently. The offer is saved, so this changes the save shape: bump SAVE_VERSION in index.js by 1 (no migration).
+
+Update missions/ONTOLOGY.md (Offer and Mission entities, the wording rule), the root ONTOLOGY.md / CLAUDE.md where they name missionWordingIndex, and DECISIONS.md where the earlier wording record says nothing new is saved.
+
+Done when: test/missions.js checks that an offer has an integer wording that survives a save round trip and is carried onto the accepted mission, and that offers worked out many times for the same mission, level and anchor do not all share one wording; rg missionWordingIndex finds nothing outside DECISIONS.md history. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
+----
+Priority:   62
+Status: Done
 ID: missionflow-brzc
 Created: 2026-12-04T08:16:38Z
 Updated: 2026-12-04T09:23:58Z

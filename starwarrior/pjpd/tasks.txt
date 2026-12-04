@@ -1,17 +1,3 @@
-Priority:   62
-Status: ToDo
-ID: briefvariety-96h6
-Created: 2026-12-04T15:14:08Z
-Updated: 2026-12-04T15:14:08Z
-
-An offer's brief wording should vary from offer to offer. Today missionWordingIndex(offer) in index.js picks the brief's variant from a hash of the mission, level and anchor, so every level 0 Clean at the same base reads identically and a player at a home base sees few of the 20 variants.
-
-Settled design: the offer carries its own wording. When an offer is worked out (Missions.workOutOffer in missions/missions.js) it draws wording, an integer, once through Rando, and keeps it for the life of the offer; the accepted mission keeps it too (it already copies the offer's fields). The offer card, and the mission panel if it shows the brief, pass offer.wording to sayVariant. Remove missionWordingIndex and its hash. A card still reads the same on every redraw, and two successive offers of the same mission at the same base usually read differently. The offer is saved, so this changes the save shape: bump SAVE_VERSION in index.js by 1 (no migration).
-
-Update missions/ONTOLOGY.md (Offer and Mission entities, the wording rule), the root ONTOLOGY.md / CLAUDE.md where they name missionWordingIndex, and DECISIONS.md where the earlier wording record says nothing new is saved.
-
-Done when: test/missions.js checks that an offer has an integer wording that survives a save round trip and is carried onto the accepted mission, and that offers worked out many times for the same mission, level and anchor do not all share one wording; rg missionWordingIndex finds nothing outside DECISIONS.md history. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
-----
 Priority:   61
 Status: ToDo
 ID: nowindfall-5vwy
@@ -100,3 +86,15 @@ Updated: 2026-12-04T15:21:34Z
 Tidy: ChaosAI.takeTurn (enemy_ai.js) applies star glare inline (aggro - STAR_STEALTH, and 0 for the teleporting wraith) instead of going through EnemyAI.starModifiedAggro, so the glare rule lives in two places. Fold the chaos case into the shared method (the wraith losing track entirely becomes part of it or of a small table by behavior), keeping behaviour exactly as it is.
 
 Done when: STAR_STEALTH is read in one place in enemy_ai.js, and node test/stealth.js and node test/smoke.js pass unchanged.
+----
+Priority:   40
+Status: ToDo
+ID: smokeunravel-7kvi
+Created: 2026-12-04T15:47:49Z
+Updated: 2026-12-04T15:47:49Z
+
+test/smoke.js: the clean-up helper clearEnemiesNear spares rift guardians but not the Unraveler. When the Unraveler has roamed beyond its leash (a Rift Guardian then holds the Maw), the helper can delete it with a plain em.remove, so the later "kill the Unraveler" step finds none and the kill and re-form path is not exercised on that seed (seed 3 at the time of filing).
+
+Fix: clearEnemiesNear spares the Unraveler as it spares guardians.
+
+Done when: on seeds 1, 2 and 3 the smoke run's Unraveler step kills a real Unraveler through the game's own kill path (assert one exists before the step), and node test/smoke.js and node test/smoke.js 2 3 pass.

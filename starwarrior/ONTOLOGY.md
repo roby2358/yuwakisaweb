@@ -297,7 +297,7 @@ with its label (`Victory.LABELS`) and points.
 |---|---|---|
 | reputation | int | Points, sector-wide. Starts at 0; never below REPUTATION_FLOOR. Its level (−1 to MISSION_LEVEL_MAX) is `reputationLevel()`. |
 | slots | Map<poi id, Slot[]> | The standing offer slots of every starbase and outpost. A slot is 'none', 'random' or a concrete offer, with an expiry turn the player is never shown. |
-| active | Mission \| null | The one accepted mission: its mission id, level, reward level, anchor, source base and timeout turn. |
+| active | Mission \| null | The one accepted mission: its mission id, level, reward level, wording, anchor, source base and timeout turn. |
 
 The slot, offer and mission shapes, the mission catalogue (Clean, Relieve, Cull, Deliver,
 Courier), every rule (offers, accept, the live goal, complete, abandon and timeout), the
@@ -1340,7 +1340,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | DRAG_THRESHOLD | 4 | px | index.js |
 | LOG_FADE_MS | 4500 | ms | index.js |
 | TURN_METRICS_CAP | 1000 | turns | index.js |
-| SAVE_VERSION | 9 | | index.js |
+| SAVE_VERSION | 10 | | index.js |
 | Victory.WEIGHTS | per counter | points | victory.js |
 
 ---
@@ -1434,7 +1434,7 @@ formalized from the code]
   `TEXT` entry; a missing key, unfilled placeholder or unused var throws. `say()` picks a
   variant through Rando; `sayVariant(key, index, vars)` takes the caller's pick (wrapped to
   the entry's count), for flavor on a page that redraws: a mission offer card's brief, whose
-  index is a hash of the offer's own fields, so nothing is saved.
+  index is the offer's own saved `wording`.
 - The UI layer in `index.js` reads and writes game state directly; there is no boundary
   between rules and UI there. [P: observed]
 - Motion is visual only and never blocks input or the turn.

@@ -2,7 +2,8 @@
 // dealt at new game, rolled and expired; offerLevels and which levels can be
 // accepted; reputationLevel against the thresholds and the floor; every row of
 // the curve table in missions/ONTOLOGY.md; the windfall distribution; the
-// template dispatch; a toJSON/fromJSON round trip. Then the Clear template
+// template dispatch; a toJSON/fromJSON round trip (an offer's and the active
+// mission's wording included). Then the Clear template
 // (Clean, Relieve, Cull) against a generated world: identify finding a target
 // that is already there, falling back to a setup plan and finding nothing where
 // there is no room; setup's hex count and threat sum; goalMet once the area is
@@ -10,7 +11,8 @@
 // template (Deliver, Courier): identify picking another base within reach and
 // nothing at levels 0 and 1, goalMet on the dropoff hex alone, and the timeout
 // of a normal and a tight mission over routes of known cost. Then the lifecycle
-// on the Missions class: a base's 'random' slots resolved to offers, the accept
+// on the Missions class: a base's 'random' slots resolved to offers (each with
+// an integer wording of its own, carried onto the accepted mission), the accept
 // rules (not docked, already active, a level above the ship's, a withdrawn
 // offer), a completed mission paying the table's rewards at its reward level,
 // and an abandon and a timeout costing the reputation of the mission's real
@@ -31,7 +33,7 @@ const at = scripts.indexOf('missions/missions.js');
 assert.ok(at > scripts.indexOf('enemies.js') && at < scripts.indexOf('index.js'),
     'missions/missions.js must be listed after enemies.js and before index.js');
 assert.ok(scripts.indexOf('actions.js') > at);
-const g = load(scripts.slice(0, scripts.indexOf('actions.js') + 1), ['say', 'missionRefusalText', 'Player', 'ALL_EQUIPMENT', 'OFFER_TURNS', 'EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE',
+const g = load(scripts.slice(0, scripts.indexOf('actions.js') + 1), ['say', 'sayVariant', 'WORDING_RANGE', 'missionRefusalText', 'Player', 'ALL_EQUIPMENT', 'OFFER_TURNS', 'EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE',
     'CHAOS_SPAWN_POOL', 'SHATTER_RADIUS', 'UNSHATTERED_VERSION', 'UNDISTRESSED_VERSION', 'DISTRESSED_VERSION',
     'CLEAN_RADIUS', 'RELIEVE_RADIUS', 'CULL_RADIUS', 'CLEAN_CHAOS_SHARE', 'hexesInRange', 'hexDistance', 'hexKey',
     'missionTimeout', 'bfsHexes', 'MOVEMENT_COST', 'PLAYER_MP', 'hexNeighbors',
@@ -43,7 +45,7 @@ const { Missions, MISSION_CURVES, MISSION_DEFS, MISSION_TEMPLATES, missionTempla
     RANDOM_TURNS, NONE_TURNS, GameWorld, POI, NUM_CREATURE_TIERS, EnemyManager, SkillAction, TERRAIN, ENEMY_TYPE,
     CHAOS_SPAWN_POOL, SHATTER_RADIUS, UNSHATTERED_VERSION, UNDISTRESSED_VERSION, DISTRESSED_VERSION,
     CLEAN_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEAN_CHAOS_SHARE, hexesInRange, hexDistance, hexKey,
-    missionTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors, Player, ALL_EQUIPMENT, OFFER_TURNS, say, missionRefusalText } = g;
+    missionTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors, Player, ALL_EQUIPMENT, OFFER_TURNS, say, sayVariant, WORDING_RANGE, missionRefusalText } = g;
 
 // Arrays made inside the vm context have another realm's prototype; copy them
 // before a strict deepEqual.
@@ -221,16 +223,18 @@ delete MISSION_TEMPLATES.probing;
 
 // ---- toJSON / fromJSON round trip (through JSON text, as a save does) ----
 missions.addReputation(50);
-missions.active = { missionId: 'clean', level: 2, rewardLevel: 4, anchor: { q: 3, r: 4 }, anchorPoiId: bases[0].id,
+missions.active = { missionId: 'clean', level: 2, rewardLevel: 4, wording: 613, anchor: { q: 3, r: 4 }, anchorPoiId: bases[0].id,
     needsSetup: false, sourcePoiId: bases[0].id, timeoutTurn: 60 };
 allSlots()[1].state = SLOT_STATE.OFFER;
-allSlots()[1].offer = { missionId: 'relieve', level: 1, rewardLevel: 1, anchor: { q: 1, r: 2 }, anchorPoiId: bases[0].id, needsSetup: true };
+allSlots()[1].offer = { missionId: 'relieve', level: 1, rewardLevel: 1, wording: 47, anchor: { q: 1, r: 2 }, anchorPoiId: bases[0].id, needsSetup: true };
 const saved = JSON.stringify(missions.toJSON());
 const restored = Missions.fromJSON(JSON.parse(saved), ctx);
 assert.ok(restored instanceof Missions);
 assert.equal(restored.reputation, 50);
 assert.equal(restored.reputationLevel(), missions.reputationLevel());
 assert.deepEqual(restored.active, plain(missions.active));
+assert.equal(restored.active.wording, 613, 'the active mission lost its wording in the save');
+assert.equal(restored.slotsAt(bases[0])[1].offer.wording, 47, 'an offer lost its wording in the save');
 assert.equal(restored.slots.size, missions.slots.size);
 for (const poi of bases) assert.deepEqual(plain(restored.slotsAt(poi)), plain(missions.slotsAt(poi)), 'slots of poi ' + poi.id);
 assert.equal(JSON.stringify(restored.toJSON()), saved, 'saving the loaded missions writes the same record');
@@ -275,7 +279,7 @@ const freeNear = (base, radius) => around(base, radius).filter(h =>
 const mapState = () => [...world.hexes.values()].map(h => h.terrain + ':' + h.shatteredCount).join(' ')
     + JSON.stringify([world.pois, em.enemies]);
 const missionAt = (def, base, level) =>
-    ({ missionId: def.id, level, rewardLevel: level, anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup: true });
+    ({ missionId: def.id, level, rewardLevel: level, wording: 7, anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup: true });
 const assertFound = (found, base, needsSetup, what) =>
     assert.deepEqual(plain(found), { anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup }, what);
 // identify, with the check that it changed nothing on the map.
@@ -645,6 +649,7 @@ for (const base of [starbase, outpost]) {
     dock(base);
     const slots = m.slotsAt(base);
     const drawn = new Set();
+    const briefs = new Map();       // mission, level and anchor -> the briefs its offers read as
     for (let i = 0; i < TRIES; i++) {
         makeRandom(slots);
         const before = mapState();
@@ -664,9 +669,13 @@ for (const base of [starbase, outpost]) {
             assert.ok(possible.includes(offer.missionId), base.type + ' offered ' + offer.missionId);
             assert.ok(offer.level === 0 || offer.level === 1, 'level ' + offer.level + ' offered at reputation level 0');
             assert.ok(offer.rewardLevel >= offer.level && offer.rewardLevel <= offer.level + 5, 'reward level ' + offer.rewardLevel);
-            assert.deepEqual(plain(offer), { missionId: offer.missionId, level: offer.level, rewardLevel: offer.rewardLevel,
+            assert.ok(Number.isInteger(offer.wording) && offer.wording >= 0 && offer.wording < WORDING_RANGE, 'wording ' + offer.wording);
+            assert.deepEqual(plain(offer), { missionId: offer.missionId, level: offer.level, rewardLevel: offer.rewardLevel, wording: offer.wording,
                 anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup: true });
             drawn.add(offer.missionId);
+            const same = offerKey(offer) + ':' + offer.level;
+            const brief = sayVariant(MISSION_DEFS[offer.missionId].briefKey, offer.wording, { anchor: 'this base' });
+            briefs.set(same, [...(briefs.get(same) || []), brief]);
         }
         // A slot in state offer keeps its offer when the offers are asked for again.
         const kept = JSON.stringify(slots);
@@ -674,6 +683,10 @@ for (const base of [starbase, outpost]) {
         assert.equal(JSON.stringify(slots), kept, 'asking again changed a standing offer');
     }
     assert.deepEqual([...drawn].sort(), OFFERED_AT_START[base.type], 'missions drawn at a ' + base.type);
+    // Offers of one mission, level and anchor do not all read the same.
+    const repeated = [...briefs].filter(([, read]) => read.length >= 10);
+    assert.ok(repeated.length > 0, 'no mission was offered often enough to compare wordings');
+    for (const [same, read] of repeated) assert.ok(new Set(read).size > 1, read.length + ' offers of ' + same + ' all read the same');
     // Slots that are not random are left alone; other bases' slots too.
     const elsewhere = bases.find(p => p !== base);
     makeRandom(m.slotsAt(elsewhere));
@@ -745,6 +758,7 @@ for (const base of [starbase, outpost]) {
     const accepted = m.accept(starbase, slot);
     assert.equal(accepted.accepted, true);
     assert.equal(m.active, accepted.mission);
+    assert.equal(m.active.wording, offer.wording, 'the accepted mission lost the offer\'s wording');
     assert.deepEqual(plain(m.active), plain({ ...offer, sourcePoiId: starbase.id, timeoutTurn: life.turn + 50 }));
     assert.equal(around(starbase, CLEAN_RADIUS).filter(isShattered).length, MISSION_CURVES.cleanHexes(0), 'clean setup on accept');
     assert.ok(em.enemies.length >= 1, 'clean setup left no chaos');
