@@ -362,3 +362,13 @@ Do:
 - README.md and CLAUDE.md: mention missions in the overview, add missions/missions.js to the module graph and Missions to the game state list, and list test/missions.js among the checks if not already there.
 
 Done when: every node test/*.js check passes and no document describes mission behaviour that the code does not have.
+----
+Priority:   40
+Status: Done
+ID: chaosglare-h7vj
+Created: 2026-12-04T15:21:34Z
+Updated: 2026-12-04T16:12:33Z
+
+Tidy: ChaosAI.takeTurn (enemy_ai.js) applies star glare inline (aggro - STAR_STEALTH, and 0 for the teleporting wraith) instead of going through EnemyAI.starModifiedAggro, so the glare rule lives in two places. Fold the chaos case into the shared method (the wraith losing track entirely becomes part of it or of a small table by behavior), keeping behaviour exactly as it is.
+
+Done when: STAR_STEALTH is read in one place in enemy_ai.js, and node test/stealth.js and node test/smoke.js pass unchanged.

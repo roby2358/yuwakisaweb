@@ -81,7 +81,7 @@ function aggroOf(player, type, dist, flags) {
     const enemy = { q: dist, r: 0, hp: def.hp, type };
     const ai = aiFor(def.behavior);
     const { ctx } = stubCtx(player, enemy, def, flags);
-    return ai.starModifiedAggro(enemy, ai.baseAggro(enemy, def, ctx), ctx);
+    return ai.starModifiedAggro(enemy, def, ai.baseAggro(enemy, def, ctx), ctx);
 }
 
 (async () => {

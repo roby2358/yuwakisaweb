@@ -145,10 +145,16 @@ class EnemyAI {
         return ctx.combatAlerted() && dist <= ALERT_RADIUS;
     }
 
-    // Star glare: drop aggro range by STAR_STEALTH unless the enemy sees through it.
-    starModifiedAggro(enemy, aggro, ctx) {
+    // What star glare takes off an enemy's range: STAR_STEALTH, and everything
+    // from a teleporter (a Phase Wraith loses the ship entirely).
+    starGlare(def) {
+        return def.behavior === 'teleport' ? Infinity : STAR_STEALTH;
+    }
+
+    // Star glare: a ship in a star lowers the range by starGlare unless the enemy sees through it.
+    starModifiedAggro(enemy, def, aggro, ctx) {
         if (!ctx.playerInStar() || this.seesThroughStealth(enemy, ctx)) return aggro;
-        return Math.max(0, aggro - STAR_STEALTH);
+        return Math.max(0, aggro - this.starGlare(def));
     }
 
     // The enemy's own range from its def, before any stealth.
@@ -268,7 +274,7 @@ class EnemyAI {
 
 class FaunaAI extends EnemyAI {
     async takeTurn(enemy, def, occupied, ctx) {
-        const aggro = this.starModifiedAggro(enemy, this.baseAggro(enemy, def, ctx), ctx);
+        const aggro = this.starModifiedAggro(enemy, def, this.baseAggro(enemy, def, ctx), ctx);
         if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
         const prevKey = hexKey(enemy.q, enemy.r);
         if (this.tryHuntTarget(enemy, occupied, ctx)) { await this.animateMove(enemy, prevKey, ctx); return; }
@@ -286,7 +292,7 @@ class FaunaAI extends EnemyAI {
 
 class MonsterAI extends EnemyAI {
     async takeTurn(enemy, def, occupied, ctx) {
-        const aggro = this.starModifiedAggro(enemy, this.baseAggro(enemy, def, ctx), ctx);
+        const aggro = this.starModifiedAggro(enemy, def, this.baseAggro(enemy, def, ctx), ctx);
         if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
 
         const { player, em, world } = ctx;
@@ -315,7 +321,7 @@ class MonsterAI extends EnemyAI {
 
 class DerelictWardenAI extends EnemyAI {
     async takeTurn(enemy, def, occupied, ctx) {
-        const aggro = this.starModifiedAggro(enemy, this.baseAggro(enemy, def, ctx), ctx);
+        const aggro = this.starModifiedAggro(enemy, def, this.baseAggro(enemy, def, ctx), ctx);
         if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
 
         const { player, em, world } = ctx;
@@ -369,13 +375,7 @@ class ChaosAI extends EnemyAI {
         }
 
         const dist = hexDistance(enemy.q, enemy.r, player.q, player.r);
-        let aggro = this.baseAggro(enemy, def, ctx);
-
-        // Star glare: wraiths lose track entirely, others lose STAR_STEALTH aggro.
-        if (ctx.playerInStar() && !this.seesThroughStealth(enemy, ctx)) {
-            if (def.behavior === 'teleport') aggro = 0;
-            else aggro = Math.max(0, aggro - STAR_STEALTH);
-        }
+        const aggro = this.starModifiedAggro(enemy, def, this.baseAggro(enemy, def, ctx), ctx);
         const prevKey = hexKey(enemy.q, enemy.r);
 
         // Phase Wraith teleport (blocked by wraith_immune)
