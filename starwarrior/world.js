@@ -18,6 +18,7 @@ class GameWorld {
     constructor() {
         this.hexes = null;
         this.pois = [];
+        this.nextPoiId = 0;
         this.revealed = new Set();
         this.visible = new Set();
         this.riftsClosed = 0;
@@ -209,8 +210,7 @@ class GameWorld {
                 }
                 if (tooClose) continue;
                 used.add(key);
-                hex.poi = type;
-                const poi = { q: hex.q, r: hex.r, type, id: self.pois.length };
+                const poi = self.addPoi(hex, type);
                 if (type === POI.STARBASE) poi.shopItems = self._generateShopItems();
                 // Outposts have only a outfitter, so stock standard gear alone.
                 if (type === POI.OUTPOST) poi.shopItems = self._generateWeaponShopItems();
@@ -219,7 +219,6 @@ class GameWorld {
                 if (type === POI.MAW) { poi.closed = false; poi.guardianId = null; hex.terrain = TERRAIN.MAW; }
                 // HERMITAGE skills are assigned later by SkillLibrary.deal (a distinct
                 // learnable optional skill each), so the world doesn't pick one here.
-                self.pois.push(poi);
                 placed++;
             }
             return placed;
@@ -304,10 +303,19 @@ class GameWorld {
         this.getHex(poi.q, poi.r).poi = null;
     }
 
-    _makeBeacon(skillId, hex) {
-        hex.poi = POI.BEACON;
-        const poi = { q: hex.q, r: hex.r, type: POI.BEACON, id: this.pois.length, skill: skillId };
+    // The one place a POI is created: puts it on the hex and in the list under
+    // an id no other POI of this game has had (the counter only goes up, so a
+    // removed POI's id is never reused).
+    addPoi(hex, type) {
+        const poi = { q: hex.q, r: hex.r, type, id: this.nextPoiId++ };
+        hex.poi = type;
         this.pois.push(poi);
+        return poi;
+    }
+
+    _makeBeacon(skillId, hex) {
+        const poi = this.addPoi(hex, POI.BEACON);
+        poi.skill = skillId;
         return poi;
     }
 
@@ -357,6 +365,7 @@ class GameWorld {
         return {
             hexes: [...this.hexes.entries()],
             pois: this.pois,
+            nextPoiId: this.nextPoiId,
             revealed: [...this.revealed],
             riftsClosed: this.riftsClosed
         };
@@ -366,6 +375,7 @@ class GameWorld {
         const w = new GameWorld();
         w.hexes = new Map(data.hexes);
         w.pois = data.pois;
+        w.nextPoiId = data.nextPoiId;
         w.revealed = new Set(data.revealed);
         w.visible = new Set();
         w.riftsClosed = data.riftsClosed;

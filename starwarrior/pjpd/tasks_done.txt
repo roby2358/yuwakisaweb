@@ -88,6 +88,18 @@ Do:
 
 Done when: node test/scripts.js passes with the new script included; node test/missions.js passes and covers slot rolling and expiry, offerLevels at reputation level -1, 0, 5 and 10 and which of those levels can be accepted, reputationLevel against the thresholds and the floor, every row of the curve table in missions/ONTOLOGY.md, the windfall distribution over many draws, and a toJSON/fromJSON round trip; node test/smoke.js still passes, including save and load. Add test/missions.js to the checks listed in CLAUDE.md and README.md.
 ----
+Priority:   67
+Status: Done
+ID: poiids-jpy7
+Created: 2026-12-04T08:38:02Z
+Updated: 2026-12-04T08:42:10Z
+
+POI ids can repeat. A new POI takes id: this.pois.length (world.js, including _makeBeacon, and the platform build in actions.js), and removePoi shrinks the list, so a beacon or platform created after a removal can share an id with an existing POI. The mission system keys its slots by POI id and will look bases up by anchorPoiId and sourcePoiId, so ids must be unique for the life of a game.
+
+Fix: GameWorld keeps a nextPoiId counter; every place that creates a POI takes its id from one method on GameWorld and the counter only goes up. Save it in world.toJSON / fromJSON and bump SAVE_VERSION (no migration). Update the root ONTOLOGY.md where it describes POI ids and the GameWorld fields.
+
+Done when: a check (in an existing test file or a new one listed in CLAUDE.md and README.md) creates POIs, removes one, creates another and finds every id distinct, including after a toJSON/fromJSON round trip; every node test/*.js check passes.
+----
 Priority:   60
 Status: Done
 ID: docsync-vxj6

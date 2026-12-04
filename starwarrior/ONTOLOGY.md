@@ -116,6 +116,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 |---|---|---|
 | hexes | Map<hexKey, Hex> | MAP_COLS × MAP_ROWS axial hexes. |
 | pois | POI[] | Every point of interest, including beacons and platforms. |
+| nextPoiId | int | The id the next POI takes; only goes up. Saved. |
 | revealed | Set<hexKey> | Ever seen. Persists. |
 | visible | Set<hexKey> | In current vision. Rebuilt on refreshVision; not saved. |
 | riftsClosed | int | Count of sealed rifts and Maw. |
@@ -144,7 +145,8 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 
 | Field | Type | Notes |
 |---|---|---|
-| q, r, id, type | | type is a `POI` value: starbase, outpost, derelict, rift, maw, hermitage, beacon, platform_build, platform. |
+| q, r, type | | type is a `POI` value: starbase, outpost, derelict, rift, maw, hermitage, beacon, platform_build, platform. |
+| id | int | Unique for the life of a game: taken from `world.nextPoiId` by `GameWorld.addPoi(hex, type)`, the one place a POI is created (world generation, beacons, the platform build). Removing a POI (`removePoi`) never frees its id. Not an index into `world.pois`. |
 | shopItems | Item[] | Starbase (xenotech + standard) and outpost (standard only). |
 | derelictState | 'new' \| 'spawned' \| 'explored' | Derelict only. |
 | closed | bool | Rift and Maw. |
@@ -1289,7 +1291,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | DRAG_THRESHOLD | 4 | px | index.js |
 | LOG_FADE_MS | 4500 | ms | index.js |
 | TURN_METRICS_CAP | 1000 | turns | index.js |
-| SAVE_VERSION | 6 | | index.js |
+| SAVE_VERSION | 7 | | index.js |
 | Victory.WEIGHTS | per counter | points | victory.js |
 
 ---

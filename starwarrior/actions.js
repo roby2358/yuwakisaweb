@@ -1399,9 +1399,7 @@ function executePlatform(action) {
         return action.abortSkillWithRefund(say('log_platform_sight', {}));
     }
     player.credits -= skill.creditsCost;
-    const poi = { q: player.q, r: player.r, type: POI.PLATFORM_BUILD, id: world.pois.length };
-    world.pois.push(poi);
-    hex.poi = POI.PLATFORM_BUILD;
+    world.addPoi(hex, POI.PLATFORM_BUILD);
     logCombat(say('log_platform_commissioned', {}), 'log-info');
 }
 
