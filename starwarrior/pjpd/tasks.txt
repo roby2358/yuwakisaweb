@@ -1,28 +1,8 @@
-Priority:   58
-Status: ToDo
-ID: missionpanel-zgbd
-Created: 2026-12-04T08:16:38Z
-Updated: 2026-12-04T08:16:38Z
-
-The active mission side panel, the map marker, and the reward and lapse dialogs.
-
-Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. This task covers its "Commands" rows missionPanel and abandonMission, "What the mission panel shows" and "Events". It assumes the mission lifecycle (accept, complete, abandon, timeout) is already built in missions/missions.js and wired into index.js.
-
-Do:
-- A fourth slide-in panel beside Character, Skills and Inventory, with a HUD button and the J key (M is the world map), using showPanel and the refreshOpenPanels pattern so it redraws while open.
-- With a mission active it shows: name, level and source base; the goal with a live count (shattered hexes left, enemies left) or "deliver to" and the base; distance and direction to the anchor; turns left; the rewards waiting; an Abandon button that states the reputation cost and asks once to confirm (player phase only, through isPlayerTurn()).
-- Always: reputation points, reputation level, and the points needed for the next level. With no mission it says so.
-- A marker on the anchor hex while a mission is active, on the map and on the world map, drawn from mission data in drawScene with nothing random at draw time.
-- A reward dialog on completion (the gains, the new reputation, a level rise if there was one) and a lapse dialog when a timeout passes (the mission and the reputation lost). Both go through changePhase like the other dialogs, including when they fire during the enemy phase or turn advance.
-- All wording through say() and new TEXT entries.
-
-Done when: node test/text.js, node test/scripts.js and node test/glyphs.js pass; node test/smoke.js opens the panel with and without a mission, abandons one through the button and its confirmation, completes one and closes the reward dialog, and lets one lapse and closes the notice, with no missing element id or text key; the main ONTOLOGY.md commands and events tables list the panel, the marker and the two dialogs.
-----
 Priority:   51
 Status: ToDo
 ID: missiontext-nvxi
 Created: 2026-12-04T08:16:38Z
-Updated: 2026-12-04T08:18:21Z
+Updated: 2026-12-04T09:54:22Z
 
 Mission flavor text: 20 variants for each mission brief, and a review of every mission line for the game's voice.
 
@@ -35,6 +15,8 @@ Do:
 - No vampire-themed imagery. Harm-coded verbs belong only on harmful things.
 
 Done when: node test/text.js passes (it checks variant counts' placeholders and every literal say() key) and each mission brief key has 20 variants.
+
+Added after the panels were built: a brief is shown on an offer card, and the card list can redraw (a withdrawn offer, re-opening the panel). With 20 variants, say() would pick a different wording on each redraw. Keep an offer's wording stable: choose the variant from the offer's own fields (for example a hash of mission id, anchor POI id and level) so the same offer always reads the same and nothing new is saved. Do this through one small helper next to say() in text.js that returns a chosen variant by index, not by reaching into TEXT from index.js. The same applies to any 20-variant prose shown in the mission panel, which redraws on every render; the reward and lapse dialogs are shown once and may use say() as it is.
 ----
 Priority:   50
 Status: ToDo

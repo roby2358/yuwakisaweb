@@ -103,6 +103,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 | combatAlerted | bool | Set by any attack or skill; cleared at player-turn start. Cancels star glare nearby. |
 | threatOverlay | Map<hexKey, number> \| null | Threat Scan heat map until dismissed. |
 | showingWorldMap, hoveredHex, panX/panY, panning, dragCandidate, pan origin | view state | UI only. |
+| missionNotices, shownMissionNotice | {title, body}[], notice \| null | View only. The mission reward and lapse dialogs still owed, oldest first, and the one on display. A notice leaves the list when its dialog is closed while it is the one on display. Emptied at new game and load. Not saved. |
 | shifterFaces | WeakMap<Enemy, int> | View only. Which of its `SHIFTER_FORMS` (glyphs.js) a Rift Guardian or the Unraveler shows; picked at random when first drawn and dropped when that enemy next acts, so it changes shape between turns. Not saved. |
 | ALL_EQUIPMENT | {id: Item} | Global item registry (config.js); standard items plus every xenotech item rolled this run. Saved. |
 | mawDistances, mawMaxDist | Map<hexKey, cost>, number | In `enemy_ai.js`. Movement-cost distance from the Maw; rebuilt by computeMawDistances at new game and load. Derived, not saved. |
@@ -602,6 +603,7 @@ Each rule names the code that runs it. Pseudocode uses constant names; values ar
 loop while !gameOver and generation current:
   phase = 'player'; combatAlerted = false
   if 0 < hp < NEAR_DEATH_FRACTION * maxHP: victory.nearDeathMoments++
+  showMissionNotice()                   # a mission dialog owed from advanceTurn (a lapse, a goal met there)
   await endTurn()                       # Space/E/End Turn, or auto at 0 MP
   saveGame(); phase = 'enemy'
   runEnemyAiPhase()                     # see Enemy phase; ends in advanceTurn
@@ -629,7 +631,7 @@ respawnGuardians(); spawnChaos(); spawnFauna(); tickPlatforms(); advanceTurn()
 *Serves:* G-3.
 ```
 turn++; missions.expireSlots()        # missions/ONTOLOGY.md "Rolling and expiring slots"
-missions.checkMission(); missions.checkTimeout()      # "Checking the goal", then "Abandon and timeout"
+checkMissionGoal(); checkMissionTimeout()      # missions.checkMission() / checkTimeout(): "Checking the goal", then "Abandon and timeout"; each owes its dialog
 mp = maxMP()
 if any enemy adjacent and no disengage: mp = max(1, floor(mp / ENGAGED_MP_DIVISOR))
 clear movedThisTurn, hexesMovedThisTurn, phaseStep/afterburner flags; evadeSkillBonus = 0
@@ -1304,7 +1306,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 There is no formal command API. The de facto commands are the input handlers and dialog
 buttons in `index.js`, which build `Action` objects (`actions.js`) with `actionCtx`. Every one is run by
 `playerAct(action)`, which checks the active mission's goal once the action is done
-(`missions.checkMission()`).
+(`checkMissionGoal()`: `missions.checkMission()`, and the reward dialog when it completed).
 Commands return nothing; an illegal command is a no-op, sometimes with a log line. [P:
 formalized from the code]
 
@@ -1331,6 +1333,8 @@ formalized from the code]
 | shop: Buy item / Buy skill / Sell / Sell All / Done | shop open, credits ≥ price | see Shops | Done: mp = 0 |
 | train: → / ← / Done | Train open | see Train | Done: mp = 0 |
 | missions: Accept / Done | offer panel open (the Missions button of a starbase or outpost); Accept: no active mission, offer level not above the ship's reputation level | works out the base's 'random' slots and lists its offers; Accept starts the mission and closes the panel (`missions/ONTOLOGY.md` "Accept") | free; a withdrawn offer says so and the list redraws |
+| missionPanel (J, the HUD's J button) | phase not 'dialog' for the key | opens the Mission side panel (`updateMissionPanel`): the active mission (name, level, source base, the goal with its live count, distance and direction from the ship, turns left, rewards, Abandon with its cost) or "no mission", and always reputation points, level and the points to the next level | view only; redraws while open (`refreshOpenPanels`) |
+| abandonMission (Abandon in the Mission panel, then Abandon / Keep it) | a mission is active; player phase, game not over (`isPlayerTurn()`; the button renders disabled otherwise) | asks once, stating the reputation cost; confirmed: `missions.abandon()` (`missions/ONTOLOGY.md` "Abandon and timeout") | free: no MP; log line |
 | level-up: + stat / Done | statPoints > 0 for + | stat +1, statPoints −1; clamp HP/EN | |
 | character panel: + stat | statPoints > 0 | same as level-up + | |
 | skill choice: pick | Signal Trawl offer open | learnSkill (latent) | |
@@ -1341,7 +1345,7 @@ formalized from the code]
 | equip / unequip skill slot (Skills panel) | skill active | first empty slot, else the last slot | free |
 | newGame (intro New Game; HUD New Game with confirm; endgame New Game) | always | initGame | deletes save |
 | continue (intro) | saveIsCurrent | loadGame | |
-| panels C / S / I, world map M, pan (drag past DRAG_THRESHOLD) | phase not 'dialog' for keys | view only | |
+| panels C / S / I / J, world map M, pan (drag past DRAG_THRESHOLD) | phase not 'dialog' for keys | view only | |
 
 ### Read-only queries
 
@@ -1372,6 +1376,9 @@ formalized from the code]
 | enemy-phase pacing | animDelay per move / attack | Only for enemies visible and on screen. |
 | sound | tick (move), hitEnemy, hitPlayer, killEnemy, victory(scale) | Always. |
 | dialog | title, body, buttons | Modal; phase 'dialog'. Once-only dialogs keyed in seenDialogs. |
+| mission marker | a double ring on the active mission's anchor hex (`drawMissionMarker`) | On the map (`drawScene`) and the world map while a mission is active, whether or not the hex has been seen. Drawn from the mission's anchor; nothing random at draw time. |
+| mission reward dialog | the mission, the credits, reputation and SP gained, a xenotech item if one came, the reputation points and level after, a level rise if there was one | On completion. A mission notice (`missionNotices`): shown through `showDialog` (phase 'dialog') as soon as the player phase has no dialog up, so one that completes under another dialog or on turn advance waits for it; it stays owed until closed while on display, so a dialog that opens over it does not lose it. Never saved. |
+| mission lapse dialog | the mission and the reputation lost | When the timeout passes on turn advance: a mission notice like the reward dialog, shown as the next player phase starts. |
 | endgame overlay | won/lost, turns, level, breakdown, score | At game over. |
 
 ### Client contract [D]

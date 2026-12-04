@@ -196,3 +196,23 @@ Created: 2026-11-29T21:44:20Z
 Updated: 2026-11-29T22:32:32Z
 
 Reconcile ONTOLOGY.md, DECISIONS.md, CLAUDE.md and README.md with the ported Star Warrior code. Goal: the docs describe the space game as built. Settled design: ONTOLOGY and CLAUDE.md were renamed mechanically and need a read-through for sentences that no longer make sense, removed features (water, mountains, skips, sprite sheets, advance on kill) and new ones (Sector Edge, procedural glyphs, smoke test); DECISIONS.md keeps its history and gains dated entries for the port's calls (guns only with two reaches, no water or mountains, identifiers renamed, sprites replaced); README becomes a short description of Star Warrior. Done when: grep of the docs for old-theme words finds only deliberate history in DECISIONS.md and every constant named in ONTOLOGY section 6 exists in config.js.
+----
+Priority:   58
+Status: Done
+ID: missionpanel-zgbd
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T09:55:05Z
+
+The active mission side panel, the map marker, and the reward and lapse dialogs.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. This task covers its "Commands" rows missionPanel and abandonMission, "What the mission panel shows" and "Events". It assumes the mission lifecycle (accept, complete, abandon, timeout) is already built in missions/missions.js and wired into index.js.
+
+Do:
+- A fourth slide-in panel beside Character, Skills and Inventory, with a HUD button and the J key (M is the world map), using showPanel and the refreshOpenPanels pattern so it redraws while open.
+- With a mission active it shows: name, level and source base; the goal with a live count (shattered hexes left, enemies left) or "deliver to" and the base; distance and direction to the anchor; turns left; the rewards waiting; an Abandon button that states the reputation cost and asks once to confirm (player phase only, through isPlayerTurn()).
+- Always: reputation points, reputation level, and the points needed for the next level. With no mission it says so.
+- A marker on the anchor hex while a mission is active, on the map and on the world map, drawn from mission data in drawScene with nothing random at draw time.
+- A reward dialog on completion (the gains, the new reputation, a level rise if there was one) and a lapse dialog when a timeout passes (the mission and the reputation lost). Both go through changePhase like the other dialogs, including when they fire during the enemy phase or turn advance.
+- All wording through say() and new TEXT entries.
+
+Done when: node test/text.js, node test/scripts.js and node test/glyphs.js pass; node test/smoke.js opens the panel with and without a mission, abandons one through the button and its confirmation, completes one and closes the reward dialog, and lets one lapse and closes the notice, with no missing element id or text key; the main ONTOLOGY.md commands and events tables list the panel, the marker and the two dialogs.

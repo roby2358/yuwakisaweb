@@ -808,6 +808,47 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — Mission panel, anchor marker, reward and lapse dialogs built
+
+index.html gained a fourth side panel (`mission-panel`) with a HUD button (`btn-mission`)
+and index.js the J key; `updateMissionPanel` is one of `SIDE_PANELS` and is redrawn by
+`refreshOpenPanels`. With a mission active it shows the name and level, the source base,
+the goal with its live count, distance and direction to the anchor, the turns left, the
+rewards and an Abandon button with its cost; always the reputation points, the level and
+the points to the next level. Abandon (`confirmAbandonMission`, behind `isPlayerTurn()`)
+asks once in a dialog that states the cost. `drawMissionMarker` draws a double ring on the
+anchor hex in `drawScene` and `renderWorldMap`. `advanceTurn` and `playerAct` now call
+`checkMissionGoal()` and `checkMissionTimeout()`, which wrap the two `Missions` calls and
+owe a mission notice (`missionNotices`) for what they return: the reward dialog or the
+lapse dialog. `missions/missions.js` gained a `goalKey` on every MissionDef, `goalFacts`
+on both templates (the Clear template's `remaining` now serves it and `goalMet`) and
+`missionSourcePoi`. In index.js `missionAnchorText` became a call to `baseWhereText(from,
+poi)`, and the card's title and rewards lines became `missionTitleHtml` and
+`missionRewardsHtml`, shared by the offer card, the panel and the reward dialog. text.js
+gained the goal lines, the panel lines, the abandon confirmation and the two dialogs;
+index.css their styles. No save shape changed, so SAVE_VERSION stays. `test/smoke.js`
+opens the panel with and without a mission, watches the count fall, abandons through the
+button and its confirmation, counts the marker on both maps, and closes the reward and
+lapse dialogs.
+
+Calls the build made where the mission system's ONTOLOGY was silent: the reward and lapse
+dialogs are owed, not opened on the spot, because a mission can end where a dialog cannot
+show (under a base's own menu on a delivery, or on turn advance outside the player phase);
+an owed notice opens as soon as it is the player phase with no dialog up, and stays owed
+until it is closed while on display, so a level-up dialog that opens over a reward does
+not lose it; notices are not saved, since the turn is saved before the enemy phase, so a
+load resumes before the turn advance that would owe one; the source base and the anchor are both told from where
+the ship is now, not from the source; turns left is `timeoutTurn − turn`; the goal count
+is whatever the template's filter finds now, so later arrivals raise it; at the top
+reputation level the next-level line says there is none, and at −1 it counts to level 0;
+the Abandon button renders disabled outside the player phase and abandoning costs no MP,
+with the mission-keeping button first ("Keep it"); the marker is drawn under the tokens,
+shows on the anchor whether or not the hex has been seen, and is twice as large on the
+world map with a floor in pixels so it stays visible; and the lapse dialog names the
+mission with its level, as the card title does. The mission system's ONTOLOGY marks all of
+this built; the main ONTOLOGY (GameState, the turn loop, advance turn, the commands and
+events tables) and CLAUDE.md were updated.
+
 ### 2026-12-04 — Mission offer panel built: the Missions button of a starbase or outpost
 
 `showStarbaseDialog` and `showOutpostDialog` in index.js gained a Missions button, which

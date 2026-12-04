@@ -310,6 +310,21 @@ function drawCrosshair(cx, cy) {
     ctx.stroke();
 }
 
+// The mark on the active mission's anchor hex: a ring with a thin one inside
+// it, the same on the map and on the world map.
+const MISSION_MARKER_COLOR = '#ffd54a';
+const MISSION_MARKER_HEXES = 0.9;        // ring radius on the map, in hex sizes; the world map doubles it
+const MISSION_MARKER_MIN_RADIUS = 5;     // px, so it shows on a small world map
+function drawMissionMarker(cx, cy, radius) {
+    ctx.strokeStyle = MISSION_MARKER_COLOR;
+    for (const [share, width] of [[1, 2.5], [0.72, 1]]) {
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * share, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+}
+
 // Point-blank gun-sight: twin chevrons closing on the target from either side,
 // with a dot between them.
 function drawChevrons(cx, cy) {
@@ -888,7 +903,7 @@ function refreshSelectionAfterAction() {
 // mission's goal is checked once it is done.
 function playerAct(action) {
     action.execute();
-    missions.checkMission();
+    checkMissionGoal();
 }
 
 function longrangeAttack(targetQ, targetR) {
@@ -1302,8 +1317,8 @@ async function runEnemyPhase() {
 function advanceTurn() {
     turn++;
     missions.expireSlots();
-    missions.checkMission();
-    missions.checkTimeout();
+    checkMissionGoal();
+    checkMissionTimeout();
     player.mp = player.maxMP();
     if (player.isEngaged(em.enemies) && !player.equipped('disengage')) {
         player.mp = Math.max(1, Math.floor(player.mp / ENGAGED_MP_DIVISOR));
@@ -1331,6 +1346,7 @@ async function gameLoop() {
     while (!gameOver && gameGeneration === gen) {
         changePhase('player');
         startPlayerTurn();
+        showMissionNotice();      // one owed from the turn advance: a lapse, a goal met there
 
         await new Promise(r => { endTurnResolve = r; });
 
@@ -1412,6 +1428,7 @@ function loadGame() {
     em = EnemyManager.fromJSON(data.enemies);
     skillLibrary = SkillLibrary.fromJSON(data.skillLibrary);
     missions = Missions.fromJSON(data.missions, missionCtx);
+    clearMissionNotices();
 
     computeMawDistances(world);
     refreshVision();
@@ -1496,6 +1513,7 @@ function initGame() {
     computeMawDistances(world);
     missions = new Missions(missionCtx);
     missions.dealSlots();
+    clearMissionNotices();
     em = new EnemyManager();
     em.generateCreatureTypes();
     em.spawnInitial(world, player.q, player.r);
@@ -1685,6 +1703,12 @@ function drawScene() {
         }
     }
 
+    // The active mission's anchor, under the tokens
+    if (missions.active) {
+        const { x, y } = hexToScreen(missions.active.anchor.q, missions.active.anchor.r);
+        drawMissionMarker(x, y, HEX_SIZE * MISSION_MARKER_HEXES);
+    }
+
     // Enemies (only visible ones)
     for (const enemy of em.enemies) {
         const ek = hexKey(enemy.q, enemy.r);
@@ -1833,6 +1857,12 @@ function renderWorldMap() {
         ctx.fill();
     }
 
+    // The active mission's anchor, shown whether or not its hex has been seen
+    if (missions.active) {
+        const { x: ax, y: ay } = mini(missions.active.anchor.q, missions.active.anchor.r);
+        drawMissionMarker(ax, ay, Math.max(MISSION_MARKER_MIN_RADIUS, miniSize * MISSION_MARKER_HEXES * 2));
+    }
+
     // Draw player
     const { x: px, y: py } = mini(player.q, player.r);
     const pr = Math.max(3, miniSize * 0.8);
@@ -1887,6 +1917,7 @@ function refreshOpenPanels() {
     if (!document.getElementById('char-panel').classList.contains('hidden')) updateCharPanel();
     if (!document.getElementById('skills-panel').classList.contains('hidden')) updateSkillsPanel();
     if (!document.getElementById('inv-panel').classList.contains('hidden')) updateInvPanel();
+    if (!document.getElementById('mission-panel').classList.contains('hidden')) updateMissionPanel();
 }
 
 function updateHUD() {
@@ -2340,8 +2371,9 @@ const SIDE_PANELS = {
     'char-panel': updateCharPanel,
     'skills-panel': updateSkillsPanel,
     'inv-panel': updateInvPanel,
+    'mission-panel': updateMissionPanel,
 };
-let activePanel = 'char-panel';  // last panel selected via C/S/I — what the collapse button re-opens
+let activePanel = 'char-panel';  // last panel selected via C/S/I/J — what the collapse button re-opens
 
 function closeAllPanels() {
     Object.keys(SIDE_PANELS).forEach(id => document.getElementById(id).classList.add('hidden'));
@@ -2379,14 +2411,21 @@ function toggleCollapse() {
 // DIALOGS
 // ================================================================
 
-// Hides the dialog and hands the turn back to the player.
+function dialogIsOpen() { return !document.getElementById('dialog-overlay').classList.contains('hidden'); }
+
+// Hides the dialog and hands the turn back to the player. A mission notice
+// that was on display has now been read; the next one owed is shown.
 function closeDialog() {
     document.getElementById('dialog-overlay').classList.add('hidden');
     changePhase('player');
+    if (shownMissionNotice) missionNotices.splice(missionNotices.indexOf(shownMissionNotice), 1);
+    shownMissionNotice = null;
+    showMissionNotice();
 }
 
 function showDialog(title, bodyHtml, buttons) {
     changePhase('dialog');
+    shownMissionNotice = null;      // whatever was on display is covered; a covered notice stays owed
     const overlay = document.getElementById('dialog-overlay');
     document.getElementById('dialog-box').classList.remove('dialog-wide');
     document.getElementById('dialog-title').textContent = title;
@@ -2965,33 +3004,47 @@ function compassDirection(from, to) {
     return say(COMPASS_KEYS[(octant + COMPASS_KEYS.length) % COMPASS_KEYS.length], {});
 }
 
-// Where an offer's anchor base lies from the base `poi` offering it: its name
-// for the brief and the card's distance-and-direction line.
-function missionAnchorText(poi, offer) {
-    const base = say(SETTLEMENTS[missionAnchorPoi(world, offer).type].nameKey, {});
-    const distance = hexDistance(poi.q, poi.r, offer.anchor.q, offer.anchor.r);
+// Where a starbase or outpost lies from the hex `from`: its name ("this
+// starbase", "the outpost to the north-east") and a distance-and-direction line.
+function baseWhereText(from, poi) {
+    const base = say(SETTLEMENTS[poi.type].nameKey, {});
+    const distance = hexDistance(from.q, from.r, poi.q, poi.r);
     if (distance === 0) return { name: say('mission_anchor_here', { base }), where: say('mission_card_here', {}) };
-    const direction = compassDirection(poi, offer.anchor);
+    const direction = compassDirection(from, poi);
     const hexes = sayCount(distance, { one: 'word_hex', many: 'word_hexes' }, {});
     return { name: say('mission_anchor_away', { base, direction }), where: say('mission_card_away', { distance, hexes, direction }) };
+}
+
+// Where the anchor base of a mission or an offer lies from the hex `from`: the
+// base offering it (the offer card) or the ship (the mission panel).
+const missionAnchorText = (from, offer) => baseWhereText(from, missionAnchorPoi(world, offer));
+
+// The parts an offer card and the mission panel share: name and level (marked
+// "tight" on a Courier), and the rewards (marked when a windfall boosted them).
+const missionTitleText = offer => say('mission_card_title', { mission: missionName(offer), level: offer.level });
+function missionTitleHtml(offer) {
+    const tight = MISSION_DEFS[offer.missionId].tight ? ` <span class="mc-tight">${say('mission_card_tight', {})}</span>` : '';
+    return `<span class="mc-name">${missionTitleText(offer)}</span>${tight}`;
+}
+function missionRewardsHtml(offer) {
+    const rewards = missionRewards(offer);
+    const windfall = offer.rewardLevel > offer.level ? ` <span class="mc-windfall">${say('mission_card_windfall', {})}</span>` : '';
+    return say('mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp, chance: Math.round(rewards.xenotechChance * 100) }) + windfall;
 }
 
 // One offer of the base `poi` as a card; `index` is its place among the base's offers.
 function missionCardHtml(poi, offer, index) {
     const def = MISSION_DEFS[offer.missionId];
     const anchor = missionAnchorText(poi, offer);
-    const rewards = missionRewards(offer);
     const why = missions.whyNotAccept(poi, offer);
-    const tight = def.tight ? ` <span class="mc-tight">${say('mission_card_tight', {})}</span>` : '';
-    const windfall = offer.rewardLevel > offer.level ? ` <span class="mc-windfall">${say('mission_card_windfall', {})}</span>` : '';
     // Every reason that holds: a locked offer names the level it needs even while a mission is active.
     const whys = new Set([why, missions.canAccept(offer.level) ? null : 'why_mission_locked'].filter(Boolean));
     const reason = [...whys].map(key => missionRefusalText(key, offer)).join(' ');
     return `<div class="mission-card">
-        <div><span class="mc-name">${say('mission_card_title', { mission: say(def.nameKey, {}), level: offer.level })}</span>${tight}</div>
+        <div>${missionTitleHtml(offer)}</div>
         <div class="mc-brief">${say(def.briefKey, { anchor: anchor.name })}</div>
         <div class="mc-facts">${anchor.where} · ${say('mission_card_timeout', { turns: missionTimeout(missionCtx, offer, poi) })}</div>
-        <div class="mc-rewards">${say('mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp, chance: Math.round(rewards.xenotechChance * 100) })}${windfall}</div>
+        <div class="mc-rewards">${missionRewardsHtml(offer)}</div>
         <div class="mc-abandon">${say('mission_card_abandon', { reputation: missionAbandonCost(offer) })}</div>
         <div class="mc-foot"><span class="mc-why">${reason}</span><button data-accept="${index}" ${why ? 'disabled' : ''}>${say('btn_accept', {})}</button></div>
     </div>`;
@@ -3021,6 +3074,112 @@ function showMissionsDialog(poi, notice) {
             checkEndTurn();
         });
     });
+}
+
+// ---- The mission panel (missions/ONTOLOGY.md "What the mission panel shows") ----
+
+// The active mission as the panel shows it: where things lie is told from the
+// ship, and the goal's count is live.
+function activeMissionHtml(mission) {
+    const anchor = missionAnchorText(player, mission);
+    const source = baseWhereText(player, missionSourcePoi(world, mission));
+    const goalFacts = missionTemplate(mission.missionId).goalFacts(missionCtx, mission);
+    return `<div class="mission-card">
+        <div>${missionTitleHtml(mission)}</div>
+        <div class="mc-facts">${say('mission_panel_source', { base: source.name })}</div>
+        <div class="mc-goal">${say(MISSION_DEFS[mission.missionId].goalKey, { ...goalFacts, base: anchor.name })}</div>
+        <div class="mc-facts">${anchor.where}</div>
+        <div class="mc-turns">${say('mission_panel_turns', { turns: mission.timeoutTurn - turn })}</div>
+        <div class="mc-rewards">${missionRewardsHtml(mission)}</div>
+        <div class="mc-foot"><span class="mc-abandon">${say('mission_card_abandon', { reputation: missionAbandonCost(mission) })}</span><button${isPlayerTurn() ? '' : ' disabled'}>${say('btn_abandon', {})}</button></div>
+    </div>`;
+}
+
+// Reputation points, the level they make, and the points the next level needs.
+function reputationHtml() {
+    const level = missions.reputationLevel();
+    const next = level < MISSION_LEVEL_MAX
+        ? say('mission_panel_next_level', { points: MISSION_CURVES.REPUTATION_FOR_LEVEL(level + 1) - missions.reputation, level: level + 1 })
+        : say('mission_panel_top_level', {});
+    return `<div>${say('mission_panel_reputation', { points: missions.reputation })}</div>
+        <div>${say('mission_panel_reputation_level', { level })}</div>
+        <div class="mr-next">${next}</div>`;
+}
+
+function updateMissionPanel() {
+    const active = document.getElementById('mission-active');
+    active.innerHTML = missions.active ? activeMissionHtml(missions.active) : `<div class="mission-none">${say('mission_panel_none', {})}</div>`;
+    document.getElementById('mission-reputation').innerHTML = reputationHtml();
+    active.querySelectorAll('button').forEach(btn => btn.addEventListener('click', confirmAbandonMission));
+}
+
+// Abandon in the mission panel: asks once, stating the cost. Abandoning is free of MP.
+function confirmAbandonMission() {
+    if (!isPlayerTurn() || !missions.active) return;
+    const mission = missions.active;
+    showDialog(say('title_abandon_mission', {}),
+        say('mission_abandon_confirm', { mission: missionName(mission), reputation: missionAbandonCost(mission) }),
+        [{ label: say('btn_keep_mission', {}) },
+         { label: say('btn_abandon', {}), cls: 'btn-primary', action: () => missions.abandon() }]);
+}
+
+// ---- Mission notices: the reward dialog and the lapse dialog ----
+// A mission can end where its dialog cannot show at once: with another dialog
+// up (a delivery lands on the base's own menu) or outside the player phase
+// (the timeout passes on turn advance). So a notice is owed: it waits until
+// the player phase has no dialog showing, and stays owed until it is closed
+// while on display, so a dialog that opens over it (a level-up) does not lose it.
+const missionNotices = [];        // { title, body }, oldest first
+let shownMissionNotice = null;    // the one on display in the dialog, if any
+
+function clearMissionNotices() {
+    missionNotices.length = 0;
+    shownMissionNotice = null;
+}
+
+function oweMissionNotice(notice) {
+    missionNotices.push(notice);
+    showMissionNotice();
+}
+
+function showMissionNotice() {
+    if (missionNotices.length === 0 || !isPlayerTurn() || dialogIsOpen()) return;
+    const notice = missionNotices[0];
+    showDialog(notice.title, notice.body, [{ label: say('btn_ok', {}), cls: 'btn-primary' }]);
+    shownMissionNotice = notice;
+}
+
+// The reward dialog: the gains, the reputation they leave, and a level rise if there was one.
+function missionRewardNotice(reward, levelBefore) {
+    const level = missions.reputationLevel();
+    const lines = [
+        `<div>${missionTitleHtml(reward.mission)}</div>`,
+        `<div class="mc-rewards">${say('mission_reward_gains', { credits: reward.credits, reputation: reward.reputation, sp: reward.sp })}</div>`,
+        reward.item ? `<div class="mc-rewards">${say('mission_reward_item', { item: reward.item.name })}</div>` : '',
+        `<div class="mc-facts">${say('mission_reward_standing', { points: missions.reputation, level })}</div>`,
+        level > levelBefore ? `<div class="mc-rise">${say('mission_reward_level_rise', { level })}</div>` : '',
+    ];
+    return { title: say('title_mission_complete', {}), body: `<div class="mission-card mission-result">${lines.join('')}</div>` };
+}
+
+// The lapse dialog: the mission and the reputation it cost.
+function missionLapseNotice(lapse) {
+    return { title: say('title_mission_lapsed', {}),
+        body: say('mission_lapse_body', { mission: missionTitleText(lapse.mission), reputation: lapse.reputationLost }) };
+}
+
+// The goal check every player action and turn advance runs: a met goal pays
+// out (missions.js) and owes the reward dialog.
+function checkMissionGoal() {
+    const levelBefore = missions.reputationLevel();
+    const reward = missions.checkMission();
+    if (reward) oweMissionNotice(missionRewardNotice(reward, levelBefore));
+}
+
+// On turn advance, after the goal check: a mission out of time lapses and owes its notice.
+function checkMissionTimeout() {
+    const lapse = missions.checkTimeout();
+    if (lapse) oweMissionNotice(missionLapseNotice(lapse));
 }
 
 let lastTrainSkill = null;
@@ -3448,6 +3607,7 @@ document.getElementById('endgame-newgame').addEventListener('click', initGame);
 document.getElementById('btn-char').addEventListener('click', () => showPanel('char-panel'));
 document.getElementById('btn-skills').addEventListener('click', () => showPanel('skills-panel'));
 document.getElementById('btn-inv').addEventListener('click', () => showPanel('inv-panel'));
+document.getElementById('btn-mission').addEventListener('click', () => showPanel('mission-panel'));
 document.getElementById('btn-map').addEventListener('click', toggleWorldMap);
 document.getElementById('btn-collapse').addEventListener('click', toggleCollapse);
 
@@ -3497,6 +3657,8 @@ window.addEventListener('keydown', e => {
         showPanel('skills-panel');
     } else if (e.key === 'i' || e.key === 'I') {
         showPanel('inv-panel');
+    } else if (e.key === 'j' || e.key === 'J') {
+        showPanel('mission-panel');
     } else if (e.key >= '1' && e.key <= String(SKILL_SLOTS)) {
         activateSkillSlot(parseInt(e.key) - 1);
     } else if (e.key === 'r' || e.key === 'R') {

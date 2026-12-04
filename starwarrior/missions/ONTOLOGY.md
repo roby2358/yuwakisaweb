@@ -10,8 +10,8 @@ expiry, levels, the curves, the windfall draw, and the `MISSION_DEFS` /
 missions (Clean, Relieve, Cull), the Haul template with its two (Deliver, Courier), the
 timeout function, the lifecycle (working out a base's offers, accept, the goal check,
 complete, abandon and timeout) and the offer panel behind the Missions button of a starbase
-or outpost. The mission panel, the reward panel, the lapse notice and the markers are not
-built; until they are, completing, abandoning and lapsing report through log lines.
+or outpost, the mission panel with its Abandon button, the reward dialog, the lapse dialog
+and the anchor marker.
 Headings marked "(built)" are in the code; every other rule here is unbuilt. Where code exists it wins where the two disagree.
 
 `MISSIONS.md` beside this file is the design discussion: every mission type considered,
@@ -97,6 +97,7 @@ No `progress` is needed yet: all five goals are conditions on the world or on wh
 | Field | Notes |
 |---|---|
 | id | |
+| goalKey | Text key of the mission panel's goal line. It takes `{base}`, the anchor base named as in the brief, and whatever the template's `goalFacts` gives (Clear: `{n}`, how many are left; Haul: nothing). Courier shares Deliver's. |
 | nameKey, briefKey | Text keys in `text.js`. Both built. The brief takes `{anchor}`, the anchor base named ("this starbase", "the outpost to the north-east"); each has one placeholder variant until the flavor text is written. |
 | template | 'clear' \| 'haul'. Dispatches identify, setup and goal. |
 | sources | POI types that may offer it. |
@@ -117,7 +118,7 @@ No `progress` is needed yet: all five goals are conditions on the world or on wh
 - Every starbase has SLOTS_BY_POI.starbase slots and every outpost SLOTS_BY_POI.outpost, from new game on. [D] (built)
 - An offer's level is within 1 of the reputation level at the moment it was worked out, clamped to 0..MISSION_LEVEL_MAX. [D] (built)
 - Working out an offer changes nothing on the map. Setup runs only on accept. [D] (built)
-- A mission owns nothing on the map. Abandoning or timing out removes the mission and its markers and nothing else. [D] (built; there are no markers yet)
+- A mission owns nothing on the map. Abandoning or timing out removes the mission and its markers and nothing else. [D] (built; the marker is drawn from the active mission, so it goes with it)
 - A slot in state 'offer' never changes its offer; it only expires or is accepted. [D] (built)
 - Starbase and outpost hexes are never shattered and never damaged by a mission. [D] (built for Clean setup)
 
@@ -170,7 +171,7 @@ offer  ──accepted──▶ roll
 roll: state = chance(SLOT_RANDOM_CHANCE) ? random : none; new expiresTurn
 ```
 
-### Mission lifecycle [D] (built, but for the reward panel and the lapse notice)
+### Mission lifecycle [D] (built)
 
 ```
 offer ──accept (docked, no active mission)──▶ active
@@ -278,7 +279,8 @@ home. Clean draws straight from CHAOS_SPAWN_POOL (WRAITH_CAP is not applied).
 In code: `MISSION_TEMPLATES.clear` is `identify(ctx, def, poi, level)` → `{ anchor,
 anchorPoiId, needsSetup }` or null, `identifyAt(ctx, def, base, level)` (the same answer for
 one anchor base, which identify asks of every base in reach and accept asks again),
-`setup(ctx, mission)` and `goalMet(ctx, mission)`. Each
+`setup(ctx, mission)`, `goalMet(ctx, mission)` and `goalFacts(ctx, mission)` (the live count
+for the mission panel's goal line). Each
 `CLEAR_FILTERS` entry gives the template `matches`, `hasRoom` and `setup` for one kind of
 target. Shattering goes through `GameWorld.shatterHex` / `canShatter` (world.js), the routine
 chaos enemies use; spawning goes through `spawnToThreat` / `freeHexesAround` (enemies.js), the
@@ -342,7 +344,7 @@ checkMission(): if active and goalMet(active): complete
 called after every player action (move, shot, skill) and on turn advance, before the timeout check
 ```
 
-### Complete [D] (built, but for the reward panel and the markers)
+### Complete [D] (built)
 
 ```
 L = active.rewardLevel
@@ -361,7 +363,7 @@ the panel to show. The tight credits are rounded to a whole number, and mission 
 count toward the score's credits collected. The item is any xenotech item
 (`rollXenotechItem()`), announced by the game's own found-item log line.
 
-### Abandon and timeout [D] (built, but for the button, the notice and the markers)
+### Abandon and timeout [D] (built)
 
 ```
 abandon (button in the mission panel, confirmed once), or turn ≥ active.timeoutTurn:
@@ -415,9 +417,10 @@ datacore drop rule and its invariants).
 ### Wiring [P]
 
 - `missions/missions.js` is a classic script listed in `index.html` after `enemies.js` and before `index.js`. It does not reach into `index.js` state: it receives a `missionCtx` built in `index.js`, like `actionCtx`. (built) `missionCtx` exposes the world, the enemy manager, the player and the turn as getters. The Clear template needs no more: shatter and hex lookups are on the world (`shatterHex`, `canShatter`, `getHex`, `isPassable`), spawn and the enemy list on the enemy manager, and `spawnToThreat` (enemies.js) takes the ctx as it is. For the timeout it also exposes `pathCost(from, to)`: the movement cost of the ship's best route between two hexes, `undefined` when there is none. For the lifecycle it exposes `victory` and `logCombat`.
-- `MISSION_DEFS` (mission id → MissionDef) and `MISSION_TEMPLATES` (template name → `{ identify, identifyAt, setup, goalMet }`) hold both templates and the five missions. `missionTemplate(missionId)` returns a mission's template and throws on an unknown mission or template; everything that needs a mission's behaviour goes through it, never through a test on the mission id. (built)
+- `MISSION_DEFS` (mission id → MissionDef) and `MISSION_TEMPLATES` (template name → `{ identify, identifyAt, setup, goalMet, goalFacts }`) hold both templates and the five missions. `missionTemplate(missionId)` returns a mission's template and throws on an unknown mission or template; everything that needs a mission's behaviour goes through it, never through a test on the mission id. (built)
 - Starbase and outpost dialogs gain a Missions button. (built: it opens `showMissionsDialog(poi, notice)` in index.js)
-- `checkMission()` is called from the end of player actions and from turn advance; slot expiry and the timeout check run on turn advance. (built: every player action in index.js runs through `playerAct(action)`, which checks the goal after it; `advanceTurn` calls `missions.expireSlots()`, `checkMission()` and `checkTimeout()`, in that order, right after the turn number rises)
+- The mission panel is a fourth side panel in `index.html` (`mission-panel`, HUD button `btn-mission`, key J), filled by `updateMissionPanel` in index.js. (built)
+- `checkMission()` is called from the end of player actions and from turn advance; slot expiry and the timeout check run on turn advance. (built: every player action in index.js runs through `playerAct(action)`, which checks the goal after it; `advanceTurn` calls `missions.expireSlots()`, `checkMission()` and `checkTimeout()`, in that order, right after the turn number rises; index.js reaches the last two through `checkMissionGoal()` and `checkMissionTimeout()`, which owe the reward and lapse dialogs for what they return)
 - Every player-facing line is a `TEXT` entry. Mission briefs are flavor and carry 20 variants each; labels and log lines carry one. (built, but for the briefs, which have one placeholder variant each)
 
 ---
@@ -474,8 +477,8 @@ All of these are first guesses. Playtest, then halve or double.
 |---|---|---|
 | openMissions (Missions button in a starbase or outpost dialog) (built) | docked there | Works out 'random' slots; shows the offers. Done closes the panel |
 | acceptOffer (Accept on an offer card) (built) | docked at its source, no active mission, level not above the ship's | See Accept. Disabled, with the reason shown, while a mission is active or when the offer is a level above the ship's reputation. Accepted: the panel closes and a log line says so. Withdrawn: the panel stays, says so and draws its list again |
-| missionPanel (J, HUD button) | phase not 'dialog' for the key | Opens the fourth slide-in panel |
-| abandonMission (Abandon in the mission panel, then confirm) | a mission is active, player phase | See Abandon |
+| missionPanel (J, HUD button) (built) | phase not 'dialog' for the key | Opens the fourth slide-in panel |
+| abandonMission (Abandon in the mission panel, then confirm) (built) | a mission is active, player phase | See Abandon |
 
 ### What an offer card shows
 
@@ -503,6 +506,16 @@ enemies left) or "deliver to" and the base; distance and direction; turns left; 
 rewards waiting; Abandon with its cost. Always: reputation points, reputation level and the
 points needed for the next level.
 
+Built: `updateMissionPanel` (index.js), one of `SIDE_PANELS`, redrawn by `refreshOpenPanels`
+while open. The source is named from where the ship is ("From the outpost to the south"),
+and distance and direction are the ship's to the anchor, worded as on an offer card
+(`baseWhereText`). The goal line is the def's `goalKey` filled from the template's
+`goalFacts`. Turns left is `timeoutTurn − turn`. The rewards line and the abandon cost are
+the offer card's (`missionRewards`, `missionAbandonCost`). With no mission the panel says
+so. At the top reputation level the next-level line says there is none; at −1 it counts to
+level 0. Abandon is disabled outside the player phase; it opens a dialog that states the
+cost, with Keep it and Abandon. Abandoning costs no MP. [P]
+
 ### Events
 
 | Event | Shown |
@@ -513,14 +526,25 @@ points needed for the next level.
 | Withdrawn offer | A line in the offer panel when accept finds nothing left to do |
 | Log lines | Accepted, completed, abandoned, lapsed |
 
-Built so far: the log lines, and the withdrawn offer, which is a line in the offer panel and a log line.
+All built. The marker (`drawMissionMarker`, index.js) is a double ring drawn in `drawScene`
+under the tokens and in `renderWorldMap`, on the anchor hex whether or not it has been
+seen. [P] The reward and lapse dialogs are mission notices (`missionNotices`, index.js):
+`checkMissionGoal()` and `checkMissionTimeout()` wrap the two `Missions` calls and owe a
+notice for what they return. A notice is shown through `showDialog` as soon as it is the
+player phase with no dialog up: at once after a player action, when the dialog over it
+closes (a delivery lands on the base's own menu, so the reward follows Leave), or as the
+next player phase starts for one owed from turn advance. It stays owed until it is closed
+while on display, so a dialog that opens over it (a level-up) brings it back when it
+closes. [P] Notices are not saved: the turn is saved before the enemy phase, and a notice
+from a player action is read before the turn can end. The withdrawn offer is a line in the
+offer panel and a log line.
 
 ---
 
 ## §8 Checks
 
 - `test/missions.js` (Node, DOM-free). Built: slot dealing at new game, rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; the template dispatch; toJSON/fromJSON round trip; for Clean, Relieve and Cull against a generated world, identify (an existing target, a setup plan, nothing where there is no room, the map unchanged), setup (hex count, threat sum, shatter bookkeeping) and goalMet (restored, killed, lured out); for Deliver and Courier, identify (a base within reach and never the source, nothing at levels 0 and 1), goalMet (only on the anchor hex) and the timeout of a normal and a tight mission over a lane of known cost and for an anchor at the source; for the lifecycle, a base's slots resolved (levels, missions by base type, no shared mission and anchor, 'none' where nothing is left to offer, the map unchanged), the accept rules (not docked, already active, a level above the ship's, a withdrawn offer, setup and timeout on accept), completion paying every row of the table at the reward level (tight credits, the xenotech chance), and an abandon and a timeout costing the real level's reputation, never past the floor, with the map unchanged.
-- `test/smoke.js`. Built: the save and load comparison includes `missions`; `missionCtx.pathCost` agrees with the ship's move cost; a delivery completed by a real move, a mission lapsing on turn advance, save and load with a mission active, an abandon. The offer panel opened through the Missions button of a starbase and of an outpost: a card per offer with its fields, Accept disabled on a locked offer with the level it needs, an accept that closes the panel and logs, Accept disabled on every card while a mission is active, and a withdrawn offer said on the panel with the list redrawn. Unbuilt: complete a clear mission.
+- `test/smoke.js`. Built: the save and load comparison includes `missions`; `missionCtx.pathCost` agrees with the ship's move cost; a delivery completed by a real move, a mission lapsing on turn advance, save and load with a mission active, an abandon. The offer panel opened through the Missions button of a starbase and of an outpost: a card per offer with its fields, Accept disabled on a locked offer with the level it needs, an accept that closes the panel and logs, Accept disabled on every card while a mission is active, and a withdrawn offer said on the panel with the list redrawn. The mission panel opened by its button and by J with no mission (it says so, and shows the standing) and with a Relieve active (every line, the count falling as an enemy goes, Abandon disabled outside the player phase, the confirmation declined and then confirmed); the marker drawn once on the map and once on the world map while a mission is active and not after; the reward dialog of a delivery (gains, standing, the level rise, kept when a level-up dialog opens over it, closed by OK); the lapse dialog on turn advance, closed by OK. Unbuilt: complete a clear mission.
 - `test/text.js` covers the new keys through its existing sweep.
 
 ---

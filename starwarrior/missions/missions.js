@@ -55,15 +55,19 @@ const SLOT_STATE = { NONE: 'none', RANDOM: 'random', OFFER: 'offer' };
 const SLOT_TURNS = { [SLOT_STATE.NONE]: NONE_TURNS, [SLOT_STATE.RANDOM]: RANDOM_TURNS, [SLOT_STATE.OFFER]: OFFER_TURNS };
 
 // ---- Mission data and template dispatch ----
-// MISSION_DEFS: id -> { id, nameKey, briefKey, template, sources, params, tight }
-// (briefKey: the offer card's brief, which takes {anchor}, the anchor base named).
+// MISSION_DEFS: id -> { id, nameKey, briefKey, goalKey, template, sources, params, tight }
+// (briefKey: the offer card's brief, which takes {anchor}, the anchor base named;
+// goalKey: the mission panel's goal line, which takes {base}, the same name, and
+// the template's goalFacts).
 // MISSION_TEMPLATES: template name -> {
 //   identify(ctx, def, poi, level): { anchor: {q, r}, anchorPoiId, needsSetup }, or
 //     null when the base `poi` has nothing to offer; changes nothing on the map
 //   identifyAt(ctx, def, base, level): the same for a mission anchored on `base`
 //     and no other, or null when there is no target there and no room for one
 //   setup(ctx, mission): puts the mission's target on the map
-//   goalMet(ctx, mission): bool, a live condition on the world }
+//   goalMet(ctx, mission): bool, a live condition on the world
+//   goalFacts(ctx, mission): the live numbers the def's goal line (goalKey)
+//     shows beside the anchor, as its text vars }
 const MISSION_DEFS = {};
 const MISSION_TEMPLATES = {};
 
@@ -232,19 +236,29 @@ MISSION_TEMPLATES.clear = {
         filter.setup(ctx, mission.anchor, radius, mission.level);
     },
 
+    // What still stands against the goal: the def's matches around the anchor.
+    remaining(ctx, mission) {
+        const { filter, radius } = MISSION_DEFS[mission.missionId].params;
+        return filter.matches(ctx, mission.anchor, radius, mission.level);
+    },
+
     // Live: it does not remember what setup made. Later arrivals count against
     // it, and anything that empties the area meets it.
     goalMet(ctx, mission) {
-        const { filter, radius } = MISSION_DEFS[mission.missionId].params;
-        return filter.matches(ctx, mission.anchor, radius, mission.level).length === 0;
+        return MISSION_TEMPLATES.clear.remaining(ctx, mission).length === 0;
+    },
+
+    // {n}: how many are left.
+    goalFacts(ctx, mission) {
+        return { n: MISSION_TEMPLATES.clear.remaining(ctx, mission).length };
     },
 };
 
-MISSION_DEFS.clean = { id: 'clean', nameKey: 'mission_clean', briefKey: 'mission_brief_clean', template: 'clear', sources: BASE_POI_TYPES, tight: false,
+MISSION_DEFS.clean = { id: 'clean', nameKey: 'mission_clean', briefKey: 'mission_brief_clean', goalKey: 'mission_goal_clean', template: 'clear', sources: BASE_POI_TYPES, tight: false,
     params: { filter: CLEAR_FILTERS.shattered, radius: CLEAN_RADIUS, anchors: BASE_POI_TYPES } };
-MISSION_DEFS.relieve = { id: 'relieve', nameKey: 'mission_relieve', briefKey: 'mission_brief_relieve', template: 'clear', sources: BASE_POI_TYPES, tight: false,
+MISSION_DEFS.relieve = { id: 'relieve', nameKey: 'mission_relieve', briefKey: 'mission_brief_relieve', goalKey: 'mission_goal_relieve', template: 'clear', sources: BASE_POI_TYPES, tight: false,
     params: { filter: CLEAR_FILTERS.enemies, radius: RELIEVE_RADIUS, anchors: BASE_POI_TYPES } };
-MISSION_DEFS.cull = { id: 'cull', nameKey: 'mission_cull', briefKey: 'mission_brief_cull', template: 'clear', sources: [POI.OUTPOST], tight: false,
+MISSION_DEFS.cull = { id: 'cull', nameKey: 'mission_cull', briefKey: 'mission_brief_cull', goalKey: 'mission_goal_cull', template: 'clear', sources: [POI.OUTPOST], tight: false,
     params: { filter: CLEAR_FILTERS.peakFauna, radius: CULL_RADIUS, anchors: [POI.OUTPOST] } };
 
 // ---- Haul template (missions/ONTOLOGY.md §4 "Haul template") ----
@@ -268,15 +282,20 @@ MISSION_TEMPLATES.haul = {
     goalMet(ctx, mission) {
         return ctx.player.q === mission.anchor.q && ctx.player.r === mission.anchor.r;
     },
+
+    // Nothing to count: the goal line names the dropoff and no more.
+    goalFacts(ctx, mission) { return {}; },
 };
 
-MISSION_DEFS.deliver = { id: 'deliver', nameKey: 'mission_deliver', briefKey: 'mission_brief_deliver', template: 'haul', sources: BASE_POI_TYPES, tight: false, params: {} };
+MISSION_DEFS.deliver = { id: 'deliver', nameKey: 'mission_deliver', briefKey: 'mission_brief_deliver', goalKey: 'mission_goal_deliver', template: 'haul', sources: BASE_POI_TYPES, tight: false, params: {} };
 MISSION_DEFS.courier = { ...MISSION_DEFS.deliver, id: 'courier', nameKey: 'mission_courier', briefKey: 'mission_brief_courier', tight: true };
 
 const missionName = mission => say(MISSION_DEFS[mission.missionId].nameKey, {});
 
 // The base a mission or an offer is anchored on.
 const missionAnchorPoi = (world, offer) => world.pois.find(p => p.id === offer.anchorPoiId);
+// The base an accepted mission came from.
+const missionSourcePoi = (world, mission) => world.pois.find(p => p.id === mission.sourcePoiId);
 
 // The text of a reason whyNotAccept or accept gave for an offer, filled from
 // the offer (why_mission_locked names the level it needs).

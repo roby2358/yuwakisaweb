@@ -340,8 +340,8 @@ async function playSeed(seed) {
     expect(pointblankFauna.length > 0 && longrangeFauna.length > 0, 'the run has no point-blank or no long-range fauna');
 
     await playTurn('panels, world map and a move', async () => {
-        const panels = { 'btn-char': 'char-panel', 'btn-skills': 'skills-panel', 'btn-inv': 'inv-panel' };
-        const fills = { 'char-panel': 'char-stats', 'skills-panel': 'skills-list', 'inv-panel': 'inv-list' };
+        const panels = { 'btn-char': 'char-panel', 'btn-skills': 'skills-panel', 'btn-mission': 'mission-panel', 'btn-inv': 'inv-panel' };
+        const fills = { 'char-panel': 'char-stats', 'skills-panel': 'skills-list', 'mission-panel': 'mission-reputation', 'inv-panel': 'inv-list' };
         const onlyOpen = id => Object.values(panels).every(p => hidden(p) === (p !== id));
         for (const [btn, panel] of Object.entries(panels)) {
             press(btn);
@@ -353,9 +353,16 @@ async function playSeed(seed) {
         expect(onlyOpen(null), 'the collapse button left a panel open');
         press('btn-collapse');
         expect(onlyOpen('inv-panel'), 'the collapse button did not reopen the last panel');
-        for (const [k, panel] of [['c', 'char-panel'], ['s', 'skills-panel'], ['i', 'inv-panel']]) {
+        for (const [k, panel] of [['c', 'char-panel'], ['s', 'skills-panel'], ['i', 'inv-panel'], ['j', 'mission-panel']]) {
             key(k);
             expect(onlyOpen(panel), 'key ' + k + ' did not open ' + panel);
+        }
+        // The mission panel with no mission: it says so, and shows the ship's standing.
+        expect(G.missions.active === null && $('mission-active').textContent.includes(g("say('mission_panel_none', {})")), 'the mission panel does not say no mission is active');
+        expect(!$('mission-active').querySelector('button'), 'the mission panel offers Abandon with no mission');
+        for (const line of ["say('mission_panel_reputation', { points: 0 })", "say('mission_panel_reputation_level', { level: 0 })",
+            "say('mission_panel_next_level', { points: MISSION_CURVES.REPUTATION_FOR_LEVEL(1), level: 1 })"]) {
+            expect($('mission-reputation').textContent.includes(g(line)), 'the mission panel of a new ship lacks "' + g(line) + '"');
         }
         key('Escape');
         expect(onlyOpen(null), 'Escape left a panel open');
@@ -874,22 +881,101 @@ async function playSeed(seed) {
     const haulTo = (anchor, timeoutTurn) => g('missions').active = { missionId: 'deliver', level: 0, rewardLevel: 0,
         anchor: { q: anchor.q, r: anchor.r }, anchorPoiId: farBase.id, needsSetup: false,
         sourcePoiId: farBase.id, acceptedTurn: G.turn, timeoutTurn };
-    await playTurn('a delivery made by a move', async () => {
+    // The mission panel with a mission, the marker, and Abandon through its button and confirmation.
+    const plain = html => html.replace(/<[^>]+>/g, '');      // prose as textContent gives it
+    const panelText = () => $('mission-active').textContent.replace(/\s+/g, ' ');
+    const abandonButton = () => $('mission-active').querySelector('button');
+    g('var markersDrawn = 0; const drawMissionMarkerReal = drawMissionMarker; drawMissionMarker = (...a) => { markersDrawn++; drawMissionMarkerReal(...a); };');
+    const markersIn = draw => g('markersDrawn = 0; ' + draw + '; markersDrawn');
+    await playTurn('the mission panel and an abandon', async () => {
+        const base = nearestPoi(G.POI.STARBASE);
+        const source = nearestPoi(G.POI.OUTPOST);      // another base than the anchor, so the two lines differ
+        const beside = freeHexBeside(base);
+        const enemy = G.em.spawn(pointblankFauna[0], beside.q, beside.r, beside.q, beside.r);
+        g('missions').active = { missionId: 'relieve', level: 0, rewardLevel: 2, anchor: { q: base.q, r: base.r }, anchorPoiId: base.id,
+            needsSetup: false, sourcePoiId: source.id, acceptedTurn: G.turn, timeoutTurn: G.turn + 60 };
+        expect(markersIn('drawScene()') === 1 && markersIn('renderWorldMap()') === 1, 'the anchor of an active mission is not marked once on the map and once on the world map');
+        press('btn-mission');
+        const left = g('enemiesAround(missionCtx, missions.active.anchor, RELIEVE_RADIUS).length');
+        const shown = [
+            "say('mission_card_title', { mission: say('mission_relieve', {}), level: 0 })",
+            "say('mission_panel_source', { base: baseWhereText(player, missionSourcePoi(world, missions.active)).name })",
+            "say('mission_goal_relieve', { n: " + left + ", base: missionAnchorText(player, missions.active).name })",
+            "missionAnchorText(player, missions.active).where",
+            "say('mission_panel_turns', { turns: 60 })",
+            "say('mission_card_rewards', (r => ({ credits: r.credits, reputation: r.reputation, sp: r.sp, chance: Math.round(r.xenotechChance * 100) }))(missionRewards(missions.active)))",      // the reward level's, not the level's
+            "say('mission_card_windfall', {})",
+            "say('mission_card_abandon', { reputation: 1 })",
+        ];
+        for (const line of shown) expect(panelText().includes(g(line)), 'the mission panel lacks "' + g(line) + '": ' + panelText());
+        // The count is live: the panel redraws as the area empties.
+        G.em.remove(enemy);
+        g('render()');
+        expect(left > 0 && panelText().includes(g("say('mission_goal_relieve', { n: " + (left - 1) + ", base: missionAnchorText(player, missions.active).name })")),
+            'the goal count did not fall from ' + left + ' with an enemy gone: ' + panelText());
+        // Abandon belongs to the player phase.
+        g("changePhase('enemy')");
+        expect(abandonButton().disabled && dom.click(abandonButton()) === 0, 'Abandon is live outside the player phase');
+        g("changePhase('player')");
+        const had = G.missions.reputation;
+        dom.click(abandonButton());
+        expect(dialogOpen() && G.phase === 'dialog' && dialogButtons().length === 2 && G.missions.active, 'Abandon did not ask for confirmation');
+        expect($('dialog-body').textContent.includes(plain(g("say('mission_abandon_confirm', { mission: say('mission_relieve', {}), reputation: 1 })"))), 'the confirmation does not state the cost: ' + $('dialog-body').textContent);
+        dom.click(dialogButtons()[0]);
+        expect(!dialogOpen() && G.missions.active && G.missions.reputation === had, 'declining the confirmation did not keep the mission');
+        dom.click(abandonButton());
+        dom.click(dialogButtons()[1]);
+        expect(!dialogOpen() && G.phase === 'player' && G.missions.active === null, 'confirming did not abandon the mission');
+        expect(G.missions.reputation === Math.max(-1, had - 1), 'abandoning a level 0 mission took reputation from ' + had + ' to ' + G.missions.reputation);
+        expect(panelText().includes(g("say('mission_panel_none', {})")) && !abandonButton(), 'the panel still shows the abandoned mission');
+        expect(markersIn('drawScene()') === 0 && markersIn('renderWorldMap()') === 0, 'the marker outlived its mission');
+        g('render()');
+        press('btn-collapse');
+        check();
+    });
+
+    await playTurn('a delivery made by a move, and its reward dialog', async () => {
         clickHex(G.player.q, G.player.r);
         const target = [...G.reachable].map(([k, cost]) => ({ ...G.parseHexKey(k), cost }))
             .filter(h => !G.world.poiAt(h.q, h.r)).sort((a, b) => a.cost - b.cost)[0];
         haulTo(target, G.turn + 100);
+        G.missions.reputation = g('MISSION_CURVES.REPUTATION_FOR_LEVEL(1)') - 1;      // one point short of level 1
         const had = { credits: G.player.credits, reputation: G.missions.reputation };
         clickHex(target.q, target.r);
         expect(G.missions.active === null, 'a move onto the dropoff did not complete the delivery');
         expect(G.missions.reputation === had.reputation + 1 && G.player.credits >= had.credits + 10,
             'a level 0 delivery paid ' + (G.player.credits - had.credits) + 'cr and ' + (G.missions.reputation - had.reputation) + ' reputation');
+        const rewardTitle = g("say('title_mission_complete', {})");
+        const rewardShown = () => dialogOpen() && G.phase === 'dialog' && dialogTitle() === rewardTitle;
+        expect(rewardShown(), 'completing a mission opened no reward dialog');
+        const body = $('dialog-body').textContent;
+        for (const line of ["say('mission_reward_gains', { credits: 10, reputation: 1, sp: 1 })",
+            "say('mission_reward_standing', { points: " + G.missions.reputation + ", level: 1 })", "say('mission_reward_level_rise', { level: 1 })"]) {
+            expect(body.includes(g(line)), 'the reward dialog lacks "' + g(line) + '": ' + body);
+        }
+        check();
+        // A dialog that opens over the reward does not lose it.
+        g('showLevelUpDialog(0)');
+        expect(!rewardShown(), 'the level-up dialog did not open over the reward');
+        dom.click(dialogButtons()[0]);
+        expect(rewardShown(), 'the reward dialog was lost to a dialog that opened over it');
+        dom.click(dialogButtons()[0]);
+        expect(!dialogOpen() && G.phase === 'player', 'OK did not close the reward dialog');
     });
     const reputationBefore = G.missions.reputation;
+    step = 'a mission lapses';
+    const lapseTurn = G.turn;
     haulTo(farBase, G.turn + 1);
-    await playTurn('a mission lapses', async () => {});
-    expect(G.missions.active === null, 'a mission outlived its timeout turn');
+    press('end-turn');
+    await settle();
+    expect(G.turn === lapseTurn + 1 && G.missions.active === null, 'a mission outlived its timeout turn');
     expect(G.missions.reputation === reputationBefore - 1, 'a lapsed level 0 mission took reputation from ' + reputationBefore + ' to ' + G.missions.reputation);
+    expect(dialogOpen() && G.phase === 'dialog' && dialogTitle() === g("say('title_mission_lapsed', {})"), 'a lapsed mission opened no notice (phase ' + G.phase + ', dialog "' + dialogTitle() + '")');
+    expect($('dialog-body').textContent.includes(plain(g("say('mission_lapse_body', { mission: say('mission_card_title', { mission: say('mission_deliver', {}), level: 0 }), reputation: 1 })"))), 'the lapse notice does not name the mission and its cost: ' + $('dialog-body').textContent);
+    dom.click(dialogButtons()[0]);
+    expect(!dialogOpen() && G.phase === 'player', 'OK did not close the lapse notice');
+    turnsPlayed++;
+    check();
 
     // ---- Save, load, and the loaded game is the saved one ----
     step = 'save and load';
