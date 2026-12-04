@@ -189,6 +189,9 @@ const missionCtx = {
     get world() { return world; },
     get em() { return em; },
     get turn() { return turn; },
+    // Movement cost of the ship's best route between two hexes, enemies ignored;
+    // undefined when there is none.
+    pathCost: (from, to) => bfsHexes(from, world.hexes, playerMoveCost, Infinity).get(hexKey(to.q, to.r)),
 };
 
 // ---- Enemy AI context: see enemy_ai.js header for the contract ----

@@ -808,6 +808,27 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — Haul template and the timeout function built: Deliver and Courier
+
+`missions/missions.js` gained `MISSION_TEMPLATES.haul` (`identify`, an empty `setup`,
+`goalMet`), the `MISSION_DEFS` entries deliver and courier (Courier is Deliver's def with
+`tight: true`) and `missionTimeout(ctx, mission, source)`, the timeout of every mission.
+`missionCtx` in index.js gained `pathCost(from, to)`. Nothing offers or accepts a mission
+yet, so nothing in play calls them. The two templates share `basesInReach` and
+`anchoredOn`, taken out of the Clear template's identify with no change in behaviour. No
+save shape changed, so SAVE_VERSION stays. `test/missions.js` gained the Haul and timeout
+checks and `test/smoke.js` checks `missionCtx.pathCost` against the ship's move cost.
+
+Calls the build made where the mission system's ONTOLOGY was silent: `pathCost` is a
+Dijkstra over `playerMoveCost`, the ship's own cost at the moment of asking, so a starbase
+or outpost hex on the route costs SETTLEMENT_MOVE_COST and equipment that cheapens movement
+shortens the timeout; enemies on the route are ignored; it returns `undefined` when no
+route joins the two hexes, and `missionTimeout` then throws instead of returning a number;
+the timeout is not kept on the offer but worked out by whoever asks (the offer card and
+Accept, when they are built); and the haul MissionDefs carry empty `params`. The mission
+system's ONTOLOGY marks the template and the timeout built; the main ONTOLOGY (the player
+move cost, the client contract) and CLAUDE.md were updated.
+
 ### 2026-12-04 — Clear template built: Clean, Relieve and Cull
 
 `missions/missions.js` gained `MISSION_TEMPLATES.clear` (`identify`, `setup`, `goalMet`),

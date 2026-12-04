@@ -349,6 +349,7 @@ Families (ids in `TERRAIN`, names in `TERRAIN_NAMES`):
 
 - Move cost per terrain: `MOVEMENT_COST`. Player cost: `playerMoveCost(hex)` — a starbase or
   outpost hex costs SETTLEMENT_MOVE_COST; with `strider` any finite cost above 1 becomes 1.
+  The mission timeout measures its route with the same cost (`missionCtx.pathCost`).
 - Defense bonus: `TERRAIN_DEFENSE_BONUS` (star family) and `POI_DEFENSE_BONUS` (starbase,
   outpost, platform) for the occupant player.
 - Long-range range bonus: `TERRAIN_RANGE_BONUS` (nebula family, derelicts) and `POI_RANGE_BONUS`
@@ -1370,9 +1371,9 @@ formalized from the code]
 
 ### Client contract [D]
 
-- `actions.js` and `enemy_ai.js` never reach into `index.js` state; everything they need
-  comes through `actionCtx` / `enemyAiCtx`. New state or callbacks they need are added to
-  the ctx.
+- `actions.js`, `enemy_ai.js` and `missions/missions.js` never reach into `index.js` state;
+  everything they need comes through `actionCtx` / `enemyAiCtx` / `missionCtx`. New state or
+  callbacks they need are added to the ctx.
 - `say()` and `TEXT` are stateless and are called directly. Every player-facing line is a
   `TEXT` entry; a missing key, unfilled placeholder or unused var throws.
 - The UI layer in `index.js` reads and writes game state directly; there is no boundary

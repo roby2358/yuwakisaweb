@@ -6,7 +6,10 @@
 // (Clean, Relieve, Cull) against a generated world: identify finding a target
 // that is already there, falling back to a setup plan and finding nothing where
 // there is no room; setup's hex count and threat sum; goalMet once the area is
-// emptied by restoring, by killing and by moving the enemies out.
+// emptied by restoring, by killing and by moving the enemies out. Then the Haul
+// template (Deliver, Courier): identify picking another base within reach and
+// nothing at levels 0 and 1, goalMet on the dropoff hex alone, and the timeout
+// of a normal and a tight mission over routes of known cost.
 // Run: node test/missions.js
 'use strict';
 
@@ -26,6 +29,7 @@ assert.ok(scripts.indexOf('actions.js') > at);
 const g = load(scripts.slice(0, scripts.indexOf('actions.js') + 1), ['EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE',
     'CHAOS_SPAWN_POOL', 'SHATTER_RADIUS', 'UNSHATTERED_VERSION', 'UNDISTRESSED_VERSION', 'DISTRESSED_VERSION',
     'CLEAN_RADIUS', 'RELIEVE_RADIUS', 'CULL_RADIUS', 'CLEAN_CHAOS_SHARE', 'hexesInRange', 'hexDistance', 'hexKey',
+    'missionTimeout', 'bfsHexes', 'MOVEMENT_COST', 'PLAYER_MP', 'hexNeighbors',
     'Missions', 'MISSION_CURVES', 'MISSION_DEFS', 'MISSION_TEMPLATES', 'missionTemplate',
     'offerLevels', 'offerAcceptable', 'windfallBoost', 'WINDFALL_BOOSTS', 'MISSION_LEVEL_MAX', 'REPUTATION_FLOOR',
     'SLOTS_BY_POI', 'SLOT_STATE', 'SLOT_RANDOM_CHANCE', 'RANDOM_TURNS', 'NONE_TURNS', 'GameWorld', 'POI', 'NUM_CREATURE_TIERS']);
@@ -33,7 +37,8 @@ const { Missions, MISSION_CURVES, MISSION_DEFS, MISSION_TEMPLATES, missionTempla
     windfallBoost, WINDFALL_BOOSTS, MISSION_LEVEL_MAX, REPUTATION_FLOOR, SLOTS_BY_POI, SLOT_STATE, SLOT_RANDOM_CHANCE,
     RANDOM_TURNS, NONE_TURNS, GameWorld, POI, NUM_CREATURE_TIERS, EnemyManager, SkillAction, TERRAIN, ENEMY_TYPE,
     CHAOS_SPAWN_POOL, SHATTER_RADIUS, UNSHATTERED_VERSION, UNDISTRESSED_VERSION, DISTRESSED_VERSION,
-    CLEAN_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEAN_CHAOS_SHARE, hexesInRange, hexDistance, hexKey } = g;
+    CLEAN_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEAN_CHAOS_SHARE, hexesInRange, hexDistance, hexKey,
+    missionTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors } = g;
 
 // Arrays made inside the vm context have another realm's prototype; copy them
 // before a strict deepEqual.
@@ -268,7 +273,7 @@ const assertFound = (found, base, needsSetup, what) =>
 // identify, with the check that it changed nothing on the map.
 function identify(def, poi, level) {
     const before = mapState();
-    const found = clear.identify(game, def, poi, level);
+    const found = missionTemplate(def.id).identify(game, def, poi, level);
     assert.equal(mapState(), before, def.id + ': identify changed the map');
     return found;
 }
@@ -492,4 +497,103 @@ walledOff(starbase, RELIEVE_RADIUS, () => {
 });
 assertShatterBookkeeping('at the end');
 
-console.log('missions ok: ' + bases.length + ' bases, ' + allSlots().length + ' slots; clean, relieve and cull identified, set up and cleared at levels 0-' + MISSION_LEVEL_MAX);
+// ================================================================
+// The Haul template: Deliver, Courier
+// ================================================================
+const haul = MISSION_TEMPLATES.haul;
+const { deliver, courier } = MISSION_DEFS;
+const hauls = [deliver, courier];
+for (const def of hauls) {
+    assert.equal(missionTemplate(def.id), haul);
+    assert.deepEqual(plain(def.sources), [POI.STARBASE, POI.OUTPOST]);
+}
+assert.deepEqual([deliver.tight, courier.tight], [false, true], 'Courier is the tight one');
+assert.deepEqual(plain({ ...courier, id: deliver.id, tight: deliver.tight }), plain(deliver), 'Courier is Deliver but for tight');
+
+// ---- identify: another base within reach, never the source; nothing at levels 0 and 1 ----
+const dropoffsFrom = (source, level) => bases.filter(base =>
+    base.id !== source.id && hexDistance(base.q, base.r, source.q, source.r) <= MISSION_CURVES.reach(level));
+let offeredAtLevel2 = 0;
+let outOfReach = 0;   // draws where some other base lay beyond reach, so the limit was put to the test
+for (const def of hauls) {
+    for (const source of bases) {
+        for (const level of [0, 1]) assert.equal(identify(def, source, level), null, def.id + ' offered at level ' + level);
+        for (const level of LEVELS.slice(2)) {
+            const dropoffs = dropoffsFrom(source, level);
+            if (dropoffs.length === 0) {
+                assert.equal(identify(def, source, level), null, def.id + ' with no base in reach');
+                continue;
+            }
+            if (level === 2) offeredAtLevel2++;
+            if (dropoffs.length < bases.length - 1) outOfReach++;
+            for (let i = 0; i < 5; i++) {
+                const found = identify(def, source, level);
+                const base = dropoffs.find(p => p.id === found.anchorPoiId);
+                assert.ok(base, def.id + ' at level ' + level + ': the dropoff is the source, out of reach or no base');
+                assertFound(found, base, false, def.id + ' dropoff');
+            }
+        }
+    }
+}
+assert.ok(offeredAtLevel2 > 0, 'no base of the generated world offers a haul at level 2');
+assert.ok(outOfReach > 0, 'every base is in reach of every other: the reach limit went unchecked');
+// Any base in reach may be drawn, not always the same one.
+const dropoffsDrawn = new Set();
+for (let i = 0; i < TRIES * 5; i++) dropoffsDrawn.add(identify(deliver, starbase, 9).anchorPoiId);
+assert.ok(bases.length > 2, 'the generated world has too few bases to tell a random dropoff');
+assert.ok(dropoffsDrawn.size > 1 && !dropoffsDrawn.has(starbase.id), 'a whole-map haul always lands on the same base');
+
+// ---- setup does nothing; goalMet only with the ship on the anchor hex ----
+for (const def of hauls) {
+    const mission = { ...missionAt(def, outpost, 2), needsSetup: false };
+    const before = mapState();
+    haul.setup(game, mission);
+    assert.equal(mapState(), before, def.id + ': setup changed the map');
+    Object.assign(player, { q: starbase.q, r: starbase.r });
+    assert.equal(haul.goalMet(game, mission), false, def.id + ': met at the source');
+    for (const beside of hexNeighbors(outpost.q, outpost.r)) {
+        Object.assign(player, { q: beside.q, r: beside.r });
+        assert.equal(haul.goalMet(game, mission), false, def.id + ': met a hex short of the dropoff');
+    }
+    Object.assign(player, { q: outpost.q, r: outpost.r });
+    assert.equal(haul.goalMet(game, mission), true, def.id + ': not met on the dropoff');
+    Object.assign(player, { q: starbase.q, r: starbase.r });
+    assert.equal(haul.goalMet(game, mission), false, def.id + ': still met after leaving');
+}
+
+// ---- timeout: 10 x travel + 50, or tight 2 x travel + 5; travel = ceil(path cost / PLAYER_MP) ----
+assert.equal(PLAYER_MP, 4);
+// The path cost index.js gives missionCtx, with the terrain's own movement costs.
+const routes = { ...game, pathCost: (from, to) => bfsHexes(from, world.hexes, hex => MOVEMENT_COST[hex.terrain], Infinity).get(hexKey(to.q, to.r)) };
+// A known route: a straight lane of open space out of the starbase. No step
+// costs under 1, so the hex n steps along it is exactly n away.
+const LANE = 9;
+const laneOut = hexNeighbors(0, 0)
+    .map(dir => Array.from({ length: LANE }, (_, i) => world.getHex(starbase.q + dir.q * (i + 1), starbase.r + dir.r * (i + 1))))
+    .find(hexes => hexes.every(Boolean));
+assert.ok(laneOut, 'no straight line of ' + LANE + ' hexes out of the starbase');
+const laneWas = laneOut.map(h => ({ terrain: h.terrain, isEdge: h.isEdge }));
+laneOut.forEach(h => Object.assign(h, { terrain: TERRAIN.SPACE, isEdge: false }));
+const haulTo = (def, anchor) => ({ ...missionAt(def, starbase, 2), anchor: { q: anchor.q, r: anchor.r } });
+// [path cost, travel, normal timeout, tight timeout]
+const TIMEOUTS = [[0, 0, 50, 5], [1, 1, 60, 7], [4, 1, 60, 7], [5, 2, 70, 9], [8, 2, 70, 9], [9, 3, 80, 11]];
+for (const [cost, travel, normal, tight] of TIMEOUTS) {
+    const anchor = cost === 0 ? starbase : laneOut[cost - 1];
+    assert.equal(routes.pathCost(starbase, anchor), cost, 'the lane is not the known route');
+    assert.equal(Math.ceil(cost / PLAYER_MP), travel);
+    assert.equal(missionTimeout(routes, haulTo(deliver, anchor), starbase), normal, 'deliver timeout over a path of ' + cost);
+    assert.equal(missionTimeout(routes, haulTo(courier, anchor), starbase), tight, 'courier timeout over a path of ' + cost);
+    // Every mission has a timeout, the normal one unless it is tight.
+    for (const def of [clean, relieve, cull]) assert.equal(missionTimeout(routes, haulTo(def, anchor), starbase), normal, def.id + ' timeout');
+}
+// Costlier terrain on the route lengthens it: the detour or the crossing, whichever is cheaper.
+laneOut[0].terrain = TERRAIN.NEBULA;
+assert.equal(MOVEMENT_COST[TERRAIN.NEBULA], 2);
+assert.equal(routes.pathCost(starbase, laneOut[0]), 2);
+assert.equal(missionTimeout(routes, haulTo(courier, laneOut[0]), starbase), 7);
+// An anchor no route reaches is an error, not a number.
+walledOff(outpost, 1, () => assert.throws(() => missionTimeout(routes, haulTo(deliver, outpost), starbase), /no route/));
+laneOut.forEach((h, i) => Object.assign(h, laneWas[i]));
+
+console.log('missions ok: ' + bases.length + ' bases, ' + allSlots().length + ' slots; clean, relieve and cull identified, set up and cleared at levels 0-' + MISSION_LEVEL_MAX
+    + '; deliver and courier identified (' + offeredAtLevel2 / hauls.length + ' bases offer one at level 2), delivered and timed');

@@ -119,6 +119,24 @@ Do:
 
 Done when: node test/missions.js covers, against a generated world, identify finding an existing target, identify falling back to a setup plan, identify returning nothing when there is no room, setup producing the right hex count and a threat sum at or above the budget, and goalMet turning true once the area is emptied (by restoring, by killing, and by moving the enemies out). All other node test/*.js checks still pass.
 ----
+Priority:   64
+Status: Done
+ID: haultemplate-pduz
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T09:09:01Z
+
+The Haul mission template and its two missions: Deliver and Courier. A haul mission's goal is that the ship is on the dropoff hex.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. This task covers the "Mission catalogue" rows for deliver and courier and the rules "Haul template" and "Timeout". It assumes the missions core already exists in missions/missions.js (the Missions class, the curve functions, MISSION_DEFS and the template dispatch); build that first if it is missing.
+
+Do:
+- Add the haul template's identify, setup and goalMet to the dispatch, and the two MISSION_DEFS entries. Courier is Deliver with tight: true.
+- identify picks a random starbase or outpost within reach(level) of the source, the source excluded; none in reach means nothing to offer. Reach at levels 0 and 1 is 6 hexes and bases are at least 10 apart, so haul missions first appear at level 2; that is expected.
+- setup does nothing: the cargo is implied by the active mission.
+- The timeout function for every mission: travel = ceil(path cost from source to anchor / PLAYER_MP), using the game's movement-cost pathfinding through missionCtx; a normal timeout is 10 x travel + 50 turns and a tight one 2 x travel + 5.
+
+Done when: node test/missions.js covers identify returning a base within reach and never the source, identify returning nothing at level 0 and 1, goalMet true only on the anchor hex, and the timeout values for a normal and a tight mission over a known route and for an anchor at the source (travel 0). All other node test/*.js checks still pass.
+----
 Priority:   63
 Status: Done
 ID: textsweep-jydm

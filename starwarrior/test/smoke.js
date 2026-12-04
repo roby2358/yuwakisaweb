@@ -762,6 +762,16 @@ async function playSeed(seed) {
     // ---- Save, load, and the loaded game is the saved one ----
     step = 'save and load';
     await standOnCleanSpace(G.player.q, G.player.r, OPEN_SPACE_SEARCH);
+    // missionCtx's path cost is the ship's own movement cost: nothing to its own hex, one step to the next.
+    const timeouts = g(`(() => {
+        const here = { q: player.q, r: player.r, id: 'here' };
+        const beside = hexNeighbors(player.q, player.r).map(n => world.getHex(n.q, n.r)).find(h => h && playerMoveCost(h) !== Infinity);
+        return [missionTimeout(missionCtx, { missionId: 'deliver', anchor: here }, here),
+            missionTimeout(missionCtx, { missionId: 'courier', anchor: here }, here),
+            missionCtx.pathCost(here, beside), playerMoveCost(beside)];
+    })()`);
+    expect(timeouts[0] === 50 && timeouts[1] === 5, 'a mission to the ship\'s own hex times out in ' + timeouts[0] + ' / ' + timeouts[1] + ' turns');
+    expect(timeouts[2] === timeouts[3], 'missionCtx.pathCost to the next hex is ' + timeouts[2] + ', the move costs ' + timeouts[3]);
     const snapshot = () => JSON.stringify({
         q: G.player.q, r: G.player.r, hp: G.player.hp, energy: G.player.energy, mp: G.player.mp, turn: G.turn,
         credits: G.player.credits, xp: G.player.xp, level: G.player.level, sp: G.player.sp, stats: G.player.stats,

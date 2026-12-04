@@ -7,8 +7,8 @@
 // receives `missionCtx` (built in index.js, like actionCtx), which exposes the
 // live world, enemy manager, player and turn through getters.
 //
-// The Clear template (Clean, Relieve, Cull) is here; Haul adds its own entries.
-// Everything that needs a mission's behaviour goes through missionTemplate(id),
+// Both templates are here: Clear (Clean, Relieve, Cull) and Haul (Deliver,
+// Courier). Everything that needs a mission's behaviour goes through missionTemplate(id),
 // never an if on the id. Nothing offers or accepts a mission yet.
 
 // ---- Numbers (missions/ONTOLOGY.md §6; all first guesses) ----
@@ -116,6 +116,32 @@ function windfallBoost() {
     return Rando.weighted(WINDFALL_BOOSTS);
 }
 
+// ---- Timeout (missions/ONTOLOGY.md §4 "Timeout") ----
+// Turns a mission accepted at the base `source` may run: a multiple of the
+// turns its route takes at full MP, plus a base. ctx.pathCost is the movement
+// cost of the ship's best route, undefined when there is none.
+function missionTimeout(ctx, mission, source) {
+    const cost = ctx.pathCost(source, mission.anchor);
+    if (cost === undefined) throw new Error('no route from base ' + source.id + ' to the anchor of ' + mission.missionId);
+    const travel = Math.ceil(cost / PLAYER_MP);
+    if (MISSION_DEFS[mission.missionId].tight) return TIGHT_TRAVEL_FACTOR * travel + TIGHT_BASE;
+    return TIMEOUT_TRAVEL_FACTOR * travel + TIMEOUT_BASE;
+}
+
+const BASE_POI_TYPES = [POI.STARBASE, POI.OUTPOST];
+
+// The bases of these types within reach(level) of the base `poi`, itself included.
+function basesInReach(ctx, poi, types, level) {
+    const reach = MISSION_CURVES.reach(level);
+    return ctx.world.pois.filter(base =>
+        types.includes(base.type) && hexDistance(base.q, base.r, poi.q, poi.r) <= reach);
+}
+
+// What identify returns for a mission anchored on this base.
+function anchoredOn(base, needsSetup) {
+    return { anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup };
+}
+
 // ---- Clear template (missions/ONTOLOGY.md §4 "Clear template") ----
 // The goal: nothing that passes the def's filter is left within its radius of
 // the anchor base. A filter is one of CLEAR_FILTERS:
@@ -181,17 +207,11 @@ MISSION_TEMPLATES.clear = {
     // one that already has matches if any does, else one where setup has room.
     identify(ctx, def, poi, level) {
         const { filter, radius, anchors } = def.params;
-        const reach = MISSION_CURVES.reach(level);
-        const bases = ctx.world.pois.filter(base =>
-            anchors.includes(base.type) && hexDistance(base.q, base.r, poi.q, poi.r) <= reach);
-        const found = (candidates, needsSetup) => {
-            const base = Rando.choice(candidates);
-            return { anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup };
-        };
+        const bases = basesInReach(ctx, poi, anchors, level);
         const withTarget = bases.filter(base => filter.matches(ctx, base, radius, level).length > 0);
-        if (withTarget.length > 0) return found(withTarget, false);
+        if (withTarget.length > 0) return anchoredOn(Rando.choice(withTarget), false);
         const withRoom = bases.filter(base => filter.hasRoom(ctx, base, radius));
-        if (withRoom.length > 0) return found(withRoom, true);
+        if (withRoom.length > 0) return anchoredOn(Rando.choice(withRoom), true);
         return null;
     },
 
@@ -208,13 +228,33 @@ MISSION_TEMPLATES.clear = {
     },
 };
 
-const BASE_POI_TYPES = [POI.STARBASE, POI.OUTPOST];
 MISSION_DEFS.clean = { id: 'clean', template: 'clear', sources: BASE_POI_TYPES, tight: false,
     params: { filter: CLEAR_FILTERS.shattered, radius: CLEAN_RADIUS, anchors: BASE_POI_TYPES } };
 MISSION_DEFS.relieve = { id: 'relieve', template: 'clear', sources: BASE_POI_TYPES, tight: false,
     params: { filter: CLEAR_FILTERS.enemies, radius: RELIEVE_RADIUS, anchors: BASE_POI_TYPES } };
 MISSION_DEFS.cull = { id: 'cull', template: 'clear', sources: [POI.OUTPOST], tight: false,
     params: { filter: CLEAR_FILTERS.peakFauna, radius: CULL_RADIUS, anchors: [POI.OUTPOST] } };
+
+// ---- Haul template (missions/ONTOLOGY.md §4 "Haul template") ----
+// The goal: the ship is on the dropoff hex, another base within reach of the source.
+MISSION_TEMPLATES.haul = {
+    // A random starbase or outpost within reach of `poi`, never `poi` itself.
+    identify(ctx, def, poi, level) {
+        const dropoffs = basesInReach(ctx, poi, BASE_POI_TYPES, level).filter(base => base.id !== poi.id);
+        if (dropoffs.length === 0) return null;
+        return anchoredOn(Rando.choice(dropoffs), false);
+    },
+
+    // Nothing to put on the map: the cargo is implied by the active mission.
+    setup(ctx, mission) {},
+
+    goalMet(ctx, mission) {
+        return ctx.player.q === mission.anchor.q && ctx.player.r === mission.anchor.r;
+    },
+};
+
+MISSION_DEFS.deliver = { id: 'deliver', template: 'haul', sources: BASE_POI_TYPES, tight: false, params: {} };
+MISSION_DEFS.courier = { ...MISSION_DEFS.deliver, id: 'courier', tight: true };
 
 class Missions {
     constructor(ctx) {
