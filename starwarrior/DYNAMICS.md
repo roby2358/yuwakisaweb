@@ -187,8 +187,8 @@ Fauna comes in packs. Where a pack spawns, its tier is drawn around a peak that 
 
 | POI | Count | Symbol | Defense | Effect |
 |-----|-------|--------|---------|--------|
-| Starbase | 4-6 | 🛰 | +3 | Full rest (HP + Energy). Outfitter (standard gear), Broker (xenotech gear and the shop-only skills), Train. +1 SP on first visit. |
-| Outpost | 8-12 | 🪐 | +2 | Partial rest: half HP + half Energy. Outfitter with a small standard stock. Docking may launch a supply pod next door. |
+| Starbase | 4-6 | 🛰 | +3 | Full rest (HP + Energy). Outfitter (standard gear), Broker (xenotech gear and the shop-only skills), Train, Missions (the jobs on offer here). +1 SP on first visit. |
+| Outpost | 8-12 | 🪐 | +2 | Partial rest: half HP + half Energy. Outfitter with a small standard stock. Missions (the jobs on offer here). Docking may launch a supply pod next door. |
 | Derelict | 12-20 | ⚙ | — | Never used up. Searching a fresh derelict stirs fauna within 2 hexes (Maw-distance tier peak + `DERELICT_TIER_BIAS`, total attack up to player level × DERELICT_THREAT_PER_LEVEL); once none stand within 2 hexes, re-entering yields 1-3 standard items + 1 xenotech item + credits (DERELICT_LOOT_CREDITS). A looted derelict re-stirs on DERELICT_RESTIR_CHANCE of searches, guarding a fresh haul. A search that stirs nothing, or taking the loot, ends movement. |
 | Rift | 6-8 | ֍ | — | Impassable rift. Open rifts spawn chaos. Once its guardian is slain, Restore cast within range has RIFT_SEAL_CHANCE to seal it; a sealed rift becomes Nebula and pays out credits (RIFT_LOOT_CREDITS), standard gear and a xenotech item. |
 | Maw | 1 | ✸ | — | Final objective, impassable, hard against one of the four sides of the map (drawn at random each run), anywhere along it. Spawns chaos until sealed. Sealable only after every rift is sealed and the Unraveler and the Maw's current guardian are dead; then Restore within range has MAW_SEAL_CHANCE to seal it, and it drops the RETURN beacon. |
@@ -202,7 +202,7 @@ Fauna comes in packs. Where a pack spawns, its tier is drawn around a peak that 
 - Buying doesn't empty the shelf: an item you own is hidden, and comes back if you sell it
 - Each time a shop opens there is a SHOP_NEW_ITEM_CHANCE that a fresh xenotech item joins the stock
 - Sell items at `SELL_PRICE_RATIO` of buy price
-- Closing a shop (or the Train dialog) ends your movement; leaving the starbase or outpost without buying doesn't
+- Closing a shop (or the Train dialog) ends your movement; leaving the starbase or outpost without buying doesn't, and neither does reading the mission offers or accepting one
 
 ### Field Repairs
 The Field Repairs skill rests you on the spot: a fraction of max HP and Energy (a quarter at rank 1, rising to half at rank 5), the usual outpost pod chance, and your turn's movement ends. No POI is left behind. It can't be cast on a POI hex, nor on distressed ground (and, as a Pristine skill, not on shattered ground either).

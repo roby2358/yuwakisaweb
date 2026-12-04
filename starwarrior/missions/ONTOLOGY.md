@@ -8,8 +8,10 @@ in `missions/missions.js` (the Missions class and its save record, slot dealing,
 expiry, levels, the curves, the windfall draw, and the `MISSION_DEFS` /
 `MISSION_TEMPLATES` tables with their dispatch), and the Clear template with its three
 missions (Clean, Relieve, Cull), the Haul template with its two (Deliver, Courier), the
-timeout function, and the lifecycle (working out a base's offers, accept, the goal check,
-complete, abandon and timeout), which reports through log lines until the panels exist.
+timeout function, the lifecycle (working out a base's offers, accept, the goal check,
+complete, abandon and timeout) and the offer panel behind the Missions button of a starbase
+or outpost. The mission panel, the reward panel, the lapse notice and the markers are not
+built; until they are, completing, abandoning and lapsing report through log lines.
 Headings marked "(built)" are in the code; every other rule here is unbuilt. Where code exists it wins where the two disagree.
 
 `MISSIONS.md` beside this file is the design discussion: every mission type considered,
@@ -95,7 +97,7 @@ No `progress` is needed yet: all five goals are conditions on the world or on wh
 | Field | Notes |
 |---|---|
 | id | |
-| nameKey, briefKey | Text keys in `text.js`. `nameKey` is built (the log lines name the mission); `briefKey` arrives with the panels' text. |
+| nameKey, briefKey | Text keys in `text.js`. Both built. The brief takes `{anchor}`, the anchor base named ("this starbase", "the outpost to the north-east"); each has one placeholder variant until the flavor text is written. |
 | template | 'clear' \| 'haul'. Dispatches identify, setup and goal. |
 | sources | POI types that may offer it. |
 | params | Clear: `filter` (an entry of `CLEAR_FILTERS`: `shattered`, `enemies`, `peakFauna`), `radius`, `anchors` (the POI types it may be anchored on). Haul: none. |
@@ -157,7 +159,7 @@ source itself included for the clear missions and excluded for the haul missions
 levels 0 and 1 is less than POI_MIN_DIST, so low-level clear missions are about the source
 base itself and haul missions are not offered until level 2. [P]
 
-### Slot lifecycle [D] (built, but for the panel that asks for the offers)
+### Slot lifecycle [D] (built)
 
 ```
 none   ──expires──▶ roll
@@ -168,7 +170,7 @@ offer  ──accepted──▶ roll
 roll: state = chance(SLOT_RANDOM_CHANCE) ? random : none; new expiresTurn
 ```
 
-### Mission lifecycle [D] (built, but for the panels)
+### Mission lifecycle [D] (built, but for the reward panel and the lapse notice)
 
 ```
 offer ──accept (docked, no active mission)──▶ active
@@ -200,7 +202,7 @@ on turn advance: each slot with expiresTurn ≤ turn: roll(slot)      # expireSl
 ```
 `rand` of a range is a whole number of turns, both ends included.
 
-### Opening the offer panel [D] (built, but for the panel)
+### Opening the offer panel [D] (built)
 
 ```
 legal: docked at a starbase or outpost
@@ -210,8 +212,10 @@ each of its slots in state random:
   else:     state = none;  expiresTurn = turn + rand(NONE_TURNS)
 show every slot in state offer; none → "nothing on offer"
 ```
-In code: `Missions.offersAt(poi)` resolves the base's 'random' slots and returns its slots
-in state 'offer'; it throws when the ship is not docked there. A slot becomes an offer or
+In code: `showMissionsDialog(poi, notice)` (index.js) draws the panel from
+`Missions.offersAt(poi)`, which resolves the base's 'random' slots and returns its slots
+in state 'offer'; it throws when the ship is not docked there. Opening the panel, Done and
+Accept cost no MP. [P] A slot becomes an offer or
 'none' through `enterSlotState`, which gives it that state's expiry (`SLOT_TURNS`).
 
 ### Working out an offer [D] (built)
@@ -412,9 +416,9 @@ datacore drop rule and its invariants).
 
 - `missions/missions.js` is a classic script listed in `index.html` after `enemies.js` and before `index.js`. It does not reach into `index.js` state: it receives a `missionCtx` built in `index.js`, like `actionCtx`. (built) `missionCtx` exposes the world, the enemy manager, the player and the turn as getters. The Clear template needs no more: shatter and hex lookups are on the world (`shatterHex`, `canShatter`, `getHex`, `isPassable`), spawn and the enemy list on the enemy manager, and `spawnToThreat` (enemies.js) takes the ctx as it is. For the timeout it also exposes `pathCost(from, to)`: the movement cost of the ship's best route between two hexes, `undefined` when there is none. For the lifecycle it exposes `victory` and `logCombat`.
 - `MISSION_DEFS` (mission id → MissionDef) and `MISSION_TEMPLATES` (template name → `{ identify, identifyAt, setup, goalMet }`) hold both templates and the five missions. `missionTemplate(missionId)` returns a mission's template and throws on an unknown mission or template; everything that needs a mission's behaviour goes through it, never through a test on the mission id. (built)
-- Starbase and outpost dialogs gain a Missions button.
+- Starbase and outpost dialogs gain a Missions button. (built: it opens `showMissionsDialog(poi, notice)` in index.js)
 - `checkMission()` is called from the end of player actions and from turn advance; slot expiry and the timeout check run on turn advance. (built: every player action in index.js runs through `playerAct(action)`, which checks the goal after it; `advanceTurn` calls `missions.expireSlots()`, `checkMission()` and `checkTimeout()`, in that order, right after the turn number rises)
-- Every player-facing line is a `TEXT` entry. Mission briefs are flavor and carry 20 variants each; labels and log lines carry one.
+- Every player-facing line is a `TEXT` entry. Mission briefs are flavor and carry 20 variants each; labels and log lines carry one. (built, but for the briefs, which have one placeholder variant each)
 
 ---
 
@@ -468,8 +472,8 @@ All of these are first guesses. Playtest, then halve or double.
 
 | Command (trigger) | Legal when | Effect |
 |---|---|---|
-| openMissions (Missions button in a starbase or outpost dialog) | docked there | Works out 'random' slots; shows the offers |
-| acceptOffer (Accept on an offer card) | docked at its source, no active mission, level not above the ship's | See Accept. Disabled, with the reason shown, while a mission is active or when the offer is a level above the ship's reputation |
+| openMissions (Missions button in a starbase or outpost dialog) (built) | docked there | Works out 'random' slots; shows the offers. Done closes the panel |
+| acceptOffer (Accept on an offer card) (built) | docked at its source, no active mission, level not above the ship's | See Accept. Disabled, with the reason shown, while a mission is active or when the offer is a level above the ship's reputation. Accepted: the panel closes and a log line says so. Withdrawn: the panel stays, says so and draws its list again |
 | missionPanel (J, HUD button) | phase not 'dialog' for the key | Opens the fourth slide-in panel |
 | abandonMission (Abandon in the mission panel, then confirm) | a mission is active, player phase | See Abandon |
 
@@ -479,6 +483,18 @@ Name and level; the brief, with the anchor base named; distance and direction to
 anchor; the timeout in turns; the rewards, marked when a windfall has boosted them; the
 reputation an abandon would cost; "tight" on a Courier; on a locked offer, the reputation
 level it needs. Never the slot's expiration.
+
+Built. `missionRewards(offer)` gives the card and `complete()` the same rewards, and
+`missionAbandonCost(offer)` the card and `forfeit` the same cost. The rewards shown are the
+boosted ones, the xenotech chance as a whole percentage; the windfall mark does not say by
+how many levels. Distance and direction are from the base the ship is docked at: "At this
+base", or the straight hex distance and one of eight compass points as the map is drawn
+(north is up). The brief names the anchor the same way (`missionAnchorText`). The timeout
+shown is `missionTimeout` as the map stands; accept measures it again after setup, so a
+Clean whose setup shatters the way in can start with more turns than its card showed. The reason on a disabled card is `whyNotAccept`'s key, followed by `why_mission_locked` on a
+locked offer when a mission is also active, and the
+withdrawn notice `accept`'s, both worded by `missionRefusalText(why, offer)`
+(`why_mission_locked` names the level needed).
 
 ### What the mission panel shows
 
@@ -497,14 +513,14 @@ points needed for the next level.
 | Withdrawn offer | A line in the offer panel when accept finds nothing left to do |
 | Log lines | Accepted, completed, abandoned, lapsed |
 
-Built so far: the log lines, with a withdrawn offer as one more of them.
+Built so far: the log lines, and the withdrawn offer, which is a line in the offer panel and a log line.
 
 ---
 
 ## §8 Checks
 
 - `test/missions.js` (Node, DOM-free). Built: slot dealing at new game, rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; the template dispatch; toJSON/fromJSON round trip; for Clean, Relieve and Cull against a generated world, identify (an existing target, a setup plan, nothing where there is no room, the map unchanged), setup (hex count, threat sum, shatter bookkeeping) and goalMet (restored, killed, lured out); for Deliver and Courier, identify (a base within reach and never the source, nothing at levels 0 and 1), goalMet (only on the anchor hex) and the timeout of a normal and a tight mission over a lane of known cost and for an anchor at the source; for the lifecycle, a base's slots resolved (levels, missions by base type, no shared mission and anchor, 'none' where nothing is left to offer, the map unchanged), the accept rules (not docked, already active, a level above the ship's, a withdrawn offer, setup and timeout on accept), completion paying every row of the table at the reward level (tight credits, the xenotech chance), and an abandon and a timeout costing the real level's reputation, never past the floor, with the map unchanged.
-- `test/smoke.js`. Built: the save and load comparison includes `missions`; `missionCtx.pathCost` agrees with the ship's move cost; a delivery completed by a real move, a mission lapsing on turn advance, save and load with a mission active, an abandon. Unbuilt: open the offer panel at a base, accept, complete a clear mission.
+- `test/smoke.js`. Built: the save and load comparison includes `missions`; `missionCtx.pathCost` agrees with the ship's move cost; a delivery completed by a real move, a mission lapsing on turn advance, save and load with a mission active, an abandon. The offer panel opened through the Missions button of a starbase and of an outpost: a card per offer with its fields, Accept disabled on a locked offer with the level it needs, an accept that closes the panel and logs, Accept disabled on every card while a mission is active, and a withdrawn offer said on the panel with the list redrawn. Unbuilt: complete a clear mission.
 - `test/text.js` covers the new keys through its existing sweep.
 
 ---

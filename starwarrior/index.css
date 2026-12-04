@@ -30,11 +30,11 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #03050b; }
 #game { display: block; cursor: default; }
 
 /* Shared button look */
-#hud button, .inv-item button, .shop-item button, #dialog-buttons button, #endgame-newgame {
+#hud button, .inv-item button, .shop-item button, .mission-card button, #dialog-buttons button, #endgame-newgame {
     background: var(--well); color: var(--bone); border: 1px solid var(--edge);
     border-radius: 3px; cursor: pointer; font-family: var(--mono);
 }
-#hud button:hover, .inv-item button:hover:not(:disabled), .shop-item button:hover:not(:disabled),
+#hud button:hover, .inv-item button:hover:not(:disabled), .shop-item button:hover:not(:disabled), .mission-card button:hover:not(:disabled),
 #dialog-buttons button:hover, #endgame-newgame:hover { background: #18304a; border-color: var(--energy); }
 
 /* ---- HUD ---- */
@@ -212,7 +212,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #03050b; }
 #dialog-buttons button.primary:hover, #dialog-buttons button.btn-primary:hover { background: rgba(255, 179, 71, 0.18); }
 
 /* Lists of numbers inside dialogs stay monospace */
-.alloc-row, .skill-choice, .shop-item, .train-row { font: 13px/1.5 var(--mono); }
+.alloc-row, .skill-choice, .shop-item, .train-row, .mission-card { font: 13px/1.5 var(--mono); }
 
 /* Stat allocation in dialog */
 .alloc-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
@@ -238,6 +238,21 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #03050b; }
 .shop-item button:disabled { opacity: 0.4; cursor: default; }
 .shop-item[data-detail] { cursor: pointer; }
 .shop-item[data-detail]:hover { background: rgba(255,255,255,0.04); }
+
+/* Mission offer cards in dialog */
+.mission-card { padding: 8px 4px; border-bottom: 1px solid var(--edge-soft); text-align: left; }
+.mission-card .mc-name { color: var(--energy-soft); font-weight: bold; }
+.mission-card .mc-tight { color: var(--warn); }
+.mission-card .mc-brief { color: var(--bone); font: 14px/1.4 var(--serif); }
+.mission-card .mc-facts, .mission-card .mc-abandon { color: var(--dim); font-size: 12px; }
+.mission-card .mc-rewards { color: var(--credits); }
+.mission-card .mc-windfall { color: var(--life); font-weight: bold; }
+.mission-card .mc-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 4px; }
+.mission-card .mc-why { color: var(--warn); font-size: 12px; }
+.mission-card button { padding: 2px 10px; font-size: 11px; white-space: nowrap; }
+.mission-card button:disabled { opacity: 0.4; cursor: default; }
+.mission-notice { color: var(--warn); font: 13px var(--mono); margin-bottom: 8px; }
+.mission-none { color: var(--dim); font: italic 13px var(--serif); }
 
 /* Shop list beacons internally so the inspect pane below stays pinned in view */
 .shop-scroll { max-height: 42vh; overflow-y: auto; }

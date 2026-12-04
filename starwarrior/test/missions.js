@@ -31,7 +31,7 @@ const at = scripts.indexOf('missions/missions.js');
 assert.ok(at > scripts.indexOf('enemies.js') && at < scripts.indexOf('index.js'),
     'missions/missions.js must be listed after enemies.js and before index.js');
 assert.ok(scripts.indexOf('actions.js') > at);
-const g = load(scripts.slice(0, scripts.indexOf('actions.js') + 1), ['say', 'Player', 'ALL_EQUIPMENT', 'OFFER_TURNS', 'EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE',
+const g = load(scripts.slice(0, scripts.indexOf('actions.js') + 1), ['say', 'missionRefusalText', 'Player', 'ALL_EQUIPMENT', 'OFFER_TURNS', 'EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE',
     'CHAOS_SPAWN_POOL', 'SHATTER_RADIUS', 'UNSHATTERED_VERSION', 'UNDISTRESSED_VERSION', 'DISTRESSED_VERSION',
     'CLEAN_RADIUS', 'RELIEVE_RADIUS', 'CULL_RADIUS', 'CLEAN_CHAOS_SHARE', 'hexesInRange', 'hexDistance', 'hexKey',
     'missionTimeout', 'bfsHexes', 'MOVEMENT_COST', 'PLAYER_MP', 'hexNeighbors',
@@ -43,7 +43,7 @@ const { Missions, MISSION_CURVES, MISSION_DEFS, MISSION_TEMPLATES, missionTempla
     RANDOM_TURNS, NONE_TURNS, GameWorld, POI, NUM_CREATURE_TIERS, EnemyManager, SkillAction, TERRAIN, ENEMY_TYPE,
     CHAOS_SPAWN_POOL, SHATTER_RADIUS, UNSHATTERED_VERSION, UNDISTRESSED_VERSION, DISTRESSED_VERSION,
     CLEAN_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEAN_CHAOS_SHARE, hexesInRange, hexDistance, hexKey,
-    missionTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors, Player, ALL_EQUIPMENT, OFFER_TURNS, say } = g;
+    missionTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors, Player, ALL_EQUIPMENT, OFFER_TURNS, say, missionRefusalText } = g;
 
 // Arrays made inside the vm context have another realm's prototype; copy them
 // before a strict deepEqual.
@@ -516,7 +516,7 @@ for (const def of hauls) {
     assert.deepEqual(plain(def.sources), [POI.STARBASE, POI.OUTPOST]);
 }
 assert.deepEqual([deliver.tight, courier.tight], [false, true], 'Courier is the tight one');
-assert.deepEqual(plain({ ...courier, id: deliver.id, nameKey: deliver.nameKey, tight: deliver.tight }), plain(deliver), 'Courier is Deliver but for its name and tight');
+assert.deepEqual(plain({ ...courier, id: deliver.id, nameKey: deliver.nameKey, briefKey: deliver.briefKey, tight: deliver.tight }), plain(deliver), 'Courier is Deliver but for its name, brief and tight');
 
 // ---- identify: another base within reach, never the source; nothing at levels 0 and 1 ----
 const dropoffsFrom = (source, level) => bases.filter(base =>
@@ -715,7 +715,7 @@ for (const base of [starbase, outpost]) {
     const refused = (s, why, what) => {
         const before = mapState() + JSON.stringify(m.toJSON());
         assert.deepEqual(plain(m.accept(starbase, s)), { accepted: false, why }, what);
-        assert.ok(say(why, {}), what + ': the reason is a text key');
+        assert.ok(missionRefusalText(why, s.offer), what + ': the reason is a text key');
         assert.equal(mapState() + JSON.stringify(m.toJSON()), before, what + ': a refused accept changed something');
     };
     // Not docked at the source.

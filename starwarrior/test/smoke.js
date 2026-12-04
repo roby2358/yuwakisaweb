@@ -539,7 +539,7 @@ async function playSeed(seed) {
             });
         }
     }
-    expect(buttonsPressed[G.POI.STARBASE].length === 5 && buttonsPressed[G.POI.OUTPOST].length === 3 && buttonsPressed[G.POI.HERMITAGE].length >= 3,
+    expect(buttonsPressed[G.POI.STARBASE].length === 6 && buttonsPressed[G.POI.OUTPOST].length === 4 && buttonsPressed[G.POI.HERMITAGE].length >= 3,
         'the settlement dialogs offered ' + JSON.stringify(buttonsPressed));
     const derelict = nearestPoi(G.POI.DERELICT);
     if (derelict) {
@@ -758,6 +758,113 @@ async function playSeed(seed) {
     });
     expect(turnsPlayed >= MIN_TURNS, 'only ' + turnsPlayed + ' turns were played');
     for (const type of enemyTypes) expect(seenEnemies.has(type), 'enemy type ' + type + ' never took the field');
+
+    // ---- The mission offer panel, through the base dialogs' own Missions button ----
+    step = 'mission offers';
+    const missionsLabel = g("say('btn_missions', {})");
+    const acceptButtons = () => $('dialog-body').querySelectorAll('button[data-accept]');
+    // Docks at the base and opens its offer panel with every slot waiting to be worked out.
+    async function openOffers(poi) {
+        clearEnemiesNear(poi.q, poi.r, 4);
+        await teleport(poi.q, poi.r);
+        if (!dialogOpen()) press('end-turn');
+        for (const slot of G.missions.slotsAt(poi)) { slot.state = 'random'; delete slot.offer; }
+        const button = dialogButtons().find(b => b.textContent === missionsLabel) || fail('the ' + poi.type + ' dialog has no Missions button');
+        dom.click(button);
+        expect(dialogOpen() && dialogTitle().includes(missionsLabel), 'the Missions button of a ' + poi.type + ' opened "' + dialogTitle() + '"');
+        check();
+    }
+    function expectCards(poi) {
+        const cards = $('dialog-body').querySelectorAll('.mission-card');
+        const offers = G.missions.slotsAt(poi).filter(s => s.state === 'offer');
+        expect(cards.length > 0 && cards.length === offers.length, 'the ' + poi.type + ' panel shows ' + cards.length + ' cards for ' + offers.length + ' offers');
+        expect(G.missions.slotsAt(poi).every(s => s.state !== 'random'), 'opening the panel left a slot of the ' + poi.type + ' not worked out');
+        cards.forEach((card, i) => {
+            const text = card.textContent;
+            const title = g("say('mission_card_title', { mission: say('" + g('MISSION_DEFS')[offers[i].offer.missionId].nameKey + "', {}), level: " + offers[i].offer.level + " })");
+            const shown = [title, ' turns', 'reputation', 'SP', '% xenotech'];
+            for (const part of shown) expect(text.includes(part), 'an offer card lacks "' + part + '": ' + text.replace(/\s+/g, ' '));
+            expect(card.querySelector('button[data-accept]'), 'an offer card has no Accept button');
+        });
+        return offers;
+    }
+    const offerBases = [G.POI.STARBASE, G.POI.OUTPOST].map(nearestPoi);
+    const clearIdentifyAt = g('MISSION_TEMPLATES').clear.identifyAt;
+    const reputationKept = G.missions.reputation;
+    g('missions').active = null;
+    await playTurn('mission offers at a starbase', async () => {
+        const starbase = offerBases[0];
+        // A new ship is offered levels 0 and 1 and can take only level 0: open until both kinds are on the list.
+        G.missions.reputation = 0;
+        let offers = [];
+        for (let i = 0; !(offers.some(s => s.offer.level === 0) && offers.some(s => s.offer.level === 1)); i++) {
+            expect(i < 40, 'the starbase never offered both a level 0 and a level 1 mission');
+            if (dialogOpen()) dom.click(dialogButtons()[0]);      // Done
+            expect(G.phase === 'player' && G.player.mp > 0, 'Done on the offer panel cost the turn');
+            await openOffers(starbase);
+            offers = expectCards(starbase);
+        }
+        const buttons = acceptButtons();
+        offers.forEach((slot, i) => {
+            const card = buttons[i].closest('.mission-card');
+            expect(buttons[i].disabled === (slot.offer.level > 0), 'Accept on a level ' + slot.offer.level + ' offer is ' + (buttons[i].disabled ? 'disabled' : 'enabled') + ' at reputation level 0');
+            if (buttons[i].disabled) expect(card.querySelector('.mc-why').textContent.includes('level 1'), 'a locked card does not name the level it needs: ' + card.querySelector('.mc-why').textContent);
+            expect(!!card.querySelector('.mc-windfall') === (slot.offer.rewardLevel > slot.offer.level), 'the windfall mark is wrong on a card of level ' + slot.offer.level + ', reward level ' + slot.offer.rewardLevel);
+        });
+        const taken = offers.findIndex(s => s.offer.level === 0);
+        const takenOffer = offers[taken].offer;
+        const logLines = $('combat-log').children.length;
+        dom.click(buttons[taken]);
+        expect(!dialogOpen() && G.phase === 'player', 'Accept did not close the offer panel');
+        expect(G.missions.active && G.missions.active.missionId === takenOffer.missionId && G.missions.active.sourcePoiId === starbase.id, 'Accept did not start the mission');
+        expect($('combat-log').children.length > logLines, 'accepting a mission logged nothing');
+        check();
+        // The rest: every Accept is disabled, with the reason on the card.
+        const active = g("say('why_mission_active', {})");
+        for (const poi of offerBases) {
+            for (let i = 0; i === 0 || acceptButtons().length === 0; i++) {
+                expect(i < 40, 'the ' + poi.type + ' never had an offer to show');
+                if (dialogOpen()) dom.click(dialogButtons()[0]);
+                await openOffers(poi);
+                if (acceptButtons().length === 0) expect($('dialog-body').textContent.includes(g("say('mission_none_on_offer', {})")), 'an empty offer panel does not say so');
+            }
+            const shownOffers = expectCards(poi);
+            const shownButtons = Array.from(acceptButtons());
+            for (const [i, button] of shownButtons.entries()) {
+                const whyText = button.closest('.mission-card').querySelector('.mc-why').textContent;
+                const offer = shownOffers[i].offer;
+                expect(button.disabled, 'Accept is enabled at the ' + poi.type + ' while a mission is active');
+                expect(whyText.startsWith(active), 'a card at the ' + poi.type + ' does not say a mission is active');
+                // A locked offer still names the level it needs.
+                expect((whyText !== active) === (offer.level > 0) && (offer.level === 0 || whyText.includes('level ' + offer.level)), 'a level ' + offer.level + ' card says "' + whyText + '" while a mission is active');
+                expect(dom.click(button) === 0, 'a disabled Accept took a click');
+            }
+            dom.click(dialogButtons()[0]);
+        }
+    });
+    // A withdrawn offer: accept finds nothing left to do, says so on the panel and the list is drawn again.
+    await playTurn('a withdrawn offer', async () => {
+        const starbase = offerBases[0];
+        g('missions').active = null;
+        G.missions.reputation = 0;
+        let level0 = -1;
+        for (let i = 0; level0 < 0; i++) {
+            expect(i < 40, 'the starbase never offered a level 0 mission');
+            if (dialogOpen()) dom.click(dialogButtons()[0]);
+            await openOffers(starbase);
+            level0 = G.missions.slotsAt(starbase).filter(s => s.state === 'offer').findIndex(s => s.offer.level === 0);
+        }
+        const before = acceptButtons().length;
+        g('MISSION_TEMPLATES').clear.identifyAt = g('(() => null)');
+        dom.click(acceptButtons()[level0]);
+        g('MISSION_TEMPLATES').clear.identifyAt = clearIdentifyAt;
+        expect(dialogOpen() && G.missions.active === null, 'a withdrawn offer was accepted or closed the panel');
+        expect(inDialog('.mission-notice') && inDialog('.mission-notice').textContent === g("say('why_mission_withdrawn', {})"), 'the panel does not say the offer was withdrawn');
+        expect(acceptButtons().length === before - 1, 'the list was not drawn again without the withdrawn offer');
+        check();
+    });
+    g('missions').active = null;
+    G.missions.reputation = reputationKept;
 
     // ---- Missions: the goal check and the timeout run from the real handlers ----
     // (test/missions.js covers the rules; this is the wiring into index.js.)

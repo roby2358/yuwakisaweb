@@ -392,8 +392,8 @@ within POI_MIN_DIST of an earlier POI; a type that runs out of room places fewer
 
 | Type | On placement | Purpose |
 |---|---|---|
-| Starbase | shopItems = STARBASE_XENOTECH_STOCK xenotech + STARBASE_STANDARD_STOCK standard | Full rest, Outfitter and Broker, Train, first-visit SP. |
-| Outpost | shopItems = OUTPOST_STOCK standard | Half rest, outfitter, pods. |
+| Starbase | shopItems = STARBASE_XENOTECH_STOCK xenotech + STARBASE_STANDARD_STOCK standard | Full rest, Outfitter and Broker, Train, Missions, first-visit SP. |
+| Outpost | shopItems = OUTPOST_STOCK standard | Half rest, outfitter, Missions, pods. |
 | Derelict | derelictState 'new'; terrain → Derelict | Stir creatures, then loot. Never spent. |
 | Rift | closed false; terrain → Rift; gets a Rift Guardian and crawlers | Spawns chaos until sealed. |
 | Maw | closed false; terrain → Maw; gets the Unraveler | Spawns chaos until sealed. Final seal. |
@@ -957,13 +957,14 @@ count in Numbers), 1 xenotech item.
 first visit to this starbase: gainSP(1)
 Rest: hp, energy = max; mp = 0
 Outfitter / Broker: shop (Done: mp = 0); Train: Train dialog (Done: mp = 0); Leave: free
+Missions: the base's mission offers (missions/ONTOLOGY.md "Opening the offer panel"); free
 ```
 
 ### Outpost visit and Field Repairs [D]
 ```
 outpost entry: chance(OUTPOST_POD_CHANCE) a supply pod (credits in POD_CREDITS) lands on an adjacent hex
 Rest: heal floor(maxHP × OUTPOST_REST_FRACTION) hp and en likewise; mp = 0
-Outfitter: standard shop; Leave: free
+Outfitter: standard shop; Missions: the base's mission offers, free; Leave: free
 Field Repairs skill (non-POI hex, not distressed): pod chance on self, rest with fraction 1 / effectStrength
 every rest caps hp and en at their maximums and logs the amounts
 ```
@@ -1323,12 +1324,13 @@ formalized from the code]
 | cancelTargeting (right-click, Esc, click outside set) | targeting set | targeting = null | |
 | endTurn / hexAction (Space, E, End Turn button) | phase 'player', not over | on a POI hex with a dialog (`POI_DIALOGS`): re-open it; else end turn | save; enemy phase |
 | dismissOverlay (click, Space, Esc) | threat overlay or world map shown | hides it | |
-| starbase: Rest / Outfitter / Broker / Train / Leave | on a starbase | see Starbase visit | Rest: mp = 0 |
-| outpost: Rest / Outfitter / Leave | on an outpost | see Outpost visit | Rest: mp = 0 |
+| starbase: Rest / Outfitter / Broker / Train / Missions / Leave | on a starbase | see Starbase visit | Rest: mp = 0 |
+| outpost: Rest / Outfitter / Missions / Leave | on an outpost | see Outpost visit | Rest: mp = 0 |
 | hermitage: Learn / Rest / Train / Leave | on a hermitage; Learn only when a lesson is offered | see Hermitage visit | Learn, Rest: mp = 0; Leave: free |
 | derelict: Search / Leave / Continue | on a derelict, none within DERELICT_CLEAR_RADIUS | see Derelict search | may spawn; mp = 0 |
 | shop: Buy item / Buy skill / Sell / Sell All / Done | shop open, credits ≥ price | see Shops | Done: mp = 0 |
 | train: → / ← / Done | Train open | see Train | Done: mp = 0 |
+| missions: Accept / Done | offer panel open (the Missions button of a starbase or outpost); Accept: no active mission, offer level not above the ship's reputation level | works out the base's 'random' slots and lists its offers; Accept starts the mission and closes the panel (`missions/ONTOLOGY.md` "Accept") | free; a withdrawn offer says so and the list redraws |
 | level-up: + stat / Done | statPoints > 0 for + | stat +1, statPoints −1; clamp HP/EN | |
 | character panel: + stat | statPoints > 0 | same as level-up + | |
 | skill choice: pick | Signal Trawl offer open | learnSkill (latent) | |

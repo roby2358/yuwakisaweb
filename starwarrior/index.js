@@ -2379,6 +2379,12 @@ function toggleCollapse() {
 // DIALOGS
 // ================================================================
 
+// Hides the dialog and hands the turn back to the player.
+function closeDialog() {
+    document.getElementById('dialog-overlay').classList.add('hidden');
+    changePhase('player');
+}
+
 function showDialog(title, bodyHtml, buttons) {
     changePhase('dialog');
     const overlay = document.getElementById('dialog-overlay');
@@ -2393,8 +2399,7 @@ function showDialog(title, bodyHtml, buttons) {
         btn.textContent = label;
         if (cls) btn.className = cls;
         btn.addEventListener('click', () => {
-            overlay.classList.add('hidden');
-            changePhase('player');
+            closeDialog();
             if (action) action();
             render();
             updateHUD();
@@ -2419,8 +2424,8 @@ function showOnceDialog(key, title, bodyHtml, buttons) {
 
 // Per-settlement text and the credits a restored settlement offers, keyed by POI type.
 const SETTLEMENTS = {
-    [POI.STARBASE]:   { titleKey: 'title_starbase',   gratitudeKey: 'gratitude_starbase',   rewardKey: 'log_reward_starbase',   reward: [5, 20] },
-    [POI.OUTPOST]: { titleKey: 'title_outpost', gratitudeKey: 'gratitude_outpost', rewardKey: 'log_reward_outpost', reward: [1, 10] }
+    [POI.STARBASE]:   { titleKey: 'title_starbase',   nameKey: 'word_starbase', gratitudeKey: 'gratitude_starbase',   rewardKey: 'log_reward_starbase',   reward: [5, 20] },
+    [POI.OUTPOST]: { titleKey: 'title_outpost', nameKey: 'word_outpost', gratitudeKey: 'gratitude_outpost', rewardKey: 'log_reward_outpost', reward: [1, 10] }
 };
 
 function offerSettlementReward(originHexes) {
@@ -2468,6 +2473,7 @@ function showStarbaseDialog(poi) {
         { label: say('btn_outfitter', {}), action: () => showShopDialog(poi, 'weapon') },
         { label: say('btn_broker', {}), action: () => showShopDialog(poi, 'xenotech') },
         { label: say('btn_train', {}), action: () => showTrainDialog() },
+        { label: say('btn_missions', {}), action: () => showMissionsDialog(poi, '') },
         { label: say('btn_leave', {}) }
     ]);
 }
@@ -2536,6 +2542,7 @@ function showOutpostDialog(poi) {
     showVerticalDialog(say(SETTLEMENTS[POI.OUTPOST].titleKey, { symbol: POI_SYMBOLS[POI.OUTPOST] }), say('outpost_intro', {}), [
         { label: say('btn_rest', {}), cls: 'primary', action: () => { restByFraction(OUTPOST_REST_FRACTION); } },
         { label: say('btn_outfitter', {}), action: () => showShopDialog(poi, 'weapon') },
+        { label: say('btn_missions', {}), action: () => showMissionsDialog(poi, '') },
         { label: say('btn_leave', {}) }
     ]);
 }
@@ -2948,6 +2955,74 @@ function trainInfoHtml(skillId) {
         + `<div class="ti-desc">${def.desc}</div>${vals}`;
 }
 
+// ---- Mission offers (missions/ONTOLOGY.md "Opening the offer panel", "What an offer card shows") ----
+
+// The eight compass points as text keys, clockwise from east (screen y grows southward).
+const COMPASS_KEYS = ['dir_e', 'dir_se', 'dir_s', 'dir_sw', 'dir_w', 'dir_nw', 'dir_n', 'dir_ne'];
+function compassDirection(from, to) {
+    const a = hexToPixel(from.q, from.r), b = hexToPixel(to.q, to.r);
+    const octant = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 4));
+    return say(COMPASS_KEYS[(octant + COMPASS_KEYS.length) % COMPASS_KEYS.length], {});
+}
+
+// Where an offer's anchor base lies from the base `poi` offering it: its name
+// for the brief and the card's distance-and-direction line.
+function missionAnchorText(poi, offer) {
+    const base = say(SETTLEMENTS[missionAnchorPoi(world, offer).type].nameKey, {});
+    const distance = hexDistance(poi.q, poi.r, offer.anchor.q, offer.anchor.r);
+    if (distance === 0) return { name: say('mission_anchor_here', { base }), where: say('mission_card_here', {}) };
+    const direction = compassDirection(poi, offer.anchor);
+    const hexes = sayCount(distance, { one: 'word_hex', many: 'word_hexes' }, {});
+    return { name: say('mission_anchor_away', { base, direction }), where: say('mission_card_away', { distance, hexes, direction }) };
+}
+
+// One offer of the base `poi` as a card; `index` is its place among the base's offers.
+function missionCardHtml(poi, offer, index) {
+    const def = MISSION_DEFS[offer.missionId];
+    const anchor = missionAnchorText(poi, offer);
+    const rewards = missionRewards(offer);
+    const why = missions.whyNotAccept(poi, offer);
+    const tight = def.tight ? ` <span class="mc-tight">${say('mission_card_tight', {})}</span>` : '';
+    const windfall = offer.rewardLevel > offer.level ? ` <span class="mc-windfall">${say('mission_card_windfall', {})}</span>` : '';
+    // Every reason that holds: a locked offer names the level it needs even while a mission is active.
+    const whys = new Set([why, missions.canAccept(offer.level) ? null : 'why_mission_locked'].filter(Boolean));
+    const reason = [...whys].map(key => missionRefusalText(key, offer)).join(' ');
+    return `<div class="mission-card">
+        <div><span class="mc-name">${say('mission_card_title', { mission: say(def.nameKey, {}), level: offer.level })}</span>${tight}</div>
+        <div class="mc-brief">${say(def.briefKey, { anchor: anchor.name })}</div>
+        <div class="mc-facts">${anchor.where} · ${say('mission_card_timeout', { turns: missionTimeout(missionCtx, offer, poi) })}</div>
+        <div class="mc-rewards">${say('mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp, chance: Math.round(rewards.xenotechChance * 100) })}${windfall}</div>
+        <div class="mc-abandon">${say('mission_card_abandon', { reputation: missionAbandonCost(offer) })}</div>
+        <div class="mc-foot"><span class="mc-why">${reason}</span><button data-accept="${index}" ${why ? 'disabled' : ''}>${say('btn_accept', {})}</button></div>
+    </div>`;
+}
+
+// The offers of the base the ship is docked at, each with an Accept button.
+// Opening it works out the base's 'random' slots. `notice` is a line shown
+// above the list ('' for none): a withdrawn offer says so there. Reading the
+// offers and accepting one are free; Done leaves MP alone.
+function showMissionsDialog(poi, notice) {
+    const slots = missions.offersAt(poi);
+    let body = notice ? `<div class="mission-notice">${notice}</div>` : '';
+    if (slots.length === 0) body += `<div class="mission-none">${say('mission_none_on_offer', {})}</div>`;
+    body += '<div class="shop-scroll">' + slots.map((slot, i) => missionCardHtml(poi, slot.offer, i)).join('') + '</div>';
+    showDialog(say('title_missions', { symbol: POI_SYMBOLS[poi.type] }), body, [{ label: say('btn_done', {}) }]);
+    document.getElementById('dialog-box').classList.add('dialog-wide');
+
+    document.getElementById('dialog-body').querySelectorAll('button[data-accept]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const slot = slots[parseInt(btn.dataset.accept)];
+            const offer = slot.offer;
+            const result = missions.accept(poi, slot);
+            // Refused: the offer was withdrawn (accept rolled its slot), so the list is drawn again.
+            if (!result.accepted) { showMissionsDialog(poi, missionRefusalText(result.why, offer)); return; }
+            closeDialog();
+            render();
+            checkEndTurn();
+        });
+    });
+}
+
 let lastTrainSkill = null;
 
 // Train panel: learned skills as a dual list — latent (left) vs trained (right,
@@ -3177,8 +3252,7 @@ function showSkillChoiceDialog() {
         el.addEventListener('click', () => {
             const skillId = el.dataset.skill;
             learnSkill(skillId);
-            document.getElementById('dialog-overlay').classList.add('hidden');
-            changePhase('player');
+            closeDialog();
             logCombat(say('log_learned', { skill: SKILLS[skillId].name }), 'log-info');
             render();
             updateHUD();

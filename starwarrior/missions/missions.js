@@ -55,8 +55,8 @@ const SLOT_STATE = { NONE: 'none', RANDOM: 'random', OFFER: 'offer' };
 const SLOT_TURNS = { [SLOT_STATE.NONE]: NONE_TURNS, [SLOT_STATE.RANDOM]: RANDOM_TURNS, [SLOT_STATE.OFFER]: OFFER_TURNS };
 
 // ---- Mission data and template dispatch ----
-// MISSION_DEFS: id -> { id, nameKey, template, sources, params, tight } (the
-// panels add briefKey with their text).
+// MISSION_DEFS: id -> { id, nameKey, briefKey, template, sources, params, tight }
+// (briefKey: the offer card's brief, which takes {anchor}, the anchor base named).
 // MISSION_TEMPLATES: template name -> {
 //   identify(ctx, def, poi, level): { anchor: {q, r}, anchorPoiId, needsSetup }, or
 //     null when the base `poi` has nothing to offer; changes nothing on the map
@@ -240,11 +240,11 @@ MISSION_TEMPLATES.clear = {
     },
 };
 
-MISSION_DEFS.clean = { id: 'clean', nameKey: 'mission_clean', template: 'clear', sources: BASE_POI_TYPES, tight: false,
+MISSION_DEFS.clean = { id: 'clean', nameKey: 'mission_clean', briefKey: 'mission_brief_clean', template: 'clear', sources: BASE_POI_TYPES, tight: false,
     params: { filter: CLEAR_FILTERS.shattered, radius: CLEAN_RADIUS, anchors: BASE_POI_TYPES } };
-MISSION_DEFS.relieve = { id: 'relieve', nameKey: 'mission_relieve', template: 'clear', sources: BASE_POI_TYPES, tight: false,
+MISSION_DEFS.relieve = { id: 'relieve', nameKey: 'mission_relieve', briefKey: 'mission_brief_relieve', template: 'clear', sources: BASE_POI_TYPES, tight: false,
     params: { filter: CLEAR_FILTERS.enemies, radius: RELIEVE_RADIUS, anchors: BASE_POI_TYPES } };
-MISSION_DEFS.cull = { id: 'cull', nameKey: 'mission_cull', template: 'clear', sources: [POI.OUTPOST], tight: false,
+MISSION_DEFS.cull = { id: 'cull', nameKey: 'mission_cull', briefKey: 'mission_brief_cull', template: 'clear', sources: [POI.OUTPOST], tight: false,
     params: { filter: CLEAR_FILTERS.peakFauna, radius: CULL_RADIUS, anchors: [POI.OUTPOST] } };
 
 // ---- Haul template (missions/ONTOLOGY.md §4 "Haul template") ----
@@ -270,10 +270,36 @@ MISSION_TEMPLATES.haul = {
     },
 };
 
-MISSION_DEFS.deliver = { id: 'deliver', nameKey: 'mission_deliver', template: 'haul', sources: BASE_POI_TYPES, tight: false, params: {} };
-MISSION_DEFS.courier = { ...MISSION_DEFS.deliver, id: 'courier', nameKey: 'mission_courier', tight: true };
+MISSION_DEFS.deliver = { id: 'deliver', nameKey: 'mission_deliver', briefKey: 'mission_brief_deliver', template: 'haul', sources: BASE_POI_TYPES, tight: false, params: {} };
+MISSION_DEFS.courier = { ...MISSION_DEFS.deliver, id: 'courier', nameKey: 'mission_courier', briefKey: 'mission_brief_courier', tight: true };
 
 const missionName = mission => say(MISSION_DEFS[mission.missionId].nameKey, {});
+
+// The base a mission or an offer is anchored on.
+const missionAnchorPoi = (world, offer) => world.pois.find(p => p.id === offer.anchorPoiId);
+
+// The text of a reason whyNotAccept or accept gave for an offer, filled from
+// the offer (why_mission_locked names the level it needs).
+const missionRefusalText = (why, offer) => say(why, textVarsFrom(why, offer));
+
+// What a mission or an offer pays on completion, at its reward level:
+// { credits, reputation, sp, xenotechChance }. A tight mission pays more credits.
+function missionRewards(offer) {
+    const L = offer.rewardLevel;
+    const creditsFactor = MISSION_DEFS[offer.missionId].tight ? TIGHT_CREDITS_FACTOR : 1;
+    return {
+        credits: Math.round(MISSION_CURVES.rewardCredits(L) * creditsFactor),
+        reputation: MISSION_CURVES.rewardReputation(L),
+        sp: MISSION_CURVES.rewardSP(L),
+        xenotechChance: MISSION_CURVES.rewardXenotechChance(L),
+    };
+}
+
+// The reputation an abandon or a lapse costs: the reward reputation of the
+// mission's real level, whatever a windfall added to its rewards.
+function missionAbandonCost(offer) {
+    return MISSION_CURVES.rewardReputation(offer.level);
+}
 
 class Missions {
     constructor(ctx) {
@@ -387,8 +413,7 @@ class Missions {
 
         const ctx = this.ctx;
         const template = missionTemplate(offer.missionId);
-        const anchorBase = ctx.world.pois.find(p => p.id === offer.anchorPoiId);
-        const found = template.identifyAt(ctx, MISSION_DEFS[offer.missionId], anchorBase, offer.level);
+        const found = template.identifyAt(ctx, MISSION_DEFS[offer.missionId], missionAnchorPoi(ctx.world, offer), offer.level);
         if (!found) {
             this.rollSlot(slot);
             ctx.logCombat(say('why_mission_withdrawn', {}), 'log-info');
@@ -421,15 +446,8 @@ class Missions {
     complete() {
         const mission = this.active;
         const { player, victory } = this.ctx;
-        const L = mission.rewardLevel;
-        const creditsFactor = MISSION_DEFS[mission.missionId].tight ? TIGHT_CREDITS_FACTOR : 1;
-        const reward = {
-            mission,
-            credits: Math.round(MISSION_CURVES.rewardCredits(L) * creditsFactor),
-            reputation: MISSION_CURVES.rewardReputation(L),
-            sp: MISSION_CURVES.rewardSP(L),
-            item: Rando.bool(MISSION_CURVES.rewardXenotechChance(L)) ? rollXenotechItem() : null,
-        };
+        const { credits, reputation, sp, xenotechChance } = missionRewards(mission);
+        const reward = { mission, credits, reputation, sp, item: Rando.bool(xenotechChance) ? rollXenotechItem() : null };
         player.credits += reward.credits;
         victory.creditsCollected += reward.credits;
         this.addReputation(reward.reputation);
@@ -462,7 +480,7 @@ class Missions {
     forfeit(logKey) {
         const mission = this.active;
         const before = this.reputation;
-        this.addReputation(-MISSION_CURVES.rewardReputation(mission.level));
+        this.addReputation(-missionAbandonCost(mission));
         this.active = null;
         const reputationLost = before - this.reputation;
         this.ctx.logCombat(say(logKey, { mission: missionName(mission), reputation: reputationLost }), 'log-info');

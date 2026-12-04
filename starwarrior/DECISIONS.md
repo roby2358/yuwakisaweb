@@ -808,6 +808,45 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — Mission offer panel built: the Missions button of a starbase or outpost
+
+`showStarbaseDialog` and `showOutpostDialog` in index.js gained a Missions button, which
+opens `showMissionsDialog(poi, notice)`: a wide dialog listing the base's offers as cards
+(`missionCardHtml`), each with an Accept button, and one Done button. Opening it calls
+`missions.offersAt(poi)`, so the base's 'random' slots are worked out there. Accept calls
+`missions.accept(poi, slot)`; an accepted mission closes the panel and is logged, a
+withdrawn offer draws the panel again with the reason above the list. With this a mission
+can be taken in play for the first time. `missions/missions.js` gained
+`missionRewards(offer)` and `missionAbandonCost(offer)`, which the card shares with
+`complete()` and `forfeit`, `missionAnchorPoi`, `missionRefusalText(why, offer)` and a
+`briefKey` on every MissionDef. index.js gained `closeDialog()` (taken out of
+`showDialog` and the skill choice dialog with no change in behaviour), `compassDirection`
+and `missionAnchorText`, and a `nameKey` on each `SETTLEMENTS` entry. text.js gained the
+button, the panel title, the card lines, five briefs, the eight compass points and the
+words for the two base types; `why_mission_locked` changed from "Above your reputation
+level." to naming the level needed. index.css gained the card styles. No save shape
+changed, so SAVE_VERSION stays. `test/smoke.js` opens the panel through the Missions
+button of a starbase and of an outpost, reads the cards, accepts one, finds Accept disabled
+on the rest and on a locked offer, and forces a withdrawn offer.
+
+Calls the build made where the mission system's ONTOLOGY was silent: opening the panel,
+Done and Accept cost no MP, unlike Done on a shop or on Train; the Accept buttons sit on
+the cards and the dialog's own row holds only Done; distance is the straight hex distance
+from the base the ship is docked at, not the route the timeout is measured over, and
+direction is one of eight compass points taken from the angle on the drawn map; an anchor
+at the source reads "At this base" and is named "this starbase" in the brief, any other
+"the outpost to the north-east"; the timeout on a card is worked out when the card is
+drawn and not kept on the offer, so accept, which measures after setup, can give a Clean
+more turns than its card showed; the rewards shown are the boosted ones, with a "Windfall"
+mark that does not say by how many levels, and the xenotech chance as a whole percentage;
+a card that cannot be accepted for both reasons shows both, the active mission first, so a
+locked offer names the level it needs whatever else holds; the briefs are one placeholder variant
+each, of the narration kind, with `{anchor}` as their only placeholder; and a withdrawn
+offer is said twice, on the panel and in the log. The mission system's ONTOLOGY marks the
+offer panel built and the mission panel, the reward panel, the lapse notice and the
+markers unbuilt; the main ONTOLOGY (the POI table, the starbase and outpost visits, the
+commands table), DYNAMICS.md (the POI table) and CLAUDE.md were updated.
+
 ### 2026-12-04 — Mission lifecycle built: offers, accept, goal check, complete, abandon, timeout
 
 The `Missions` class in `missions/missions.js` gained `isDocked`, `offersAt(poi)` and
