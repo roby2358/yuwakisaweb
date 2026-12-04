@@ -1,24 +1,3 @@
-Priority:   48
-Status: ToDo
-ID: missionsmoke-5cjx
-Created: 2026-12-04T08:16:38Z
-Updated: 2026-12-04T08:16:38Z
-
-Extend the whole-game smoke run to play missions end to end, and close any gaps the other mission tasks left in the checks.
-
-Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. Its "Checks" section lists what the smoke run should cover. This assumes the mission system is built: missions/missions.js, the offer panel at starbases and outposts, the active mission panel, and the reward and lapse dialogs.
-
-Do, in test/smoke.js, through the real input handlers:
-- open the offer panel at a starbase and an outpost;
-- accept and complete one clear mission (Clean, by restoring) and one haul mission (Deliver; raise reputation in the test as needed, since haul missions start at level 2);
-- abandon a mission; let another lapse by advancing turns;
-- save and load with a mission active and check it survives, with its marker and its panel contents;
-- confirm an offer one level above the ship's reputation cannot be accepted;
-- include the mission numbers (reputation, the active mission's fields) in the smoke run's NaN/undefined sweep.
-Run it on at least seeds 1, 2 and 3.
-
-Done when: node test/smoke.js, node test/smoke.js 2 3 and every other node test/*.js check pass, and CLAUDE.md's description of the smoke run mentions missions.
-----
 Priority:   40
 Status: ToDo
 ID: derelictend-btjb

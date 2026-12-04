@@ -11,6 +11,8 @@
 // fires a weapon of every xenotech special while wearing every armor and
 // device special, casts every skill in SKILLS with each kind of enemy
 // alongside, and ends each turn through the full enemy and spawn phases. It
+// takes a Clear mission and a Deliver through their cards' Accept buttons and
+// plays each through to its reward dialog,
 // then saves and loads, seals a rift and the Maw, claims the RETURN beacon,
 // wins by RETURN, starts again and dies.
 //
@@ -44,6 +46,8 @@ const DEFAULT_SEEDS = [1];
 const MIN_TURNS = 30;
 const OPEN_SPACE_SEARCH = 20;    // how far the script looks for plain open space to stand on
 const SETTLE_LIMIT = 200000;     // timer callbacks one settle() may run before it calls the game stuck
+// The numbers an active mission carries (missions/ONTOLOGY.md, the Mission record).
+const ACTIVE_MISSION_NUMBERS = ['level', 'rewardLevel', 'wording', 'anchor.q', 'anchor.r', 'anchorPoiId', 'sourcePoiId', 'timeoutTurn'];
 
 function mulberry32(seed) {
     let a = seed >>> 0;
@@ -111,6 +115,14 @@ async function playSeed(seed) {
             expect(p.hp >= 0 && p.energy >= 0 && p.mp >= 0, 'negative vitals: hp ' + p.hp + ', energy ' + p.energy + ', mp ' + p.mp);
             expect(p.hp <= p.maxHP() && p.energy <= p.maxEnergy(), 'vitals above their maximum: hp ' + p.hp + '/' + p.maxHP() + ', energy ' + p.energy + '/' + p.maxEnergy());
         }
+        const m = G.missions;
+        if (m) {
+            expect(Number.isFinite(m.reputation), 'missions.reputation is ' + m.reputation);
+            if (m.active) {
+                const numbers = { ...m.active, 'anchor.q': m.active.anchor.q, 'anchor.r': m.active.anchor.r };
+                for (const field of ACTIVE_MISSION_NUMBERS) expect(Number.isFinite(numbers[field]), 'missions.active.' + field + ' is ' + numbers[field]);
+            }
+        }
         for (const el of [dom.document.body, ...dom.document.body.descendants()]) {
             const own = el.childNodes.filter(n => typeof n === 'string').join(' ') + ' ' + [...el.attrs.values()].join(' ');
             const bad = /NaN|undefined/.exec(own);
@@ -154,7 +166,11 @@ async function playSeed(seed) {
     // pick the first skill of a skill choice, else press the last button
     // (Leave / Done / Continue / OK).
     async function closeDialogs() {
-        for (let i = 0; dialogOpen(); i++) {
+        await closeDialogsUntil(() => false);
+    }
+    // The same, stopping at a dialog the caller wants to read (or when none is left).
+    async function closeDialogsUntil(wanted) {
+        for (let i = 0; dialogOpen() && !wanted(); i++) {
             expect(i < 30, 'dialogs keep opening: "' + dialogTitle() + '"');
             const statBtn = inDialog('button[data-stat]');
             for (let n = 0; statBtn && G.player.statPoints > 0; n++) {
@@ -806,6 +822,80 @@ async function playSeed(seed) {
         expect(briefs().join('|') === before.join('|'), 'drawing the offer list again reworded a brief: ' + before.join('|') + ' -> ' + briefs().join('|'));
         return offers;
     }
+    // Opens the base's panel, its slots dealt afresh each time, until it lists an offer that suits.
+    // Returns that offer and its place on the list.
+    async function openOffersUntil(poi, suits, what) {
+        for (let i = 0; ; i++) {
+            expect(i < 40, 'the ' + poi.type + ' never offered ' + what);
+            if (dialogOpen()) dom.click(dialogButtons()[0]);      // Done
+            await openOffers(poi);
+            const offers = G.missions.slotsAt(poi).filter(s => s.state === SLOT_STATE.OFFER).map(s => s.offer);
+            const index = offers.findIndex(suits);
+            if (index >= 0) return { offer: offers[index], index };
+        }
+    }
+    const plain = html => html.replace(/<[^>]+>/g, '');      // prose as textContent gives it
+    // The rewards line an offer's card should carry: the reward level's amounts, with the item wording when a xenotech item comes too.
+    const cardRewardsLine = offer => {
+        const rewards = g('missionRewards')(offer);
+        return g('say')(rewards.xenotech ? 'mission_card_rewards_item' : 'mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp });
+    };
+    const panelText = () => $('mission-active').textContent.replace(/\s+/g, ' ');
+    const rewardTitle = g("say('title_mission_complete', {})");
+    const rewardShown = () => dialogOpen() && G.phase === 'dialog' && dialogTitle() === rewardTitle;
+    // What a mission's rewards are counted against.
+    const holdings = () => ({ credits: G.player.credits, sp: G.player.sp, items: G.player.inventory.length, reputation: G.missions.reputation });
+    // Missions.complete is the one place a reward is paid. Each call is noted with what the ship held just
+    // before and just after it, so what the finishing action found by itself (a kill's credits, a drop, a
+    // level's skill point) is not taken for reward.
+    const completions = [];
+    g('(watch => { const complete = Missions.prototype.complete; Missions.prototype.complete = function () { return watch(() => complete.call(this)); }; })')(pay => {
+        const had = holdings();
+        const reward = pay();
+        completions.push({ had, now: holdings(), reward });
+        return reward;
+    });
+    // Presses Accept on the card at this place on the open list. Returns the rewards the card shows.
+    function acceptOffer(poi, { offer, index }) {
+        const button = acceptButtons()[index];
+        const rewards = g('missionRewards')(offer);
+        expect(button.closest('.mission-card').querySelector('.mc-rewards').textContent === cardRewardsLine(offer), 'the card of the ' + offer.missionId + ' offer does not show its rewards');
+        expect(!button.disabled, 'Accept is disabled on a level ' + offer.level + ' ' + offer.missionId + ' at reputation ' + G.missions.reputation);
+        dom.click(button);
+        expect(!dialogOpen() && G.phase === 'player', 'Accept did not close the offer panel');
+        const active = G.missions.active;
+        expect(active && active.missionId === offer.missionId && active.anchorPoiId === offer.anchorPoiId && active.sourcePoiId === poi.id, 'Accept did not start the ' + offer.missionId + ' mission');
+        expect(active.timeoutTurn > G.turn, 'the accepted mission is already out of time');
+        completions.length = 0;
+        check();
+        return rewards;
+    }
+    // The mission has just been completed by the last action: it was paid once, exactly what the card
+    // promised, and the reward dialog (once the dialogs over it are closed) says the same.
+    async function expectRewardPaid(mission, rewards) {
+        expect(G.missions.active === null, 'the action that met the goal of the ' + mission.missionId + ' mission did not complete it');
+        const paidOut = completions.splice(0);
+        expect(paidOut.length === 1 && paidOut[0].reward.mission === mission, 'the ' + mission.missionId + ' mission was paid ' + paidOut.length + ' times since it was accepted');
+        const { had, now, reward } = paidOut[0];
+        const paid = 'the ' + mission.missionId + ' mission (reward level ' + mission.rewardLevel + ')';
+        expect(now.reputation === had.reputation + rewards.reputation, paid + ' took reputation from ' + had.reputation + ' to ' + now.reputation);
+        expect(now.sp === had.sp + rewards.sp, paid + ' took skill points from ' + had.sp + ' to ' + now.sp + ', its card showed ' + rewards.sp);
+        expect(now.credits === had.credits + rewards.credits, paid + ' took credits from ' + had.credits + ' to ' + now.credits + ', its card showed ' + rewards.credits);
+        const items = reward.item ? [reward.item] : [];
+        expect(items.length === (mission.xenotech ? 1 : 0) && now.items === had.items + items.length,
+            paid + ' gave ' + (now.items - had.items) + ' items; its offer ' + (mission.xenotech ? 'carried' : 'did not carry') + ' a xenotech item');
+        await closeDialogsUntil(rewardShown);
+        expect(rewardShown(), 'completing the ' + mission.missionId + ' mission opened no reward dialog');
+        const body = $('dialog-body').textContent;
+        const lines = [g('say')('mission_reward_gains', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp }),
+            ...items.map(item => g('say')('mission_reward_item', { item: item.name })),
+            g('say')('mission_reward_standing', { points: now.reputation, level: G.missions.reputationLevel() })];
+        for (const line of lines) expect(body.includes(line), 'the reward dialog lacks "' + line + '": ' + body);
+        expect($('dialog-body').querySelectorAll('.mc-rewards').length === 1 + items.length, 'the reward dialog and the offer disagree on the xenotech item: ' + body);
+        check();
+        dom.click(dialogButtons()[0]);
+        expect(!rewardShown(), 'OK did not close the reward dialog');
+    }
     const offerBases = [G.POI.STARBASE, G.POI.OUTPOST].map(nearestPoi);
     const clearIdentifyAt = g('MISSION_TEMPLATES').clear.identifyAt;
     const reputationKept = G.missions.reputation;
@@ -828,9 +918,7 @@ async function playSeed(seed) {
             expect(buttons[i].disabled === (slot.offer.level > 0), 'Accept on a level ' + slot.offer.level + ' offer is ' + (buttons[i].disabled ? 'disabled' : 'enabled') + ' at reputation level 0');
             if (buttons[i].disabled) expect(card.querySelector('.mc-why').textContent.includes('level 1'), 'a locked card does not name the level it needs: ' + card.querySelector('.mc-why').textContent);
             // The rewards line is the reward level's amounts and nothing else: a boosted offer is not marked.
-            const rewards = g('missionRewards')(slot.offer);
-            const rewardsLine = g('say')(rewards.xenotech ? 'mission_card_rewards_item' : 'mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp });
-            expect(card.querySelector('.mc-rewards').textContent === rewardsLine, 'the rewards line of a card of level ' + slot.offer.level + ', reward level ' + slot.offer.rewardLevel + ' is not the plain rewards: ' + card.querySelector('.mc-rewards').textContent);
+            expect(card.querySelector('.mc-rewards').textContent === cardRewardsLine(slot.offer), 'the rewards line of a card of level ' + slot.offer.level + ', reward level ' + slot.offer.rewardLevel + ' is not the plain rewards: ' + card.querySelector('.mc-rewards').textContent);
         });
         const taken = offers.findIndex(s => s.offer.level === 0);
         const takenOffer = offers[taken].offer;
@@ -868,13 +956,7 @@ async function playSeed(seed) {
         const starbase = offerBases[0];
         g('missions').active = null;
         G.missions.reputation = 0;
-        let level0 = -1;
-        for (let i = 0; level0 < 0; i++) {
-            expect(i < 40, 'the starbase never offered a level 0 mission');
-            if (dialogOpen()) dom.click(dialogButtons()[0]);
-            await openOffers(starbase);
-            level0 = G.missions.slotsAt(starbase).filter(s => s.state === SLOT_STATE.OFFER).findIndex(s => s.offer.level === 0);
-        }
+        const level0 = (await openOffersUntil(starbase, offer => offer.level === 0, 'a level 0 mission')).index;
         const before = acceptButtons().length;
         g('MISSION_TEMPLATES').clear.identifyAt = g('(() => null)');
         dom.click(acceptButtons()[level0]);
@@ -883,6 +965,114 @@ async function playSeed(seed) {
         expect(inDialog('.mission-notice') && inDialog('.mission-notice').textContent === g("say('why_mission_withdrawn', {})"), 'the panel does not say the offer was withdrawn');
         expect(acceptButtons().length === before - 1, 'the list was not drawn again without the withdrawn offer');
         check();
+    });
+
+    // ---- A mission taken through its card's Accept button and seen through to its reward ----
+    const clearRemaining = mission => g('MISSION_TEMPLATES').clear.remaining(g('missionCtx'), mission);
+    const fullMP = () => { G.player.mp = G.player.maxMP(); };
+    // One strike at a thing that stands against a Clear mission's goal, by the mission.
+    const CLEAR_STRIKES = {
+        // A shattered hex: Restore, cast on it with no enemy near (setup left chaos among the hexes). The cast spends the turn.
+        clean: async hex => {
+            clearEnemiesNear(hex.q, hex.r, 8);
+            await teleport(hex.q, hex.r);
+            castRestore();
+        },
+        // An enemy: point-blank shots from the next hex until it is gone. It is weakened first, and the gun
+        // is the light one, so the shots leave MP and every enemy falls in the one turn, before any can wander off.
+        relieve: async enemy => {
+            const beside = G.hexNeighbors(enemy.q, enemy.r).find(hexFree) || fail('no free hex beside the ' + enemy.type + ' at ' + enemy.q + ',' + enemy.r);
+            await teleport(beside.q, beside.r);
+            equipThroughPanel(G.ALL_EQUIPMENT.worn_pulse_gun);
+            enemy.hp = 1;
+            for (let shots = 0; G.em.enemies.includes(enemy); shots++) {
+                expect(shots < 20, 'twenty point-blank shots did not kill an enemy of 1 HP');
+                fullMP();
+                G.player.hp = G.player.maxHP();
+                if (!G.selected) clickHex(G.player.q, G.player.r);
+                expect(G.attackable && G.attackable.has(G.hexKey(enemy.q, enemy.r)), 'a mission enemy beside the ship is not attackable');
+                clickHex(enemy.q, enemy.r);
+            }
+        },
+    };
+    // The mission can be offered here at this level with its target still to be set up: no base in reach has one already.
+    const setupOnOffer = (missionId, poi, level) => {
+        const def = g('MISSION_DEFS')[missionId];
+        const plans = g('basesInReach')(g('missionCtx'), poi, def.params.anchors, level)
+            .map(base => g('missionTemplate')(missionId).identifyAt(g('missionCtx'), def, base, level)).filter(plan => plan !== null);
+        return plans.length > 0 && plans.every(plan => plan.needsSetup);
+    };
+    // Docked at the starbase: a level 0 Clean whose target accept has yet to put on the map, or a Relieve where the map allows no such Clean.
+    async function acceptClear(starbase) {
+        g('missions').active = null;
+        G.missions.reputation = 0;
+        clearEnemiesNear(starbase.q, starbase.r, 4);      // as docking will: what a Relieve finds here is settled before it is asked
+        const missionId = Object.keys(CLEAR_STRIKES).find(id => setupOnOffer(id, starbase, 0)) || fail('neither a Clean nor a Relieve at the starbase would need its setup');
+        const found = await openOffersUntil(starbase, offer => offer.level === 0 && offer.missionId === missionId && offer.needsSetup, 'a level 0 ' + missionId + ' that needs its setup');
+        expect(clearRemaining(found.offer).length === 0, 'an offer that needs its setup already has a target');
+        const rewards = acceptOffer(starbase, found);
+        const mission = G.missions.active;
+        const made = clearRemaining(mission).length;
+        expect(made > 0, 'accepting a ' + mission.missionId + ' mission that needs its setup changed nothing on the map');
+        return { mission, rewards, made, weapon: G.player.equipment.weapon };
+    }
+    const goalLine = (mission, n) => g('say')(g('MISSION_DEFS')[mission.missionId].goalKey, { n, base: g('missionAnchorText')(G.player, mission).name });
+    let clearRun = null;         // the mission accepted, the rewards its card showed, how many things setup made
+    let clearPlayed = null;      // set when it is finished and paid
+    for (let turns = 0; !clearPlayed; turns++) {
+        expect(turns < 20, 'twenty turns did not finish the Clear mission');
+        await playTurn('a Clear mission accepted at a starbase and finished', async () => {
+            if (!clearRun) clearRun = await acceptClear(offerBases[0]);
+            const { mission, rewards, made, weapon } = clearRun;
+            // Strikes go on while the turn does: a Restore spends it, a shot from the light gun does not.
+            for (const turn = G.turn; G.turn === turn && G.player.mp > 0 && !clearPlayed;) {
+                const left = clearRemaining(mission);
+                expect(left.length > 0 && G.missions.active === mission, 'the ' + mission.missionId + ' mission ended with ' + left.length + ' left and no strike made');
+                if (hidden('mission-panel')) press('btn-mission');
+                expect(panelText().includes(goalLine(mission, left.length)), 'the goal line does not read "' + goalLine(mission, left.length) + '": ' + panelText());
+                await CLEAR_STRIKES[mission.missionId](left[0]);
+                const now = clearRemaining(mission).length;
+                expect(now < left.length, 'a strike left ' + now + ' of ' + left.length + ' standing against the ' + mission.missionId + ' mission');
+                if (now > 0) {
+                    expect(G.missions.active === mission, 'the ' + mission.missionId + ' mission ended with ' + now + ' left');
+                    await settle();
+                    await closeDialogs();      // a settlement's thanks, a level-up
+                    continue;
+                }
+                await expectRewardPaid(mission, rewards);
+                clearPlayed = { missionId: mission.missionId, made, turns: turns + 1, xenotech: mission.xenotech };
+            }
+            if (!clearPlayed) return;
+            if (hidden('mission-panel')) press('btn-mission');
+            expect(panelText().includes(g("say('mission_panel_none', {})")), 'the mission panel still shows the finished mission: ' + panelText());
+            equipThroughPanel(G.ALL_EQUIPMENT[weapon]);
+            press('btn-collapse');
+        });
+    }
+
+    let deliverPlayed = null;
+    await playTurn('a Deliver accepted at a starbase and flown to its dropoff', async () => {
+        const HAUL_LEVEL = 2;      // hauls start here: below it no other base is in reach
+        G.missions.reputation = g('MISSION_CURVES.REPUTATION_FOR_LEVEL')(HAUL_LEVEL);
+        const starbase = G.world.pois.filter(p => p.type === G.POI.STARBASE && g('basesInReach')(g('missionCtx'), p, g('BASE_POI_TYPES'), HAUL_LEVEL).length > 1)
+            .sort((a, b) => G.hexDistance(G.player.q, G.player.r, a.q, a.r) - G.hexDistance(G.player.q, G.player.r, b.q, b.r))[0]
+            || fail('no starbase has another base within reach of a level ' + HAUL_LEVEL + ' haul');
+        const found = await openOffersUntil(starbase, offer => offer.missionId === 'deliver' && G.missions.canAccept(offer.level), 'a Deliver the ship can take');
+        const rewards = acceptOffer(starbase, found);
+        const mission = G.missions.active;
+        const dropoff = G.world.poiById(mission.anchorPoiId);
+        expect(dropoff.id !== starbase.id && dropoff.q === mission.anchor.q && dropoff.r === mission.anchor.r, 'a Deliver is anchored on its own source or off its dropoff');
+        clearEnemiesNear(dropoff.q, dropoff.r, 4);
+        const beside = freeHexBeside(dropoff);
+        await teleport(beside.q, beside.r);
+        expect(G.missions.active === mission, 'the delivery ended before the ship reached its dropoff');
+        fullMP();
+        clickHex(G.player.q, G.player.r);
+        expect(G.reachable.has(G.hexKey(dropoff.q, dropoff.r)), 'the dropoff is not in reach from the hex beside it');
+        clickHex(dropoff.q, dropoff.r);
+        expect(G.player.q === dropoff.q && G.player.r === dropoff.r, 'the ship did not fly onto the dropoff');
+        await expectRewardPaid(mission, rewards);
+        deliverPlayed = { level: mission.level, rewardLevel: mission.rewardLevel, xenotech: mission.xenotech };
     });
     g('missions').active = null;
     G.missions.reputation = reputationKept;
@@ -896,8 +1086,6 @@ async function playSeed(seed) {
         anchor: { q: anchor.q, r: anchor.r }, anchorPoiId: farBase.id, needsSetup: false,
         sourcePoiId: farBase.id, timeoutTurn };
     // The mission panel with a mission, the marker, and Abandon through its button and confirmation.
-    const plain = html => html.replace(/<[^>]+>/g, '');      // prose as textContent gives it
-    const panelText = () => $('mission-active').textContent.replace(/\s+/g, ' ');
     const abandonButton = () => $('mission-active').querySelector('button');
     g('var markersDrawn = 0; const drawMissionMarkerReal = drawMissionMarker; drawMissionMarker = (...a) => { markersDrawn++; drawMissionMarkerReal(...a); };');
     const markersIn = draw => g('markersDrawn = 0; ' + draw + '; markersDrawn');
@@ -958,8 +1146,6 @@ async function playSeed(seed) {
         expect(G.missions.active === null, 'a move onto the dropoff did not complete the delivery');
         expect(G.missions.reputation === had.reputation + 1 && G.player.credits >= had.credits + 10,
             'a level 0 delivery paid ' + (G.player.credits - had.credits) + 'cr and ' + (G.missions.reputation - had.reputation) + ' reputation');
-        const rewardTitle = g("say('title_mission_complete', {})");
-        const rewardShown = () => dialogOpen() && G.phase === 'dialog' && dialogTitle() === rewardTitle;
         expect(rewardShown(), 'completing a mission opened no reward dialog');
         const body = $('dialog-body').textContent;
         for (const line of ["say('mission_reward_gains', { credits: 10, reputation: 1, sp: 1 })",
@@ -1155,7 +1341,7 @@ async function playSeed(seed) {
     await settle();
     expect(!G.gameOver && G.turn === 1, 'the New button did not start a game');
 
-    return { seed, turns: turnsPlayed, skills: cast.length, enemies: seenEnemies.size, places: visited };
+    return { seed, turns: turnsPlayed, skills: cast.length, enemies: seenEnemies.size, places: visited, clearPlayed, deliverPlayed };
     } catch (err) {
         err.message = 'seed ' + seed + ', step "' + step + '": ' + err.message;
         throw err;
@@ -1169,6 +1355,8 @@ async function main() {
         results.push(await playSeed(seed));
         const r = results[results.length - 1];
         console.log('  seed ' + r.seed + ': ' + r.turns + ' turns, ' + r.skills + ' skills cast, ' + r.enemies + ' enemy types met, visited ' + r.places.join('/'));
+        console.log('    missions accepted and finished: ' + r.clearPlayed.missionId + ' (setup made ' + r.clearPlayed.made + ', ' + r.clearPlayed.turns + ' turns' + (r.clearPlayed.xenotech ? ', xenotech item' : '')
+            + '), deliver (level ' + r.deliverPlayed.level + ', reward level ' + r.deliverPlayed.rewardLevel + (r.deliverPlayed.xenotech ? ', xenotech item' : '') + ')');
     }
     await new Promise(setImmediate);
     if (strayError) throw strayError;

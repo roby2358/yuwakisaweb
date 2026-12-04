@@ -333,6 +333,25 @@ Added after the panels were built: a brief is shown on an offer card, and the ca
 ----
 Priority:   50
 Status: Done
+ID: missionsmoke-5cjx
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T17:42:54Z
+
+Close the remaining gaps in how the whole-game smoke run (test/smoke.js) covers missions. Much of the original list is already covered: the offer panel at a starbase and an outpost, a delivery completed by a move with its reward dialog, an abandon through the panel button and confirmation, a lapse on turn advance, save and load with a mission active, the anchor marker, and a locked offer's disabled Accept button. First read the mission parts of test/smoke.js and confirm what is there; do not duplicate it.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system. Follow CLAUDE.md.
+
+Add, through the real input handlers (button clicks, key presses, canvas clicks, the same helpers the run already uses), and only where it is not already covered:
+- Accept an offer through its card's Accept button and finish that same mission in play. Do this for one Clear mission accepted at a base: a Clean completed by casting Restore on the shattered hexes the setup made (or a Relieve completed by killing the enemies it spawned, if Clean is not on offer on that seed; pick whichever the base offers, do not force an offer in by hand unless no seed-stable way exists, and say which you did). Check that setup changed the map on accept, that the goal line in the Mission panel counts down, that the mission completes on the action that finishes it, and that the reward dialog shows and pays the card's amounts (including a xenotech item exactly when the offer carried one).
+- A Deliver accepted through its Accept button (raise reputation in the test as needed, since hauls start at level 2) and completed by flying to the anchor, if the existing delivery step places the mission directly instead of accepting it.
+- Reputation and the active mission's numeric fields in the run's NaN/undefined sweep, if they are not in it.
+
+Keep the run's length in mind: reuse the run's existing teleport and clean-up helpers so the additions cost few turns. Do not weaken or remove existing assertions. This is test code only: no game code changes; if the run exposes a game bug, stop, leave the failing assertion in place commented with what it shows, and report it.
+
+Done when: node test/smoke.js and node test/smoke.js 2 3 pass with the additions exercised on each of the three seeds (say in the report which mission each seed accepted and completed), node test/missions.js and node test/scripts.js pass, and CLAUDE.md's description of the smoke run names what was added. Run the smoke seeds once at the end, not after every edit; iterate on a single seed while developing.
+----
+Priority:   50
+Status: Done
 ID: smokeunravel-7kvi
 Created: 2026-12-04T15:47:49Z
 Updated: 2026-12-04T17:24:08Z
