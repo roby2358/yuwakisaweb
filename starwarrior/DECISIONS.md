@@ -462,8 +462,9 @@ of 30 leaves 24 under the deepest shroud, and only star glare hides the ship fro
   design wants. With the larger applying, one shroud is the whole of it and a second adds
   nothing, so the other slot stays free. The wraith is the one enemy a shroud does not
   answer.
-- **The build's own rules, still open to change:** two things followed from a range of 0
-  and were settled while building, not by the user.
+- **The build's own rules:** three things followed from a range of 0 and were settled
+  while building, not by the user. The first two are still open to change; the user has
+  since confirmed the third.
   - Opening fire cancels the shroud nearby. While combatAlerted (any attack or skill this
     turn), an enemy within ALERT_RADIUS (5) uses its full range, with neither shroud nor
     glare (`EnemyAI.seesThroughStealth`). The rule already cancelled glare; without it a
@@ -473,6 +474,10 @@ of 30 leaves 24 under the deepest shroud, and only star glare hides the ship fro
     its attack is now gated on aggro, as the fauna chase always was. Star glare therefore
     also stops shots from chaos enemies whose reduced range the ship is outside. Return
     fire to the player's point-blank shot is not an aggro check and still lands.
+  - A hunt already under way goes on. An enemy already hunting a target hex keeps
+    marching to it and goes cold there as before (`tryHuntTarget` does not read aggro),
+    so a shroud put on after the alarm does not call the hunters off: they come to where
+    the ship was. Confirmed by the user on 2026-12-04.
 - **Evidence:** Measured by: `node test/stealth.js` → the tiers in both pools, the floor
   of 0, the larger of armor and device, glare on top, an unnoticed adjacent ship not
   attacked (four chaos types and a fauna), full range for an alerted enemy within ALERT_RADIUS and not

@@ -1,6 +1,6 @@
 # MISSIONS.md
 
-The design discussion for Star Warrior's mission system: every mission type considered, how the pieces fit, and what is still open. `ONTOLOGY.md` in this directory is the implementation reference for the first version; where the two differ, build from that one. The first version (the "First version" section below) is built, and where a later section speaks of it, that section says what was built. Everything else here is discussion of missions that do not exist in the game yet, and the "Still to decide" lists are kept as they stood during the design.
+The design discussion for Star Warrior's mission system: every mission type considered, how the pieces fit, and what is still open. `ONTOLOGY.md` in this directory is the implementation reference for the first version; where the two differ, build from that one. The first version (the "First version" section below) is built, and where a later section speaks of it, that section says what was built. Everything else here is discussion of missions that do not exist in the game yet, and the "Still to decide" lists hold only what is still open: questions the first version settled have been taken out, and their answers are in `ONTOLOGY.md`.
 
 ## First version
 
@@ -100,7 +100,6 @@ In the first version every mission is anchored on a starbase or outpost, and rea
 ### Still to decide for scaling
 
 - Should a mission also have a minimum distance, so a level 8 mission is not sometimes next door?
-- What else scales with level besides reach is covered under Mission templates: difficulty and rewards.
 
 ## The standing mission list
 
@@ -160,11 +159,6 @@ The slots are saved, along with the active mission.
 
 **Offers are read only while docked.** A source's panel shows its slots when the ship is at that source; there is no way to read offers from a distance. A mission comms panel that lists some offers remotely, and optional missions from Star Central, are a later idea kept in the tracker, not part of the first version.
 
-### Still to decide for the standing list
-
-- The chance a rolled slot is "random mission" and not "no mission". Even odds would give a starbase one or two missions on a typical visit.
-- How long each state lasts. An offer should outlast the time it takes to finish a current mission and return; a "no mission" should be short enough that a base does not stay empty for long.
-
 ## Setup and availability
 
 When an offer is worked out (a "random mission" slot being opened, a derelict's lucky looting, or a hail), its mission type goes through up to three steps:
@@ -216,11 +210,6 @@ Relieve's goal is the same shape as Clean's: "no enemies within range of (q, r)"
 
 **Running out the timeout is an abandon.** There is one way for a mission to end unfinished, whether the player drops it or the clock does: the markers go, and whatever is on the map stays as an ordinary problem. The clock running out is told in a lapse dialog, owed to the player like the reward dialog.
 
-### Still to decide for goals
-
-- The radius of Clean's "within range of (q, r)", and whether it grows with mission level.
-- How long "very long" is, and whether the timeout scales with reach (a whole-map mission needs more turns than one within sight).
-
 ## Stakes and rewards
 
 ### Decided
@@ -266,7 +255,7 @@ As built: `freeSP()` is the smaller of the points owned and 50, less the points 
   - When a hail can come in: most simply at the start of a player turn, as a dialog, and not while the ship is engaged.
   - What else comes over the channel. It is a natural voice for things missions already need to say: a mission completed far from its giver, a timeout running short, a reputation change. Star Central could also be whose opinion the sector-wide reputation is.
   - Hail wording is flavor text, so by the text table's convention each kind of hail carries 20 variants.
-- **What else reputation does.** Whether it can go below its starting value, and whether anything besides missions reads it (prices, stock, what a hermitage will teach).
+- **What else reputation does.** Whether anything besides missions reads it (prices, stock, what a hermitage will teach).
 
 ## Mission templates
 
@@ -398,8 +387,7 @@ All of them build from the same templates. A template's `channels` says which ma
 ### Still to decide for templates
 
 - The curve constants are first guesses (see What the level sets). Playtest, then halve or double.
-- Which templates exist at which levels.
-- Whether a base offers every level the ship qualifies for or only the top few, so a famous ship is not shown a screen of level 1 errands.
+- Which of the later templates exist at which levels.
 - Whether a hail can also carry an optional offer, not only a mandatory one.
 
 ## Template catalogue
@@ -501,7 +489,6 @@ Levels now run from 0, so the reward curves use `n = level + 1`.
 
 ### Still to decide for the catalogue
 
-- Whether the settlement reward stays alongside missions, is folded into them, or is switched off while a mission covers that base.
 - Whether re-opening a rift is allowed at every level.
 - How much each modifier adds to the reward.
 - What a Bounty's elite is, beyond extra hull: a name, a mark on its token, a guaranteed drop.
@@ -564,8 +551,6 @@ With no mission active it says so and still shows the reputation.
 
 - Which templates each channel offers. A hermitage and a derelict's logs suggest different work from a starbase: a hermit might send the ship to Explore or Seal, logs might name a Bounty or a Salvage.
 - Whether a hail can interrupt an active mission (see above).
-- Whether rewards are paid on the spot or on return to the giver.
-- The key and the HUD label for the active mission panel.
 
 ## Build order
 
@@ -582,4 +567,4 @@ That is twelve missions from four templates and two modifiers (tight, opposed). 
 
 ## Open questions
 
-Each section above ends with its own "Still to decide" list; there are none left over.
+Each section above that still has open questions ends with its own "Still to decide" list; there are none left over.
