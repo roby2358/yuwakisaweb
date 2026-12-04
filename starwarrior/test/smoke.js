@@ -225,9 +225,11 @@ async function playSeed(seed) {
     const cleanSpace = h => hexFree(h) && G.world.getHex(h.q, h.r).terrain === G.TERRAIN.SPACE;
 
     // Rift and Maw guardians are left alone: only their death opens a rift to sealing.
+    // So is the Unraveler, wherever it has roamed: the run kills it for real near the end.
     const isGuardian = e => G.world.pois.some(p => p.guardianId === e.id);
+    const isUnraveler = e => e.type === G.ENEMY_TYPE.UNRAVELER;
     function clearEnemiesNear(q, r, radius) {
-        for (const e of [...G.em.enemies]) if (G.hexDistance(q, r, e.q, e.r) <= radius && !isGuardian(e)) G.em.remove(e);
+        for (const e of [...G.em.enemies]) if (G.hexDistance(q, r, e.q, e.r) <= radius && !isGuardian(e) && !isUnraveler(e)) G.em.remove(e);
     }
     async function teleport(q, r) {
         G.player.q = q; G.player.r = r;
@@ -1096,8 +1098,9 @@ async function playSeed(seed) {
         await settle();
         await closeDialogs();
     }
+    expect(G.em.enemies.some(isUnraveler), 'no Unraveler is left on the map to kill');
     for (let i = 0; ; i++) {
-        const unraveler = G.em.enemies.find(e => e.type === G.ENEMY_TYPE.UNRAVELER);
+        const unraveler = G.em.enemies.find(isUnraveler);
         if (!unraveler) break;
         expect(i < 200, 'the Unraveler keeps coming back');
         await killForReal(unraveler);
@@ -1105,8 +1108,8 @@ async function playSeed(seed) {
     const maw = nearestPoi(G.POI.MAW);
     // While the Unraveler roams beyond UNRAVELER_LEASH of the Maw a Rift Guardian
     // may come through it and become the Maw's guardian; the Unraveler is then
-    // one more enemy, which clearEnemiesNear may already have removed (no kill,
-    // so nothing re-formed). That guardian holds the Maw: sealWithRestore kills it.
+    // one more enemy, and killing it does not open the Maw. That guardian holds
+    // the Maw: sealWithRestore kills it.
     expect(maw && (maw.guardianDefeated || G.em.enemies.some(e => e.id === maw.guardianId)),
         'the Unraveler is dead but the Maw is neither guarded nor open to sealing');
     await sealWithRestore(maw);

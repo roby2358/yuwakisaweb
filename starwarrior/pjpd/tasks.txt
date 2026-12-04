@@ -34,15 +34,3 @@ Created: 2026-11-29T22:24:20Z
 Updated: 2026-11-29T22:24:20Z
 
 A level-up dialog that opens during the enemy phase stays on screen while the phase returns to player, so map clicks act underneath it. Fix: keep the phase at dialog until the level-up dialog is closed. Done when: test/smoke.js levels up during an enemy phase and a canvas click is ignored until the dialog closes.
-----
-Priority:   40
-Status: ToDo
-ID: smokeunravel-7kvi
-Created: 2026-12-04T15:47:49Z
-Updated: 2026-12-04T15:47:49Z
-
-test/smoke.js: the clean-up helper clearEnemiesNear spares rift guardians but not the Unraveler. When the Unraveler has roamed beyond its leash (a Rift Guardian then holds the Maw), the helper can delete it with a plain em.remove, so the later "kill the Unraveler" step finds none and the kill and re-form path is not exercised on that seed (seed 3 at the time of filing).
-
-Fix: clearEnemiesNear spares the Unraveler as it spares guardians.
-
-Done when: on seeds 1, 2 and 3 the smoke run's Unraveler step kills a real Unraveler through the game's own kill path (assert one exists before the step), and node test/smoke.js and node test/smoke.js 2 3 pass.

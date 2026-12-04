@@ -333,6 +333,18 @@ Added after the panels were built: a brief is shown on an offer card, and the ca
 ----
 Priority:   50
 Status: Done
+ID: smokeunravel-7kvi
+Created: 2026-12-04T15:47:49Z
+Updated: 2026-12-04T17:24:08Z
+
+test/smoke.js: the clean-up helper clearEnemiesNear spares rift guardians but not the Unraveler. When the Unraveler has roamed beyond its leash (a Rift Guardian then holds the Maw), the helper can delete it with a plain em.remove, so the later "kill the Unraveler" step finds none and the kill and re-form path is not exercised on that seed (seed 3 at the time of filing).
+
+Fix: clearEnemiesNear spares the Unraveler as it spares guardians.
+
+Done when: on seeds 1, 2 and 3 the smoke run's Unraveler step kills a real Unraveler through the game's own kill path (assert one exists before the step), and node test/smoke.js and node test/smoke.js 2 3 pass.
+----
+Priority:   50
+Status: Done
 ID: stealthgear-kte4
 Created: 2026-12-04T07:36:54Z
 Updated: 2026-12-04T10:19:57Z
