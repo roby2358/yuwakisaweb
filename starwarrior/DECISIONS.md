@@ -998,6 +998,18 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — The xenotech reward is rolled with the offer and shown, not its odds
+
+The offer card used to read "{chance}% xenotech chance" and the roll was made on completion. Now `workOutOffer` rolls once, `Rando.bool(rewardXenotechChance(rewardLevel))`, and the offer keeps `xenotech` (true / false); the accepted mission carries it. The card and the mission panel end the rewards line with "and a xenotech item" when it is true (`mission_card_rewards_item`) and say nothing of xenotech when it is false. On completion the ship gets a rolled item exactly when the mission carries one; which item is still rolled at completion. The curve and its numbers are unchanged, and a windfall still raises the odds, since the roll uses the reward level.
+
+Why: the user's call. A percentage is a number to weigh; "this job pays an item" is a thing to want, and it lets a player pick the offers that carry one.
+
+Alternative not taken: keep the roll at completion and hide the odds. That would leave the player with nothing to see or choose on.
+
+The offer is saved, so `SAVE_VERSION` went 10 to 11 (no migration). `test/missions.js` checks the boolean on every offer, the share of offers carrying an item against their own chances, and completion paying an item exactly when the mission carries one; `test/smoke.js` checks no card shows a percentage and each card agrees with its offer.
+
+This change was made directly, without the build and review agents, at the user's request to wrap up.
+
 ### 2026-12-04 — The offer card no longer says "Windfall"
 
 An offer whose reward level was above its level carried a "Windfall" mark after its rewards,

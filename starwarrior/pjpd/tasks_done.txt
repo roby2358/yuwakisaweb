@@ -237,6 +237,20 @@ Done when: rg -i windfall finds nothing in index.js, index.css or text.js; test/
 ----
 Priority:   60
 Status: Done
+ID: xenoroll-hyai
+Created: 2026-12-04T15:14:09Z
+Updated: 2026-12-04T15:58:51Z
+
+Decide the xenotech reward when the offer is made, and show the result, not the odds. Today the card reads "... {chance}% xenotech chance" and Missions.complete rolls Rando.bool(xenotechChance) at completion.
+
+Settled design: when an offer is worked out (Missions.workOutOffer), roll once: xenotech = Rando.bool(MISSION_CURVES.rewardXenotechChance(reward level)), using the reward level (so a windfall raises the odds, as now). The offer keeps xenotech (true / false) and the accepted mission keeps it. missionRewards returns xenotech (the boolean) in place of xenotechChance. The card's rewards line shows credits, reputation and SP, and adds that a xenotech item is included only when xenotech is true; when false it says nothing about xenotech. The mission panel shows the same. On completion the ship gets a rolled xenotech item (rollXenotechItem, rolled at completion, not shown beforehand) exactly when mission.xenotech is true. The odds curve and its numbers are unchanged. All wording through text.js (the rewards line with and without the item; no {chance}). The offer is saved, so bump SAVE_VERSION in index.js by 1 (no migration).
+
+Update missions/ONTOLOGY.md (Offer and Mission entities, the rewards rule, the card), the root documents that describe the reward, and DECISIONS.md with a decision entry in that file's style: the user chose to roll at offer time and show the outcome, so a player can see which offers carry an item.
+
+Done when: test/missions.js checks that an offer has a boolean xenotech that survives a save round trip, that completing a mission with xenotech true yields an item and with false yields none, and that over many offers at a level the share with xenotech is near the curve's chance; no text shows a percentage for xenotech. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
+----
+Priority:   60
+Status: Done
 ID: offerpanel-5dpw
 Created: 2026-12-04T08:16:38Z
 Updated: 2026-12-04T09:38:21Z

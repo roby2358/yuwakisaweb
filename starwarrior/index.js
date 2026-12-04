@@ -1369,7 +1369,7 @@ function animDelay(ms) { return new Promise(r => setTimeout(r, ms)); }
 const SAVE_KEY = 'starwarrior_save';
 // Bump by 1 whenever a change breaks old saves (a field added to or renamed in any
 // toJSON/fromJSON, a changed save shape); leave it for non-breaking changes.
-const SAVE_VERSION = 10;
+const SAVE_VERSION = 11;
 
 function saveGame() {
     const data = {
@@ -3029,7 +3029,7 @@ function missionTitleHtml(offer) {
 }
 function missionRewardsHtml(offer) {
     const rewards = missionRewards(offer);
-    return say('mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp, chance: Math.round(rewards.xenotechChance * 100) });
+    return say(rewards.xenotech ? 'mission_card_rewards_item' : 'mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp });
 }
 
 // One offer of the base `poi` as a card; `index` is its place among the base's offers.

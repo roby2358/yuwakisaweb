@@ -790,7 +790,9 @@ async function playSeed(seed) {
         cards.forEach((card, i) => {
             const text = card.textContent;
             const title = g("say('mission_card_title', { mission: say('" + g('MISSION_DEFS')[offers[i].offer.missionId].nameKey + "', {}), level: " + offers[i].offer.level + " })");
-            const shown = [title, ' turns', 'reputation', 'SP', '% xenotech'];
+            const shown = [title, ' turns', 'reputation', 'SP'];
+            expect(!text.includes('%'), 'an offer card shows a percentage: ' + text.replace(/\s+/g, ' '));
+            expect(text.includes('xenotech item') === offers[i].offer.xenotech, 'an offer card and its offer disagree on the xenotech item: ' + text.replace(/\s+/g, ' '));
             for (const part of shown) expect(text.includes(part), 'an offer card lacks "' + part + '": ' + text.replace(/\s+/g, ' '));
             expect(card.querySelector('button[data-accept]'), 'an offer card has no Accept button');
         });
@@ -825,7 +827,7 @@ async function playSeed(seed) {
             if (buttons[i].disabled) expect(card.querySelector('.mc-why').textContent.includes('level 1'), 'a locked card does not name the level it needs: ' + card.querySelector('.mc-why').textContent);
             // The rewards line is the reward level's amounts and nothing else: a boosted offer is not marked.
             const rewards = g('missionRewards')(slot.offer);
-            const rewardsLine = g('say')('mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp, chance: Math.round(rewards.xenotechChance * 100) });
+            const rewardsLine = g('say')(rewards.xenotech ? 'mission_card_rewards_item' : 'mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp });
             expect(card.querySelector('.mc-rewards').textContent === rewardsLine, 'the rewards line of a card of level ' + slot.offer.level + ', reward level ' + slot.offer.rewardLevel + ' is not the plain rewards: ' + card.querySelector('.mc-rewards').textContent);
         });
         const taken = offers.findIndex(s => s.offer.level === 0);
@@ -888,7 +890,7 @@ async function playSeed(seed) {
     step = 'missions';
     await standOnCleanSpace(G.player.q, G.player.r, OPEN_SPACE_SEARCH);
     const farBase = G.world.pois.find(p => p.type === G.POI.STARBASE);
-    const haulTo = (anchor, timeoutTurn) => g('missions').active = { missionId: 'deliver', level: 0, rewardLevel: 0,
+    const haulTo = (anchor, timeoutTurn) => g('missions').active = { missionId: 'deliver', level: 0, rewardLevel: 0, wording: 0, xenotech: false,
         anchor: { q: anchor.q, r: anchor.r }, anchorPoiId: farBase.id, needsSetup: false,
         sourcePoiId: farBase.id, timeoutTurn };
     // The mission panel with a mission, the marker, and Abandon through its button and confirmation.
@@ -902,7 +904,7 @@ async function playSeed(seed) {
         const source = nearestPoi(G.POI.OUTPOST);      // another base than the anchor, so the two lines differ
         const beside = freeHexBeside(base);
         const enemy = G.em.spawn(pointblankFauna[0], beside.q, beside.r, beside.q, beside.r);
-        g('missions').active = { missionId: 'relieve', level: 0, rewardLevel: 2, anchor: { q: base.q, r: base.r }, anchorPoiId: base.id,
+        g('missions').active = { missionId: 'relieve', level: 0, rewardLevel: 2, wording: 0, xenotech: true, anchor: { q: base.q, r: base.r }, anchorPoiId: base.id,
             needsSetup: false, sourcePoiId: source.id, timeoutTurn: G.turn + 60 };
         expect(markersIn('drawScene()') === 1 && markersIn('renderWorldMap()') === 1, 'the anchor of an active mission is not marked once on the map and once on the world map');
         press('btn-mission');
@@ -913,7 +915,7 @@ async function playSeed(seed) {
             "say('mission_goal_relieve', { n: " + left + ", base: missionAnchorText(player, missions.active).name })",
             "missionAnchorText(player, missions.active).where",
             "say('mission_panel_turns', { turns: 60 })",
-            "say('mission_card_rewards', (r => ({ credits: r.credits, reputation: r.reputation, sp: r.sp, chance: Math.round(r.xenotechChance * 100) }))(missionRewards(missions.active)))",      // the reward level's, not the level's
+            "say('mission_card_rewards_item', (r => ({ credits: r.credits, reputation: r.reputation, sp: r.sp }))(missionRewards(missions.active)))",      // the reward level's, not the level's
             "say('mission_card_abandon', { reputation: 1 })",
         ];
         for (const line of shown) expect(panelText().includes(g(line)), 'the mission panel lacks "' + g(line) + '": ' + panelText());

@@ -223,10 +223,10 @@ delete MISSION_TEMPLATES.probing;
 
 // ---- toJSON / fromJSON round trip (through JSON text, as a save does) ----
 missions.addReputation(50);
-missions.active = { missionId: 'clean', level: 2, rewardLevel: 4, wording: 613, anchor: { q: 3, r: 4 }, anchorPoiId: bases[0].id,
+missions.active = { missionId: 'clean', level: 2, rewardLevel: 4, wording: 613, xenotech: true, anchor: { q: 3, r: 4 }, anchorPoiId: bases[0].id,
     needsSetup: false, sourcePoiId: bases[0].id, timeoutTurn: 60 };
 allSlots()[1].state = SLOT_STATE.OFFER;
-allSlots()[1].offer = { missionId: 'relieve', level: 1, rewardLevel: 1, wording: 47, anchor: { q: 1, r: 2 }, anchorPoiId: bases[0].id, needsSetup: true };
+allSlots()[1].offer = { missionId: 'relieve', level: 1, rewardLevel: 1, wording: 47, xenotech: false, anchor: { q: 1, r: 2 }, anchorPoiId: bases[0].id, needsSetup: true };
 const saved = JSON.stringify(missions.toJSON());
 const restored = Missions.fromJSON(JSON.parse(saved), ctx);
 assert.ok(restored instanceof Missions);
@@ -279,7 +279,7 @@ const freeNear = (base, radius) => around(base, radius).filter(h =>
 const mapState = () => [...world.hexes.values()].map(h => h.terrain + ':' + h.shatteredCount).join(' ')
     + JSON.stringify([world.pois, em.enemies]);
 const missionAt = (def, base, level) =>
-    ({ missionId: def.id, level, rewardLevel: level, wording: 7, anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup: true });
+    ({ missionId: def.id, level, rewardLevel: level, wording: 7, xenotech: false, anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup: true });
 const assertFound = (found, base, needsSetup, what) =>
     assert.deepEqual(plain(found), { anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup }, what);
 // identify, with the check that it changed nothing on the map.
@@ -670,7 +670,8 @@ for (const base of [starbase, outpost]) {
             assert.ok(offer.level === 0 || offer.level === 1, 'level ' + offer.level + ' offered at reputation level 0');
             assert.ok(offer.rewardLevel >= offer.level && offer.rewardLevel <= offer.level + 5, 'reward level ' + offer.rewardLevel);
             assert.ok(Number.isInteger(offer.wording) && offer.wording >= 0 && offer.wording < WORDING_RANGE, 'wording ' + offer.wording);
-            assert.deepEqual(plain(offer), { missionId: offer.missionId, level: offer.level, rewardLevel: offer.rewardLevel, wording: offer.wording,
+            assert.equal(typeof offer.xenotech, 'boolean', 'xenotech ' + offer.xenotech);
+            assert.deepEqual(plain(offer), { missionId: offer.missionId, level: offer.level, rewardLevel: offer.rewardLevel, wording: offer.wording, xenotech: offer.xenotech,
                 anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup: true });
             drawn.add(offer.missionId);
             const same = offerKey(offer) + ':' + offer.level;
@@ -702,6 +703,7 @@ for (const base of [starbase, outpost]) {
     m.reputation = MISSION_CURVES.REPUTATION_FOR_LEVEL(5);
     dock(starbase);
     const seen = { levels: new Set(), missions: new Set(), anchors: new Set(), boosts: new Set() };
+    const xeno = { count: 0, expected: 0, variance: 0 };   // offers with an item, against each offer's own chance
     for (let i = 0; i < TRIES * 5; i++) {
         makeRandom(m.slotsAt(starbase));
         const offers = m.offersAt(starbase).map(s => s.offer);
@@ -714,12 +716,18 @@ for (const base of [starbase, outpost]) {
             seen.missions.add(offer.missionId);
             seen.anchors.add(offer.anchorPoiId);
             seen.boosts.add(offer.rewardLevel - offer.level);
+            const chance = Math.min(1, MISSION_CURVES.rewardXenotechChance(offer.rewardLevel));
+            xeno.count += offer.xenotech ? 1 : 0;
+            xeno.expected += chance;
+            xeno.variance += chance * (1 - chance);
         }
     }
     assert.deepEqual([...seen.levels].sort(), [4, 5, 6], 'levels offered at reputation level 5');
     assert.deepEqual([...seen.missions].sort(), ['clean', 'courier', 'deliver', 'relieve'], 'missions a starbase offers');
     assert.ok(seen.anchors.size > 1, 'every offer is anchored on the same base');
     assert.ok(seen.boosts.has(0) && seen.boosts.size > 1, 'no windfall in ' + TRIES * 15 + ' offers');
+    // The xenotech item is rolled with the offer, at its reward level's chance.
+    assert.ok(xeno.count > 0 && Math.abs(xeno.count - xeno.expected) < 6 * Math.sqrt(xeno.variance), xeno.count + ' offers carry an item against ' + xeno.expected + ' expected');
     assert.equal(em.enemies.length, 0);
 }
 
@@ -823,8 +831,8 @@ const TIGHT_CREDITS = 1.5;
         return { reward, credits: ship.credits - before.credits, sp: ship.sp - before.sp, reputation: m.reputation - before.reputation,
             collected: life.victory.creditsCollected - before.collected, items: ship.inventory.length - before.items };
     };
-    const activeHaul = (def, level, rewardLevel) => {
-        m.active = { ...missionAt(def, outpost, level), rewardLevel, needsSetup: false, sourcePoiId: starbase.id, timeoutTurn: life.turn + 1000 };
+    const activeHaul = (def, level, rewardLevel, xenotech = false) => {
+        m.active = { ...missionAt(def, outpost, level), rewardLevel, xenotech, needsSetup: false, sourcePoiId: starbase.id, timeoutTurn: life.turn + 1000 };
         return m.active;
     };
     // Every row of the table, a real level of 2 throughout: the reward level alone sets the pay.
@@ -855,18 +863,16 @@ const TIGHT_CREDITS = 1.5;
     activeHaul(deliver, MISSION_LEVEL_MAX, MISSION_LEVEL_MAX + 5);
     const windfall = paid(() => m.checkMission());
     assert.deepEqual([windfall.credits, windfall.reputation, windfall.sp], [640, 256, 4]);
-    // The xenotech item: one, straight into the inventory, at the reward level's chance.
-    activeHaul(deliver, 0, 30);   // 0.04 x 31: a sure thing
+    // The xenotech item: one, straight into the inventory, exactly when the mission carries one.
+    activeHaul(deliver, 0, 0, true);
     const sure = paid(() => m.checkMission());
     assert.equal(sure.items, 1);
     assert.equal(ship.inventory.at(-1), sure.reward.item.id);
     assert.equal(ALL_EQUIPMENT[sure.reward.item.id].xenotech, true);
-    const CHANCE_LEVEL = 4, COMPLETIONS = 4000, chance = 0.2;
     ship.inventory.length = 0;
-    for (let i = 0; i < COMPLETIONS; i++) { activeHaul(deliver, 0, CHANCE_LEVEL); m.checkMission(); }
-    const share = ship.inventory.length / COMPLETIONS;
-    assert.ok(Math.abs(share - chance) < 6 * Math.sqrt(chance * (1 - chance) / COMPLETIONS), 'xenotech share ' + share + ' against ' + chance);
-    ship.inventory.length = 0;
+    activeHaul(deliver, 0, 30);   // however high the reward level, no item without the offer's roll
+    const none = paid(() => m.checkMission());
+    assert.deepEqual([none.items, none.reward.item], [0, null]);
 
     // A clear mission through accept: paid on the action that empties the area.
     m.reputation = 0;

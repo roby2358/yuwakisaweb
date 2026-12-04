@@ -317,7 +317,8 @@ const missionSourcePoi = (world, mission) => world.poiById(mission.sourcePoiId);
 const missionRefusalText = (why, offer) => say(why, textVarsFrom(why, offer));
 
 // What a mission or an offer pays on completion, at its reward level:
-// { credits, reputation, sp, xenotechChance }. The def's creditsFactor scales the credits.
+// { credits, reputation, sp, xenotech }; xenotech says whether a xenotech item
+// comes with it, rolled when the offer was made. The def's creditsFactor scales the credits.
 function missionRewards(offer) {
     const L = offer.rewardLevel;
     const { creditsFactor } = MISSION_DEFS[offer.missionId];
@@ -325,7 +326,7 @@ function missionRewards(offer) {
         credits: Math.round(MISSION_CURVES.rewardCredits(L) * creditsFactor),
         reputation: MISSION_CURVES.rewardReputation(L),
         sp: MISSION_CURVES.rewardSP(L),
-        xenotechChance: MISSION_CURVES.rewardXenotechChance(L),
+        xenotech: offer.xenotech,
     };
 }
 
@@ -411,8 +412,9 @@ class Missions {
     // One offer for this base at a level drawn from those the ship is offered:
     // the first mission, in random order, that the base may offer, that
     // identifies a target, and that no standing offer here already has on the
-    // same anchor. Null when there is none. The offer draws its wording here,
-    // once, and keeps it; the accepted mission carries it on.
+    // same anchor. Null when there is none. The offer draws its wording and
+    // rolls for its xenotech item (at the reward level's chance) here, once, and
+    // keeps both; the accepted mission carries them on.
     workOutOffer(poi) {
         const level = Rando.choice(this.offerLevels());
         const standing = this.slotsAt(poi).filter(s => s.state === SLOT_STATE.OFFER).map(s => s.offer);
@@ -421,7 +423,9 @@ class Missions {
             const found = missionTemplate(def.id).identify(this.ctx, def, poi, level);
             if (!found) continue;
             if (standing.some(o => o.missionId === def.id && o.anchorPoiId === found.anchorPoiId)) continue;
-            return { missionId: def.id, level, rewardLevel: level + windfallBoost(), wording: Rando.int(0, WORDING_RANGE - 1), ...found };
+            const rewardLevel = level + windfallBoost();
+            return { missionId: def.id, level, rewardLevel, wording: Rando.int(0, WORDING_RANGE - 1),
+                xenotech: Rando.bool(MISSION_CURVES.rewardXenotechChance(rewardLevel)), ...found };
         }
         return null;
     }
@@ -477,12 +481,12 @@ class Missions {
 
     // Pays the active mission's rewards at its reward level, where the ship is,
     // and clears it. Returns { mission, credits, reputation, sp, item } (item
-    // null without the xenotech roll).
+    // null unless the offer carried a xenotech item; which item is rolled here).
     complete() {
         const mission = this.active;
         const { player, victory } = this.ctx;
-        const { credits, reputation, sp, xenotechChance } = missionRewards(mission);
-        const reward = { mission, credits, reputation, sp, item: Rando.bool(xenotechChance) ? rollXenotechItem() : null };
+        const { credits, reputation, sp, xenotech } = missionRewards(mission);
+        const reward = { mission, credits, reputation, sp, item: xenotech ? rollXenotechItem() : null };
         player.credits += reward.credits;
         victory.creditsCollected += reward.credits;
         this.addReputation(reward.reputation);
