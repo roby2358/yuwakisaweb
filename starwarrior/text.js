@@ -1165,7 +1165,7 @@ const TEXT = (() => {
         spec_revive: label('+{reviveHp} HP +{reviveEnergy} EN/turn'),
         spec_soul_harvest: label('+{soulHarvestXP} XP/kill'),
         spec_strider: label('Rough space 1 MP'),
-        spec_threat_shroud: label('-2 enemy detect range'),
+        spec_threat_shroud: label('-{shroudReduction} enemy detect range'),
         spec_hull_bonus: label('+{hullBonus} hull'),
         spec_vision_bonus: label('+{visionBonus} vision'),
         spec_wraith_immune: label('Wraith immune'),

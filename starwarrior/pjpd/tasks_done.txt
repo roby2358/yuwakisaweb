@@ -239,6 +239,33 @@ Added after the panels were built: a brief is shown on an offer card, and the ca
 ----
 Priority:   50
 Status: Done
+ID: stealthgear-kte4
+Created: 2026-12-04T07:36:54Z
+Updated: 2026-12-04T10:19:57Z
+
+Make stealth gear far more potent than in Warrior: armor and artifact (xenotech) stealth that cuts enemy detection range by 4, 5 or 6, so a stealth-built ship can slip past almost anything, the way a wraith would.
+
+Today: one xenotech passive, threat_shroud (config.js PASSIVE_EFFECTS, a single entry, value 3), lowers every enemy's aggro range by THREAT_SHROUD_REDUCTION = 2, floor 1 (enemy_ai.js baseAggro, checked with player.equipped('threat_shroud')). Its label is the fixed text spec_threat_shroud, "-2 enemy detect range". For scale: fauna aggro ranges run 3 to 7 and chaos detect ranges 3 to 6.
+
+Change:
+- Give threat_shroud tiers of 4, 5 and 6, carried as a field on the item (as vision_bonus carries visionBonus), with rising value. baseAggro reads the equipped item's own number, and the constant goes.
+- Offer the special on armor as well as on artifacts (ARMOR_EFFECTS as well as PASSIVE_EFFECTS).
+- The stat line is filled from the item's field (itemSpecialText), not a fixed "-2".
+- Update ONTOLOGY.md (Information limits, Numbers) and DYNAMICS.md where they describe the shroud.
+- Bump SAVE_VERSION if a saved item's shape changes.
+
+Decided:
+- Stealth armor and a stealth artifact worn together do not stack: the larger of the two applies.
+- The floor is 0, not 1. An enemy whose aggro range reaches 0 never notices the ship, even adjacent. This is intended; do not add caps to soften it.
+- Phase Wraiths are the exception: they still find the ship. Their aggro range of 30 survives a -6 as it stands; keep that true whatever the numbers become.
+- Star glare (STAR_STEALTH, -2) still adds on top of the shroud. starModifiedAggro has its own floor of 1, which also becomes 0 so the two together can reach 0.
+
+Check while doing it: what an aggro range of 0 does to an enemy that is already hunting, and to return fire and the alerted-combat rule (ALERT_RADIUS), so a ship that opens fire is not left with enemies that cannot respond.
+
+Done when: the creature, text and smoke checks pass, and a check shows (a) an equipped tier-6 shroud bringing a detect-range-6 enemy's aggro range to 0, (b) armor 4 plus artifact 6 giving 6, not 10, (c) a Phase Wraith still aggroing through a tier-6 shroud.
+----
+Priority:   50
+Status: Done
 ID: missiondocs-yakt
 Created: 2026-12-04T08:16:38Z
 Updated: 2026-12-04T10:12:16Z

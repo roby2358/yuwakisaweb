@@ -993,6 +993,34 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — Stealth gear: threat_shroud in tiers of 4, 5 and 6, on armor and devices
+
+threat_shroud was one device passive lowering enemy aggro range by 2, floor 1. It is now
+`THREAT_SHROUD_EFFECTS`, three rows carrying `shroudReduction` 4 / 5 / 6 at values
+3 / 4 / 5, spread into both `ARMOR_EFFECTS` and `PASSIVE_EFFECTS`. `Player.threatShroud()`
+returns the largest among equipped items (armor and device do not stack), and
+`EnemyAI.baseAggro` subtracts it with a floor of 0; `THREAT_SHROUD_REDUCTION` is gone.
+Star glare still adds on top and its floor is 0 too. At 0 an enemy never notices the ship,
+even adjacent; this is intended and has no cap. Phase Wraiths (aggroRange 30) still find a
+shrouded ship.
+
+Three things followed from a range of 0 and were settled while building:
+- ChaosAI attacked whenever it had a shot, whatever its aggro range, so an unnoticed ship
+  next to a chaos enemy would still have been hit. Its attack is now gated on aggro, as
+  the fauna chase always was. This also means star glare now stops shots from chaos
+  enemies whose reduced range the ship is outside, and an adjacent Phase Wraith does not
+  strike a ship in a star.
+- A shrouded ship that opens fire would have left enemies unable to respond to long-range
+  shots at all. The alerted-combat rule that cancels glare now cancels the shroud too:
+  while combatAlerted, an enemy within ALERT_RADIUS uses its full range
+  (`EnemyAI.seesThroughStealth`). Return fire to a point-blank shot never read aggro.
+- An enemy already hunting a target hex keeps marching to it (`tryHuntTarget` does not
+  read aggro) and goes cold as before.
+
+A saved threat_shroud item has no `shroudReduction`, so SAVE_VERSION went from 7 to 8.
+`spec_threat_shroud` fills from the item's field. `node test/stealth.js` checks the tiers,
+the floor, the no-stack rule, glare on top, the alerted rule and the wraith exception.
+
 ### 2026-12-04 — Mission system folded into the main documents
 
 With the first version of the mission system built, the documents were brought in line with

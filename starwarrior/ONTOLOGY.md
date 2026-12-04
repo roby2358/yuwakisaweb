@@ -101,7 +101,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 | reachable | Map<hexKey, cost> \| null | From computeReachable. |
 | attackable | Set<hexKey> \| null | From computeAttackable. |
 | targeting | {skill, validHexes} \| null | skill is a skill id, `'__longrange__'` or `'__pointblank__'`. |
-| combatAlerted | bool | Set by any attack or skill; cleared at player-turn start. Cancels star glare nearby. |
+| combatAlerted | bool | Set by any attack or skill; cleared at player-turn start. Cancels star glare and the threat shroud nearby. |
 | threatOverlay | Map<hexKey, number> \| null | Threat Scan heat map until dismissed. |
 | showingWorldMap, hoveredHex, panX/panY, panning, dragCandidate, pan origin | view state | UI only. |
 | missionNotices, shownMissionNotice | {title, body}[], notice \| null | View only. The mission reward and lapse dialogs still owed, oldest first, and the one on display. A notice leaves the list when its dialog is closed while it is the one on display. Emptied at new game and load. Not saved. |
@@ -520,6 +520,9 @@ Glittering Drift, so they also sit on a special-looking hex but hold no other pr
   - defensive armor: burning_aura, counter_deflect, evade_bonus, heal_on_kill,
     high_def_mp_penalty, last_stand, momentum, longrange_defense, longrange_immune, thorns,
     wall_of_steel.
+  - threat_shroud (armor or device): the same THREAT_SHROUD_EFFECTS rows in ARMOR_EFFECTS
+    and PASSIVE_EFFECTS (so an armor roll meets them twice, in ARMOR_OR_PASSIVE). Each
+    carries shroudReduction; worn on both slots, the larger applies.
   - evade_bonus (armor or device): the same EVADE_BONUS_EFFECTS rows in both pools, so
     armor and device evade add up in `evade()`. Weapons never carry it.
   - passives (armor or device): energy_bonus, energy_regen, energy_discount,
@@ -1104,10 +1107,21 @@ monster → MonsterAI, derelict-warden → DerelictWardenAI, anything else → C
 
 - Enemies know the player's exact position at all times. Aggro is a pure distance check
   (no fog, no LOS). Firing asks `hasLOS`, which is always clear. [D]
-- Aggro range = aggroRange or detectRange; −THREAT_SHROUD_REDUCTION (floor 1) with
-  threat_shroud. Star glare: the player on a star hex lowers it by STAR_STEALTH
-  (floor 1), and Phase Wraiths lose aggro entirely, unless combatAlerted and the enemy is
-  within ALERT_RADIUS.
+- Aggro range = aggroRange or detectRange, less the player's threat shroud
+  (`player.threatShroud()`: the largest shroudReduction among equipped threat_shroud
+  items, 4, 5 or 6; armor and device do not stack), floor 0. Star glare adds on top: the
+  player on a star hex lowers it by a further STAR_STEALTH (floor 0), and Phase Wraiths
+  lose aggro entirely.
+- At aggro range 0 an enemy never notices the ship, even adjacent: it does not move on
+  the ship, raise the alarm or fire. An enemy that has not noticed the ship does not
+  attack it on its turn (ChaosAI's attack is gated on aggro, as the fauna chase is).
+  Return fire to the player's point-blank shot is not an aggro check and still lands.
+- Opening fire sees through both: while combatAlerted (any attack or skill this turn), an
+  enemy within ALERT_RADIUS uses its full range, with neither shroud nor glare.
+- A Phase Wraith (aggroRange 30) still finds a ship under the deepest shroud; only star
+  glare hides the ship from it. `node test/stealth.js` holds this whatever the numbers.
+- An enemy already hunting a target hex (alarm or swarm) keeps marching to that hex
+  whatever its aggro range; it attacks on arrival only if it notices the ship.
 - Enemies read each other's positions (occupied set) and their own home.
 - Enemies don't read the player's HP, gear, or skills.
 
@@ -1169,7 +1183,8 @@ teleport (Phase Wraith, in aggro, no wraith_immune, chance teleportChance):
   jump to a free passable non-settlement hex within teleportRange of the player
 if in aggro: alarm
 move: not guard, not aggro → hunt target or swarm; else up to speed steps by behavior
-attack: kite fires with chance KITE_FIRE_CHANCE if it has a shot;
+attack (only if the ship is within aggro after the move):
+        kite fires with chance KITE_FIRE_CHANCE if it has a shot;
         others point-blank if adjacent, else fire if long-range with a shot
 then: terrain shatter
 ```
@@ -1302,7 +1317,8 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | WRAITH_CAP | 10 | wraiths | config.js; used in enemy_ai.js |
 | GUARDIAN_RESPAWN_CHANCE / GUARDIAN_PRESENCE_RADIUS | 0.3 / 3 | per turn / hexes | config.js; used in enemy_ai.respawnGuardians |
 | UNRAVELER_LEASH | 11 | hexes | config.js; used in enemy_ai.respawnGuardians |
-| STAR_STEALTH / THREAT_SHROUD_REDUCTION / ALERT_RADIUS | 2 / 2 / 5 | hexes | config.js; used in enemy_ai.js |
+| STAR_STEALTH / ALERT_RADIUS | 2 / 5 | hexes | config.js; used in enemy_ai.js |
+| THREAT_SHROUD_EFFECTS (shroudReduction, value) | 4 / 5 / 6 at values 3 / 4 / 5 | hexes of aggro range | config.js, in ARMOR_EFFECTS and PASSIVE_EFFECTS; read by player.threatShroud |
 | ALARM_RADIUS / HUNT_COLD_RADIUS | 2 / 3 | hexes | config.js; used in enemy_ai.js |
 | FAUNA_WANDER_CHANCE / WANDER_CHANCE / GUARDIAN_WANDER_CHANCE | 0.3 / 0.5 / 0.5 | | config.js; used in enemy_ai.js |
 | MONSTER_LURK_RADIUS / DERELICT_PATROL_RADIUS / DERELICT_PATROL_CHANCE | 2 / 2 / 0.3 | | config.js; used in enemy_ai.js |
@@ -1316,7 +1332,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | DRAG_THRESHOLD | 4 | px | index.js |
 | LOG_FADE_MS | 4500 | ms | index.js |
 | TURN_METRICS_CAP | 1000 | turns | index.js |
-| SAVE_VERSION | 7 | | index.js |
+| SAVE_VERSION | 8 | | index.js |
 | Victory.WEIGHTS | per counter | points | victory.js |
 
 ---

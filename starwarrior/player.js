@@ -75,6 +75,19 @@ class Player {
             .reduce((total, item) => total + item[field], 0);
     }
 
+    // Largest value of a numeric field across every equipped item carrying
+    // `special`, 0 when none does: for passives where two copies don't add up.
+    maxEquipped(special, field) {
+        return this.equippedItems()
+            .filter(item => item.special === special)
+            .reduce((best, item) => Math.max(best, item[field]), 0);
+    }
+
+    // Enemy aggro range lost to worn stealth gear. Armor and device don't stack.
+    threatShroud() {
+        return this.maxEquipped('threat_shroud', 'shroudReduction');
+    }
+
     effectiveHull() {
         return this.stats.hull + this.sumEquipped('hull_bonus', 'hullBonus');
     }

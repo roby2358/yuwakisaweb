@@ -399,8 +399,7 @@ const UNRAVELER_LEASH = 11;
 
 // Enemy AI
 const STAR_STEALTH = 2;            // aggro lost while the player sits in a star's glare
-const THREAT_SHROUD_REDUCTION = 2;
-const ALERT_RADIUS = 5;              // an alerted fight this close sees through star glare
+const ALERT_RADIUS = 5;              // an alerted fight this close sees through star glare and a threat shroud
 const ALARM_RADIUS = 2;
 const HUNT_COLD_RADIUS = 3;
 const FAUNA_WANDER_CHANCE = 0.3;
@@ -697,6 +696,14 @@ const EVADE_BONUS_EFFECTS = [
     { special: 'evade_bonus', evadeBonus: 30, value: 4 },
 ];
 
+// Stealth: enemy aggro range lost to the wearer. Armor or device; worn on both,
+// the larger applies (Player.threatShroud).
+const THREAT_SHROUD_EFFECTS = [
+    { special: 'threat_shroud', shroudReduction: 4, value: 3 },
+    { special: 'threat_shroud', shroudReduction: 5, value: 4 },
+    { special: 'threat_shroud', shroudReduction: 6, value: 5 },
+];
+
 const ARMOR_EFFECTS = [
     { special: 'burning_aura', burnAuraDamage: 2, value: 2 },
     { special: 'burning_aura', burnAuraDamage: 5, value: 4 },
@@ -715,6 +722,7 @@ const ARMOR_EFFECTS = [
     { special: 'longrange_defense', longrangeDefenseBonus: 2, value: 2 },
     { special: 'longrange_defense', longrangeDefenseBonus: 4, value: 3 },
     { special: 'longrange_immune', value: 5 },
+    ...THREAT_SHROUD_EFFECTS,
     { special: 'thorns', thornsPercent: 50, value: 3 },
     { special: 'thorns', thornsPercent: 100, value: 4 },
     { special: 'wall_of_steel', wallBonus: 2, value: 2 },
@@ -760,7 +768,7 @@ const PASSIVE_EFFECTS = [
     { special: 'soul_harvest', soulHarvestXP: 2, value: 2 },
     { special: 'soul_harvest', soulHarvestXP: 4, value: 3 },
     { special: 'strider', value: 3 },
-    { special: 'threat_shroud', value: 3 },
+    ...THREAT_SHROUD_EFFECTS,
     { special: 'hull_bonus', hullBonus: 3, value: 2 },
     { special: 'hull_bonus', hullBonus: 6, value: 3 },
     { special: 'hull_bonus', hullBonus: 12, value: 4 },

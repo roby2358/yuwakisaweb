@@ -106,7 +106,7 @@ let targeting = null;       // { skill, validHexes: Set } or null
 let hoveredHex = null;
 let threatOverlay = null;   // Map<string, number> or null — threat heatmap for Threat Scan
 let showingWorldMap = false;
-let combatAlerted = false;  // set when player attacks; nearby enemies ignore star glare
+let combatAlerted = false;  // set when player attacks; nearby enemies ignore star glare and a threat shroud
 let skillLibrary = new SkillLibrary();  // authority for skill discovery/partition this run
 let missions = null;        // Missions instance: reputation, offer slots, the active mission
 
@@ -1369,7 +1369,7 @@ function animDelay(ms) { return new Promise(r => setTimeout(r, ms)); }
 const SAVE_KEY = 'starwarrior_save';
 // Bump by 1 whenever a change breaks old saves (a field added to or renamed in any
 // toJSON/fromJSON, a changed save shape); leave it for non-breaking changes.
-const SAVE_VERSION = 7;
+const SAVE_VERSION = 8;
 
 function saveGame() {
     const data = {

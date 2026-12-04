@@ -150,7 +150,7 @@ Every enemy grows stronger near the Maw: within MAW_PROXIMITY_FRACTION of the fa
 Any enemy with a `range` is long-range (`enemyIsLongrange`); every long-range def carries `longrangeAttack`, the strength of its shot (equal to `attack` for the Flux Lancer and long-range fauna, lower than it for the dual attackers). Long-range tokens carry an amber arrow badge in the top-right corner. Firing needs line of sight. Dual attackers (Void Stalker, Brute, Rift Guardian, Unraveler) point-blank when adjacent and otherwise fire when they have a shot; the two chasers keep closing while they shoot. The kiting Flux Lancer fires only when not in point-blank range, and only half the time (KITE_FIRE_CHANCE). The Rift Crawler, Phase Wraith and Drudge only point-blank.
 
 ### Enemy Behaviors
-Enemies always know where you are; aggro is a plain distance check against their aggro range (detect range unless the def sets its own). A star's glare hides you: enemies' aggro range drops by STAR_STEALTH and Phase Wraiths lose you entirely, unless you've attacked or cast this turn and they're within ALERT_RADIUS. A threat_shroud passive shrinks aggro range too.
+Enemies always know where you are; aggro is a plain distance check against their aggro range (detect range unless the def sets its own). A star's glare hides you: enemies' aggro range drops by STAR_STEALTH and Phase Wraiths lose you entirely, unless you've attacked or cast this turn and they're within ALERT_RADIUS. Stealth gear goes much further: a threat_shroud on armor or a device cuts every enemy's aggro range by 4, 5 or 6 (the larger of the two if both are worn; they do not stack), down to 0, and glare adds on top. At 0 an enemy never notices the ship, even adjacent, so a stealth-built ship slips past almost anything. Phase Wraiths are the exception: their range of 30 outlasts any shroud, and only a star hides the ship from them. Opening fire gives the ship away the same way it cancels glare: for that turn, enemies within ALERT_RADIUS use their full range. Return fire to a point-blank shot never depended on aggro.
 - **Alarm and hunt**: an aggroed enemy marks your hex as a target for itself and every enemy within ALARM_RADIUS; they hunt toward that spot across turns until they reach it.
 - **Swarm**: a chaos enemy with SWARM_ALLIES or more chaos allies nearby picks a nearby settlement and marches on it.
 - **Chase**: A* pathfinding toward the player when in aggro range, else WANDER_CHANCE to wander randomly.
@@ -272,15 +272,15 @@ armor_pierce (2/4), energy_siphon (1/2), burn (2/3/5), chain (2/3/5), chaos_bonu
 #### Long-range Weapon Effects (32 variants)
 armor_pierce (2/4), energy_siphon (1/2), burn (2/3/5), chain (2/3/5), chaos_bonus (2/4/6), channel (+5/+8/+13 damage, 1/3/5 self-damage), defense_shred (1/2), double_shot, triple_shot, free_action, free_longrange, ignore_defense, knockback, lifesteal (1/2/3), piercing, sniper (2/4/8), splash (2)
 
-#### Armor Effects (24 variants)
-burning_aura (2/5), counter_deflect (50/70/90%), evade_bonus (10/20/30%), heal_on_kill (5/8), high_def_mp_penalty (-1 MP; its +5 defense is not applied yet), last_stand (4/6), momentum (1/2/3), longrange_defense (+2/+4 defense vs long-range), longrange_immune, thorns (50/100%), wall_of_steel (2/4/6)
+#### Armor Effects (27 variants)
+burning_aura (2/5), counter_deflect (50/70/90%), evade_bonus (10/20/30%), heal_on_kill (5/8), high_def_mp_penalty (-1 MP; its +5 defense is not applied yet), last_stand (4/6), momentum (1/2/3), longrange_defense (+2/+4 defense vs long-range), longrange_immune, threat_shroud (-4/5/6 enemy aggro range), thorns (50/100%), wall_of_steel (2/4/6)
 
-#### Passive Effects (44 variants, devices and armor)
-energy_bonus (10/20), energy_discount (1/2/3 off every skill's Energy cost), energy_regen (1/2/3), energy_signet (3/5), blink_ring (range 4, +2 bonus), rift_jewel (4/6), chaos_attune (2/4 assault, 2/3 def), chaos_circlet, chaos_defense (2/4), disengage, displacement_immune (no effect yet), heal (1/2/3 per turn), hp_bonus (10/20), mp_bonus (2/4), opportunist, ranger_defense (1/2/4), reveal_maw, revive (1/2 hp+en), soul_harvest (2/4 XP), strider, threat_shroud, hull_bonus (3/6/12), vision_bonus (2/4), wraith_immune
+#### Passive Effects (46 variants, devices and armor)
+energy_bonus (10/20), energy_discount (1/2/3 off every skill's Energy cost), energy_regen (1/2/3), energy_signet (3/5), blink_ring (range 4, +2 bonus), rift_jewel (4/6), chaos_attune (2/4 assault, 2/3 def), chaos_circlet, chaos_defense (2/4), disengage, displacement_immune (no effect yet), heal (1/2/3 per turn), hp_bonus (10/20), mp_bonus (2/4), opportunist, ranger_defense (1/2/4), reveal_maw, revive (1/2 hp+en), soul_harvest (2/4 XP), strider, threat_shroud (-4/5/6 enemy aggro range), hull_bonus (3/6/12), vision_bonus (2/4), wraith_immune
 
-Armor can also roll any passive effect (from the combined armor + passive pool), giving armors access to passive effects like energy_regen or hp_bonus in addition to defensive specials. Passives on armor and device stack where they add up (vision_bonus, heal, hp_bonus, and the like).
+Armor can also roll any passive effect (from the combined armor + passive pool), giving armors access to passive effects like energy_regen or hp_bonus in addition to defensive specials. Passives on armor and device stack where they add up (vision_bonus, heal, hp_bonus, and the like). threat_shroud does not: the larger of the two applies. It is also listed among the armor effects, so stealth armor turns up about twice as often as any one other passive on armor.
 
-#### Device Effects (47 variants)
+#### Device Effects (49 variants)
 Every passive effect above, plus evade_bonus (10/20/30%) at the same sizes and values as armor. Evade on armor and on a device add up, inside the `MAX_EVADE` cap.
 
 ### Loot Sources

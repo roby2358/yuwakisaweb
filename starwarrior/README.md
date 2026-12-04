@@ -29,6 +29,7 @@ node test/text.js
 node test/creatures.js
 node test/skillformulas.js
 node test/rend.js
+node test/stealth.js
 node test/missions.js
 node test/world.js
 node test/glyphs.js

@@ -138,19 +138,25 @@ class EnemyAI {
         ctx.render();
     }
 
-    // Star glare: drop aggro range by STAR_STEALTH unless the player has
-    // already alerted combat (and is within ALERT_RADIUS).
-    starModifiedAggro(enemy, aggro, ctx) {
-        if (!ctx.playerInStar()) return aggro;
+    // A ship that opened fire this turn is plain to every enemy within
+    // ALERT_RADIUS: neither star glare nor a threat shroud hides it from them.
+    seesThroughStealth(enemy, ctx) {
         const dist = hexDistance(enemy.q, enemy.r, ctx.player.q, ctx.player.r);
-        if (ctx.combatAlerted() && dist <= ALERT_RADIUS) return aggro;
-        return Math.max(1, aggro - STAR_STEALTH);
+        return ctx.combatAlerted() && dist <= ALERT_RADIUS;
     }
 
-    baseAggro(def, ctx) {
-        let aggro = def.aggroRange || def.detectRange || 0;
-        if (ctx.player.equipped('threat_shroud')) aggro = Math.max(1, aggro - THREAT_SHROUD_REDUCTION);
-        return aggro;
+    // Star glare: drop aggro range by STAR_STEALTH unless the enemy sees through it.
+    starModifiedAggro(enemy, aggro, ctx) {
+        if (!ctx.playerInStar() || this.seesThroughStealth(enemy, ctx)) return aggro;
+        return Math.max(0, aggro - STAR_STEALTH);
+    }
+
+    // The enemy's own range, less the player's threat shroud. At 0 the enemy never
+    // notices the ship, even adjacent: the ship is never at distance 0.
+    baseAggro(enemy, def, ctx) {
+        const aggro = def.aggroRange || def.detectRange || 0;
+        if (this.seesThroughStealth(enemy, ctx)) return aggro;
+        return Math.max(0, aggro - ctx.player.threatShroud());
     }
 
     enemyCanLongrangeAttack(enemy, def, dist, ctx) {
@@ -251,7 +257,7 @@ class EnemyAI {
 
 class FaunaAI extends EnemyAI {
     async takeTurn(enemy, def, occupied, ctx) {
-        const aggro = this.starModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
+        const aggro = this.starModifiedAggro(enemy, this.baseAggro(enemy, def, ctx), ctx);
         if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
         const prevKey = hexKey(enemy.q, enemy.r);
         if (this.tryHuntTarget(enemy, occupied, ctx)) { await this.animateMove(enemy, prevKey, ctx); return; }
@@ -269,7 +275,7 @@ class FaunaAI extends EnemyAI {
 
 class MonsterAI extends EnemyAI {
     async takeTurn(enemy, def, occupied, ctx) {
-        const aggro = this.starModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
+        const aggro = this.starModifiedAggro(enemy, this.baseAggro(enemy, def, ctx), ctx);
         if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
 
         const { player, em, world } = ctx;
@@ -298,7 +304,7 @@ class MonsterAI extends EnemyAI {
 
 class DerelictWardenAI extends EnemyAI {
     async takeTurn(enemy, def, occupied, ctx) {
-        const aggro = this.starModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
+        const aggro = this.starModifiedAggro(enemy, this.baseAggro(enemy, def, ctx), ctx);
         if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
 
         const { player, em, world } = ctx;
@@ -352,13 +358,12 @@ class ChaosAI extends EnemyAI {
         }
 
         const dist = hexDistance(enemy.q, enemy.r, player.q, player.r);
-        let aggro = this.baseAggro(def, ctx);
+        let aggro = this.baseAggro(enemy, def, ctx);
 
         // Star glare: wraiths lose track entirely, others lose STAR_STEALTH aggro.
-        const inStar = ctx.playerInStar();
-        if (inStar && !(ctx.combatAlerted() && dist <= ALERT_RADIUS)) {
+        if (ctx.playerInStar() && !this.seesThroughStealth(enemy, ctx)) {
             if (def.behavior === 'teleport') aggro = 0;
-            else aggro = Math.max(1, aggro - STAR_STEALTH);
+            else aggro = Math.max(0, aggro - STAR_STEALTH);
         }
         const prevKey = hexKey(enemy.q, enemy.r);
 
@@ -389,7 +394,8 @@ class ChaosAI extends EnemyAI {
         if (moved && this.enemyIsVisible(enemy, prevKey, ctx)) { await ctx.animDelay(80); ctx.render(); }
 
         const newDist = hexDistance(enemy.q, enemy.r, player.q, player.r);
-        const attacked = this.enemyAttacks(enemy, def, newDist, ctx);
+        // An enemy that has not noticed the ship does not fire on it either.
+        const attacked = newDist <= aggro && this.enemyAttacks(enemy, def, newDist, ctx);
         if (attacked) { await ctx.animDelay(150); ctx.render(); }
 
         this.tryTerrainShatter(enemy, def, ctx);
