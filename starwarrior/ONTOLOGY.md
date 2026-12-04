@@ -148,7 +148,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 | Field | Type | Notes |
 |---|---|---|
 | q, r, type | | type is a `POI` value: starbase, outpost, derelict, rift, maw, hermitage, beacon, platform_build, platform. |
-| id | int | Unique for the life of a game: taken from `world.nextPoiId` by `GameWorld.addPoi(hex, type)`, the one place a POI is created (world generation, beacons, the platform build). Removing a POI (`removePoi`) never frees its id. Not an index into `world.pois`. |
+| id | int | Unique for the life of a game: taken from `world.nextPoiId` by `GameWorld.addPoi(hex, type)`, the one place a POI is created (world generation, beacons, the platform build). Removing a POI (`removePoi`) never frees its id. Not an index into `world.pois`; `GameWorld.poiById(id)` finds the POI, or undefined once it is removed. The mission system keys its slots by it and names a mission's anchor and source base by it. |
 | shopItems | Item[] | Starbase (xenotech + standard) and outpost (standard only). |
 | derelictState | 'new' \| 'spawned' \| 'explored' | Derelict only. |
 | closed | bool | Rift and Maw. |
@@ -185,9 +185,10 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 
 Derived (methods): `maxHP()`, `maxEnergy()`, `maxMP()`, `vision()`, `defense(terrain)`,
 `evade()`, `pointblankDamage(isChaos)`, `longrangeDamage(dist, isChaos)`, `weaponRange(terrain,
-poiType)`, `effectiveHull()`, `rankOf(id)`, `skillSPCost(id)`, `appliedSP()`, `freeSP()`. Item passives
-are read with `equipped(special)` (first match) and `sumEquipped(special, field)`
-(stacks across armor and device).
+poiType)`, `effectiveHull()`, `rankOf(id)`, `skillSPCost(id)`, `appliedSP()`, `freeSP()`, `threatShroud()`. Item passives
+are read with `equipped(special)` (first match), `sumEquipped(special, field)`
+(stacks across armor and device) and `maxEquipped(special, field)` (the largest of the
+two, 0 with none: threat_shroud, which does not stack).
 
 ### Enemy instance (in `em.enemies`)
 
@@ -315,6 +316,8 @@ for this entity. It receives `missionCtx` and never reaches into `index.js` stat
 
 - Exactly one Maw POI, one Player, one GameWorld per run. [D]
 - `hex.poi` equals the type of the POI at (q, r), or null; at most one POI per hex. [D]
+- No two POIs of a game share an id, and a removed POI's id is never given out again
+  (`GameWorld.addPoi` is the one place a POI is created; `node test/world.js`). [D]
 - POIs placed at generation are at least POI_MIN_DIST apart. Beacons and platforms are
   placed later and are exempt. [D]
 - Every rift is reachable from the Maw by movement (placement filters on Maw distance). [D]
@@ -900,7 +903,8 @@ restored hex with count > 0 → distressed
 *Serves:* G-4. (`tryTerrainShatter`, after each chaos enemy's turn; the shattering itself is `GameWorld.shatterHex`, which Clean mission setup also uses)
 ```
 if chaos and chance(SHATTER_CHANCE):
-  under the enemy: distressed → base; if it has a shattered version and isn't a settlement:
+  shatterHex(the hex under the enemy):
+    only if its terrain, distress taken off, has a shattered version and it isn't a settlement (canShatter):
     → shattered; each hex within SHATTER_RADIUS (not a settlement):
       shatteredCount++, base → distressed
 ```
@@ -1423,7 +1427,10 @@ formalized from the code]
   everything they need comes through `actionCtx` / `enemyAiCtx` / `missionCtx`. New state or
   callbacks they need are added to the ctx.
 - `say()` and `TEXT` are stateless and are called directly. Every player-facing line is a
-  `TEXT` entry; a missing key, unfilled placeholder or unused var throws.
+  `TEXT` entry; a missing key, unfilled placeholder or unused var throws. `say()` picks a
+  variant through Rando; `sayVariant(key, index, vars)` takes the caller's pick (wrapped to
+  the entry's count), for flavor on a page that redraws: a mission offer card's brief, whose
+  index is a hash of the offer's own fields, so nothing is saved.
 - The UI layer in `index.js` reads and writes game state directly; there is no boundary
   between rules and UI there. [P: observed]
 - Motion is visual only and never blocks input or the turn.

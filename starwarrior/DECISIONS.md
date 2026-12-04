@@ -1038,6 +1038,26 @@ D-52. DYNAMICS gained a Missions section. README and CLAUDE.md mention missions 
 overviews. `missions/MISSIONS.md` no longer says that nothing is implemented. No code
 changed.
 
+### 2026-12-04 — Mission briefs carry 20 variants; an offer keeps its wording
+
+The five mission briefs in text.js went from one placeholder variant each to 20, shared by
+starbase and outpost offers, and the lapse dialog gained a line of prose
+(`mission_lapse_prose`, 20 variants) above the mission and the reputation lost; the reward
+dialog has no prose. text.js gained `sayVariant(key, index, vars)`: `say()` with the
+variant picked by the caller, the index wrapped to the entry's count. An offer card's brief
+goes through it with `missionWordingIndex(offer)` (index.js), a hash (`hexHash`, glyphs.js)
+of the offer's anchor POI id, its level and its mission's place in `MISSION_DEFS`, so a card
+reads the same each time the list is drawn (a withdrawn offer, the panel opened again) and
+nothing new is saved; SAVE_VERSION stays. The lapse line is shown once and uses `say()`.
+`test/text.js` checks that the six entries carry 20 distinct variants, that `sayVariant`
+returns the variant asked for, wraps and fails fast, and that `{anchor}` never opens a
+sentence; `test/smoke.js` draws an offer list twice and compares the briefs.
+
+One thing follows from the hash: the wording belongs to the mission, level and anchor, not
+to the one offer, so a later offer of the same mission at the same level on the same base
+reads the same as the earlier one did. The mission system's ONTOLOGY (the MissionDef table,
+Wiring, the lapse dialog) and CLAUDE.md were updated.
+
 ### 2026-12-04 — Mission panel, anchor marker, reward and lapse dialogs built
 
 index.html gained a fourth side panel (`mission-panel`) with a HUD button (`btn-mission`)
@@ -1203,6 +1223,20 @@ uniformly from CHAOS_SPAWN_POOL without WRAITH_CAP, which belongs to the per-tur
 spawn; and the MissionDefs have no `nameKey` / `briefKey` until the panels bring their
 text. The mission system's ONTOLOGY marks the template built; the main ONTOLOGY (Enemy
 shattering, Derelict search, the SHATTER numbers row) and CLAUDE.md were updated.
+
+### 2026-12-04 — POI ids come from a counter and are never reused
+
+A new POI took `id: world.pois.length`, in three places (world generation, `_makeBeacon`,
+the platform build in actions.js), and `removePoi` shrinks the list, so a beacon or
+platform made after a removal could share an id with a POI still on the map. The mission
+system keys its slots by POI id and names a mission's anchor and source base by it, so ids
+have to be unique for the life of a game. `GameWorld` now keeps `nextPoiId`, which only
+goes up, and `GameWorld.addPoi(hex, type)` is the one place a POI is created; the three
+sites call it. `world.toJSON` / `fromJSON` carry the counter, so SAVE_VERSION went from 6
+to 7. `test/world.js` is new: ids stay distinct through removals and a save round trip,
+and no other script adds to `world.pois`. The main ONTOLOGY (GameWorld fields, the POI id,
+SAVE_VERSION), CLAUDE.md and README.md were updated. `GameWorld.poiById(id)` was added
+afterwards for the mission system's two lookups by id.
 
 ### 2026-12-04 — Mission core built; no mission playable yet
 

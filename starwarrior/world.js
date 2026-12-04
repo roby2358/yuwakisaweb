@@ -85,6 +85,11 @@ class GameWorld {
         return this.pois.find(p => p.q === q && p.r === r);
     }
 
+    // The POI with this id (ids come from addPoi); undefined once it is removed.
+    poiById(id) {
+        return this.pois.find(p => p.id === id);
+    }
+
     closeRift(poi) {
         poi.closed = true;
         this.riftsClosed++;

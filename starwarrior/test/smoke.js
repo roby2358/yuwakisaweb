@@ -769,13 +769,14 @@ async function playSeed(seed) {
     // ---- The mission offer panel, through the base dialogs' own Missions button ----
     step = 'mission offers';
     const missionsLabel = g("say('btn_missions', {})");
+    const SLOT_STATE = g('SLOT_STATE');
     const acceptButtons = () => $('dialog-body').querySelectorAll('button[data-accept]');
     // Docks at the base and opens its offer panel with every slot waiting to be worked out.
     async function openOffers(poi) {
         clearEnemiesNear(poi.q, poi.r, 4);
         await teleport(poi.q, poi.r);
         if (!dialogOpen()) press('end-turn');
-        for (const slot of G.missions.slotsAt(poi)) { slot.state = 'random'; delete slot.offer; }
+        for (const slot of G.missions.slotsAt(poi)) { slot.state = SLOT_STATE.RANDOM; delete slot.offer; }
         const button = dialogButtons().find(b => b.textContent === missionsLabel) || fail('the ' + poi.type + ' dialog has no Missions button');
         dom.click(button);
         expect(dialogOpen() && dialogTitle().includes(missionsLabel), 'the Missions button of a ' + poi.type + ' opened "' + dialogTitle() + '"');
@@ -783,9 +784,9 @@ async function playSeed(seed) {
     }
     function expectCards(poi) {
         const cards = $('dialog-body').querySelectorAll('.mission-card');
-        const offers = G.missions.slotsAt(poi).filter(s => s.state === 'offer');
+        const offers = G.missions.slotsAt(poi).filter(s => s.state === SLOT_STATE.OFFER);
         expect(cards.length > 0 && cards.length === offers.length, 'the ' + poi.type + ' panel shows ' + cards.length + ' cards for ' + offers.length + ' offers');
-        expect(G.missions.slotsAt(poi).every(s => s.state !== 'random'), 'opening the panel left a slot of the ' + poi.type + ' not worked out');
+        expect(G.missions.slotsAt(poi).every(s => s.state !== SLOT_STATE.RANDOM), 'opening the panel left a slot of the ' + poi.type + ' not worked out');
         cards.forEach((card, i) => {
             const text = card.textContent;
             const title = g("say('mission_card_title', { mission: say('" + g('MISSION_DEFS')[offers[i].offer.missionId].nameKey + "', {}), level: " + offers[i].offer.level + " })");
@@ -865,7 +866,7 @@ async function playSeed(seed) {
             expect(i < 40, 'the starbase never offered a level 0 mission');
             if (dialogOpen()) dom.click(dialogButtons()[0]);
             await openOffers(starbase);
-            level0 = G.missions.slotsAt(starbase).filter(s => s.state === 'offer').findIndex(s => s.offer.level === 0);
+            level0 = G.missions.slotsAt(starbase).filter(s => s.state === SLOT_STATE.OFFER).findIndex(s => s.offer.level === 0);
         }
         const before = acceptButtons().length;
         g('MISSION_TEMPLATES').clear.identifyAt = g('(() => null)');

@@ -293,9 +293,9 @@ MISSION_DEFS.courier = { ...MISSION_DEFS.deliver, id: 'courier', nameKey: 'missi
 const missionName = mission => say(MISSION_DEFS[mission.missionId].nameKey, {});
 
 // The base a mission or an offer is anchored on.
-const missionAnchorPoi = (world, offer) => world.pois.find(p => p.id === offer.anchorPoiId);
+const missionAnchorPoi = (world, offer) => world.poiById(offer.anchorPoiId);
 // The base an accepted mission came from.
-const missionSourcePoi = (world, mission) => world.pois.find(p => p.id === mission.sourcePoiId);
+const missionSourcePoi = (world, mission) => world.poiById(mission.sourcePoiId);
 
 // The text of a reason whyNotAccept or accept gave for an offer, filled from
 // the offer (why_mission_locked names the level it needs).
