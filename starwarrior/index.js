@@ -108,6 +108,7 @@ let threatOverlay = null;   // Map<string, number> or null — threat heatmap fo
 let showingWorldMap = false;
 let combatAlerted = false;  // set when player attacks; nearby enemies ignore star glare
 let skillLibrary = new SkillLibrary();  // authority for skill discovery/partition this run
+let missions = null;        // Missions instance: reputation, offer slots, the active mission
 
 // Turn timing metrics (session-only, rolling window of last 1000 turns).
 const TURN_METRICS_CAP = 1000;
@@ -180,6 +181,14 @@ const actionCtx = {
     // module-state setters
     setCombatAlerted: (v) => { combatAlerted = v; },
     setThreatOverlay: (v) => { threatOverlay = v; },
+};
+
+// ---- Mission context: what missions/missions.js sees of the game ----
+const missionCtx = {
+    get player() { return player; },
+    get world() { return world; },
+    get em() { return em; },
+    get turn() { return turn; },
 };
 
 // ---- Enemy AI context: see enemy_ai.js header for the contract ----
@@ -1280,6 +1289,7 @@ async function runEnemyPhase() {
 
 function advanceTurn() {
     turn++;
+    missions.expireSlots();
     player.mp = player.maxMP();
     if (player.isEngaged(em.enemies) && !player.equipped('disengage')) {
         player.mp = Math.max(1, Math.floor(player.mp / ENGAGED_MP_DIVISOR));
@@ -1329,7 +1339,7 @@ function animDelay(ms) { return new Promise(r => setTimeout(r, ms)); }
 const SAVE_KEY = 'starwarrior_save';
 // Bump by 1 whenever a change breaks old saves (a field added to or renamed in any
 // toJSON/fromJSON, a changed save shape); leave it for non-breaking changes.
-const SAVE_VERSION = 5;
+const SAVE_VERSION = 6;
 
 function saveGame() {
     const data = {
@@ -1339,7 +1349,8 @@ function saveGame() {
         world: world.toJSON(),
         enemies: em.toJSON(),
         equipment: ALL_EQUIPMENT,
-        skillLibrary: skillLibrary.toJSON()
+        skillLibrary: skillLibrary.toJSON(),
+        missions: missions.toJSON()
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
 }
@@ -1386,6 +1397,7 @@ function loadGame() {
     player = Player.fromJSON(data.player);
     em = EnemyManager.fromJSON(data.enemies);
     skillLibrary = SkillLibrary.fromJSON(data.skillLibrary);
+    missions = Missions.fromJSON(data.missions, missionCtx);
 
     computeMawDistances(world);
     refreshVision();
@@ -1468,6 +1480,8 @@ function initGame() {
 
     refreshVision();
     computeMawDistances(world);
+    missions = new Missions(missionCtx);
+    missions.dealSlots();
     em = new EnemyManager();
     em.generateCreatureTypes();
     em.spawnInitial(world, player.q, player.r);

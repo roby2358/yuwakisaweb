@@ -808,6 +808,27 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — Mission core built; no mission playable yet
+
+`missions/missions.js` is new, listed in `index.html` after `enemies.js`: the `Missions`
+class (reputation, the offer slots of every starbase and outpost, the active mission), the
+mission constants, the level curves (`MISSION_CURVES`), `offerLevels`, `offerAcceptable`,
+`windfallBoost`, and the empty `MISSION_DEFS` and `MISSION_TEMPLATES` tables with their
+dispatch `missionTemplate`. index.js builds `missionCtx` (getters for the player, world,
+enemy manager and turn), makes a `Missions` and deals its slots in `initGame`, restores it
+in `loadGame`, and calls `missions.expireSlots()` in `advanceTurn` right after the turn
+number rises. The save record gained `missions`, so SAVE_VERSION went from 5 to 6.
+`test/missions.js` is new and `test/smoke.js` compares `missions` across save and load.
+
+Calls the build made where the mission system's ONTOLOGY was silent: slots are a Map keyed
+by POI id and saved as a list of pairs; reputation changes only through `addReputation`,
+which applies the floor in one place; the windfall table carries the +0 outcome as its own
+weighted entry so the weights sum to 100; `reach` returns Infinity for the whole map; and
+`missionCtx` holds only what the core reads, the shatter, spawn and path-cost routines
+being left for the template tasks to add. The mission system's ONTOLOGY marks what is
+built; the main ONTOLOGY (world state, save record, advance turn, new game, SAVE_VERSION),
+CLAUDE.md and README.md were updated.
+
 ### 2026-11-30 — HP bars, prize sparkles and shatter cracks drawn twice as large
 
 The designer asked for three marks to be doubled: the HP bar under a counter

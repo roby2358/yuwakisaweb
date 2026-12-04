@@ -72,7 +72,7 @@ async function playSeed(seed) {
     // Live view of the game's top-level state (lets and consts are not
     // properties of the context object, so they are read from inside it).
     const G = g(`({
-        get player() { return player; }, get world() { return world; }, get em() { return em; },
+        get player() { return player; }, get world() { return world; }, get em() { return em; }, get missions() { return missions; },
         get phase() { return phase; }, get turn() { return turn; },
         get gameOver() { return gameOver; }, get gameWon() { return gameWon; },
         get waiting() { return endTurnResolve !== null; },
@@ -769,6 +769,7 @@ async function playSeed(seed) {
         learned: [...G.player.learnedSkills].sort(), active: [...G.player.activeSkills].sort(),
         enemies: G.em.enemies.map(e => [e.id, e.type, e.q, e.r, e.hp]),
         pois: G.world.pois.map(p => [p.type, p.q, p.r]), revealed: G.world.revealed.size,
+        missions: G.missions.toJSON(),
     });
     g('saveGame()');
     const saved = snapshot();

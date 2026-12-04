@@ -3,8 +3,11 @@
 This is the implementation reference for the mission system's first version. It follows the
 main `ONTOLOGY.md` one directory up and uses its tags: **[D]** decided by the designer,
 **[P]** proposed by Claude pending review, **[T]** tunable number (value only in the Numbers
-table). Only the skill point change under "Changes to the main game" is built; every other
-rule here is unbuilt. Where code exists it wins where the two disagree.
+table). Built so far: the skill point change under "Changes to the main game", and the core
+in `missions/missions.js` (the Missions class and its save record, slot dealing, rolling and
+expiry, levels, the curves, the windfall draw, and the empty `MISSION_DEFS` /
+`MISSION_TEMPLATES` tables with their dispatch). Headings marked "(built)" are in the code;
+every other rule here is unbuilt. Where code exists it wins where the two disagree.
 
 `MISSIONS.md` beside this file is the design discussion: every mission type considered,
 the reasoning, and what comes after the first version. Where the two differ, this file is
@@ -41,7 +44,7 @@ rift, reading offers away from the source. They are described in `MISSIONS.md` a
 
 ## §1 Entities
 
-### Missions (new persistent class; `missions/missions.js`)
+### Missions (persistent class; `missions/missions.js`) (built)
 
 | Field | Type | Notes |
 |---|---|---|
@@ -49,15 +52,18 @@ rift, reading offers away from the source. They are described in `MISSIONS.md` a
 | slots | Map<poi id, Slot[]> | One entry per starbase and outpost; length from SLOTS_BY_POI. |
 | active | Mission \| null | The one accepted mission. |
 
-`toJSON()` / static `fromJSON()`; the save record gains `missions`, and `SAVE_VERSION` is bumped.
+`toJSON()` / static `fromJSON(data, missionCtx)`; the save record carries `missions` as
+`{ reputation, slots, active }`, with `slots` written as a list of `[poi id, Slot[]]` pairs.
+Reputation changes only through `addReputation(points)`, which holds it at REPUTATION_FLOOR.
+`slotsAt(poi)` returns a base's slots.
 
-### Slot
+### Slot (built)
 
 | Field | Type | Notes |
 |---|---|---|
 | state | 'none' \| 'random' \| 'offer' | The two placeholders and a concrete offer. |
 | expiresTurn | int | Never shown to the player. |
-| offer | Offer \| absent | Present only in state 'offer'. |
+| offer | Offer \| absent | Present only in state 'offer'. Nothing sets that state yet. |
 
 ### Offer
 
@@ -93,7 +99,7 @@ No `progress` is needed yet: all five goals are conditions on the world or on wh
 
 ### Derived
 
-- `reputationLevel()` = −1 if reputation < 0, else the largest R in 0..MISSION_LEVEL_MAX with REPUTATION_FOR_LEVEL(R) ≤ reputation.
+- `reputationLevel()` = −1 if reputation < 0, else the largest R in 0..MISSION_LEVEL_MAX with REPUTATION_FOR_LEVEL(R) ≤ reputation. (built)
 - `isDocked(poi)` = the ship is on the POI's hex.
 
 ---
@@ -101,8 +107,8 @@ No `progress` is needed yet: all five goals are conditions on the world or on wh
 ## §2 Invariants
 
 - At most one active mission. [D]
-- `reputation ≥ REPUTATION_FLOOR`. [D]
-- Every starbase has SLOTS_BY_POI.starbase slots and every outpost SLOTS_BY_POI.outpost, from new game on. [D]
+- `reputation ≥ REPUTATION_FLOOR`. [D] (built)
+- Every starbase has SLOTS_BY_POI.starbase slots and every outpost SLOTS_BY_POI.outpost, from new game on. [D] (built)
 - An offer's level is within 1 of the reputation level at the moment it was worked out, clamped to 0..MISSION_LEVEL_MAX. [D]
 - Working out an offer changes nothing on the map. Setup runs only on accept. [D]
 - A mission owns nothing on the map. Abandoning or timing out removes the mission and its markers and nothing else. [D]
@@ -113,7 +119,7 @@ No `progress` is needed yet: all five goals are conditions on the world or on wh
 
 ## §3 Domain structure
 
-### Levels [D]
+### Levels [D] (built)
 
 Mission level and reputation level are one scale, 0 to MISSION_LEVEL_MAX. Reputation level
 can also read −1, for a ship in disgrace. A ship is offered missions at its reputation
@@ -128,6 +134,9 @@ An offer can be accepted when its level ≤ max(0, R), R being the reputation le
 moment of accepting. So the level above is shown but locked, as a reason to raise
 reputation, and a ship at −1 can still take level 0 missions and work its way back. A
 locked offer that is still in its slot when reputation rises becomes acceptable. [D]
+
+In code: `offerLevels(R)` (ascending) and `offerAcceptable(level, R)`; `Missions.offerLevels()`
+and `Missions.canAccept(level)` apply them at the ship's current reputation level.
 
 ### Mission catalogue [D]
 
@@ -144,7 +153,7 @@ source itself included for the clear missions and excluded for the haul missions
 levels 0 and 1 is less than POI_MIN_DIST, so low-level clear missions are about the source
 base itself and haul missions are not offered until level 2. [P]
 
-### Slot lifecycle [D]
+### Slot lifecycle [D] (roll and the three expiries built)
 
 ```
 none   ──expires──▶ roll
@@ -168,14 +177,14 @@ active ──turn ≥ timeoutTurn──▶ abandoned (the same, with a notice)
 
 ## §4 Rules
 
-### New game [D]
+### New game [D] (built)
 
 ```
 reputation = 0; active = null
-each starbase and outpost: SLOTS_BY_POI[type] slots, each rolled
+each starbase and outpost: SLOTS_BY_POI[type] slots, each rolled      # new Missions(missionCtx); dealSlots()
 ```
 
-### Rolling and expiring slots [D]
+### Rolling and expiring slots [D] (built)
 
 ```
 roll(slot):
@@ -183,8 +192,9 @@ roll(slot):
   else:                          state = none;   expiresTurn = turn + rand(NONE_TURNS)
   offer removed
 
-on turn advance: each slot with expiresTurn ≤ turn: roll(slot)
+on turn advance: each slot with expiresTurn ≤ turn: roll(slot)      # expireSlots(), after turn++
 ```
+`rand` of a range is a whole number of turns, both ends included.
 
 ### Opening the offer panel [D]
 
@@ -212,7 +222,7 @@ workOutOffer(poi):
 ```
 Two offers at one base may not share a mission and an anchor. [P]
 
-### Windfall [D]
+### Windfall [D] (built)
 
 ```
 windfallBoost(): one weighted draw from WINDFALL_BOOSTS
@@ -316,13 +326,16 @@ abandon (button in the mission panel, confirmed once), or turn ≥ active.timeou
 ```
 Whatever setup put on the map stays, as an ordinary problem.
 
-### Curves [T]
+### Curves [T] (built)
+
+The functions of `MISSION_CURVES`. The reward curves take a reward level, which may pass
+MISSION_LEVEL_MAX; `reach` returns Infinity where it is unlimited.
 
 ```
 n = level + 1
 reach(level)          = BASE_VISION at levels 0 and 1; level × POI_SPAN from 2; unlimited from MAP_REACH_LEVEL
 threatBudget(level)   = round(THREAT_BASE × THREAT_GROWTH ^ level)          # exponential
-peakTier(level)       = min(top tier, level + 1)
+peakTier(level)       = min(NUM_CREATURE_TIERS − 1, level + 1)
 cleanHexes(level)     = CLEAN_HEX_BASE + level
 rewardCredits(L)      = round(CREDITS_BASE × n ^ CREDITS_POWER)             # polynomial
 rewardReputation(L)   = n ^ 2
@@ -352,9 +365,10 @@ datacore drop rule and its invariants).
 
 ### Wiring [P]
 
-- `missions/missions.js` is a classic script listed in `index.html` after `enemies.js` and before `index.js`. It does not reach into `index.js` state: it receives a `missionCtx` built in `index.js`, like `actionCtx`, exposing the world, the enemy manager, the player, the turn, the shatter and spawn routines and path cost.
+- `missions/missions.js` is a classic script listed in `index.html` after `enemies.js` and before `index.js`. It does not reach into `index.js` state: it receives a `missionCtx` built in `index.js`, like `actionCtx`. (built) `missionCtx` exposes the world, the enemy manager, the player and the turn as getters; the templates add the shatter and spawn routines and path cost to it when they are built.
+- `MISSION_DEFS` (mission id → MissionDef) and `MISSION_TEMPLATES` (template name → `{ identify, setup, goalMet }`) are both empty. `missionTemplate(missionId)` returns a mission's template and throws on an unknown mission or template; everything that needs a mission's behaviour goes through it, never through a test on the mission id. (built)
 - Starbase and outpost dialogs gain a Missions button.
-- `checkMission()` is called from the end of player actions and from turn advance; slot expiry and the timeout check run on turn advance.
+- `checkMission()` is called from the end of player actions and from turn advance; slot expiry (built: `advanceTurn` calls `missions.expireSlots()` right after the turn number rises) and the timeout check run on turn advance.
 - Every player-facing line is a `TEXT` entry. Mission briefs are flavor and carry 20 variants each; labels and log lines carry one.
 
 ---
@@ -442,8 +456,8 @@ points needed for the next level.
 
 ## §8 Checks
 
-- `test/missions.js` (Node, DOM-free): slot rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; identify, setup and goalMet for each of the five missions against a generated world; abandon leaving the map unchanged apart from the mission; toJSON/fromJSON round trip.
-- `test/smoke.js`: open the offer panel at a base, accept, complete one clear and one haul mission, abandon one, let one lapse, save and load with a mission active.
+- `test/missions.js` (Node, DOM-free). Built: slot dealing at new game, rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; the template dispatch; toJSON/fromJSON round trip. Unbuilt: identify, setup and goalMet for each of the five missions against a generated world; abandon leaving the map unchanged apart from the mission.
+- `test/smoke.js`. Built: the save and load comparison includes `missions`. Unbuilt: open the offer panel at a base, accept, complete one clear and one haul mission, abandon one, let one lapse, save and load with a mission active.
 - `test/text.js` covers the new keys through its existing sweep.
 
 ---

@@ -27,6 +27,7 @@ node test/text.js
 node test/creatures.js
 node test/skillformulas.js
 node test/rend.js
+node test/missions.js
 node test/glyphs.js
 node test/smoke.js
 ```

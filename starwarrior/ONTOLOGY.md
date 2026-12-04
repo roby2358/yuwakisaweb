@@ -90,6 +90,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 | em | EnemyManager | Enemy list and enemy defs for this run. |
 | victory | Victory | Score counters. |
 | skillLibrary | SkillLibrary | Per-run skill deal (held out, taken). |
+| missions | Missions | Reputation, offer slots, the active mission (`missions/ONTOLOGY.md`). |
 | turn | int | Starts at 1; +1 in advanceTurn. |
 | phase | 'player' \| 'enemy' \| 'dialog' | Gates input. Canvas clicks act only in 'player'. |
 | gameOver, gameWon | bool | Set by endGame. |
@@ -286,7 +287,7 @@ with its label (`Victory.LABELS`) and points.
 ### Save record (localStorage key SAVE_KEY)
 
 `{ version: SAVE_VERSION, turn, victory, player, world, enemies, equipment
-(ALL_EQUIPMENT), skillLibrary }`. No art is saved: every glyph is derived from data already in the record. Every persistent class has
+(ALL_EQUIPMENT), skillLibrary, missions }`. No art is saved: every glyph is derived from data already in the record. Every persistent class has
 `toJSON()` / static `fromJSON()`.
 
 ---
@@ -624,7 +625,8 @@ respawnGuardians(); spawnChaos(); spawnFauna(); tickPlatforms(); advanceTurn()
 ### Advance turn and engagement [D]
 *Serves:* G-3.
 ```
-turn++; mp = maxMP()
+turn++; missions.expireSlots()        # missions/ONTOLOGY.md "Rolling and expiring slots"
+mp = maxMP()
 if any enemy adjacent and no disengage: mp = max(1, floor(mp / ENGAGED_MP_DIVISOR))
 clear movedThisTurn, hexesMovedThisTurn, phaseStep/afterburner flags; evadeSkillBonus = 0
 every enemy: stunRolledThisTurn = false
@@ -1043,7 +1045,8 @@ stop old loop; reset state and ALL_EQUIPMENT; world.generate()
 start = farthest settlement from the Maw not on nebula
 new SkillLibrary; placeCoreBeacons(start); STORY_BEACON_SKILLS empty story beacons
 player = new Player(start); deal(storyBeacons, hermitages, learned); drop unfilled beacons
-refreshVision; computeMawDistances; creature tiers; spawnInitial; spawnInitialCreatures
+refreshVision; computeMawDistances; missions = new Missions, slots dealt (missions/ONTOLOGY.md "New game")
+creature tiers; spawnInitial; spawnInitialCreatures
 deleteSave(); gameLoop()
 ```
 
@@ -1286,7 +1289,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | DRAG_THRESHOLD | 4 | px | index.js |
 | LOG_FADE_MS | 4500 | ms | index.js |
 | TURN_METRICS_CAP | 1000 | turns | index.js |
-| SAVE_VERSION | 5 | | index.js |
+| SAVE_VERSION | 6 | | index.js |
 | Victory.WEIGHTS | per counter | points | victory.js |
 
 ---

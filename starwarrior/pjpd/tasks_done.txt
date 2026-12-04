@@ -67,6 +67,27 @@ Updated: 2026-11-29T22:24:22Z
 
 Add test/smoke.js, a Node check that boots the real index.js against a small DOM stub (test/domstub.js), starts a new game and plays scripted turns: move, a point-blank shot, a long-range shot, a skill cast, end turn through the enemy and spawn phases, save and load. Goal: catch runtime breaks (missing DOM ids, text keys, renamed fields) that the per-module checks cannot see. Settled design: persistent script under test/, no browser, seeded through Rando where possible, fails with a non-zero exit and the thrown error. Done when: node test/smoke.js passes and CLAUDE.md lists it.
 ----
+Priority:   68
+Status: Done
+ID: missioncore-fiiy
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T08:38:38Z
+
+Missions core: the state, slots, reputation and curves of the mission system, with no missions playable yet. New file missions/missions.js and new check test/missions.js.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. This task covers its sections "Entities", "Invariants", "Levels", "Slot lifecycle", and the rules "New game", "Rolling and expiring slots", "Windfall" and "Curves", with the Numbers table.
+
+Do:
+- missions/missions.js: a classic script, listed in index.html after enemies.js and before index.js. It defines a persistent Missions class (reputation, slots per starbase and outpost, active) with toJSON() / static fromJSON(), and the mission constants. It must not reach into index.js state: it receives a missionCtx object built in index.js, in the style of actionCtx.
+- Slots: every starbase gets 3 and every outpost 2 at new game, each rolled to the "none" or "random" placeholder with a hidden expiresTurn; on turn advance any slot whose expiresTurn has come is rolled again.
+- reputationLevel(): -1 below 0 points, else the highest level whose threshold is met; reputation never below the floor.
+- offerLevels(R) and the acceptable test (offer level <= max(0, R)).
+- The curve functions: reach, threatBudget, peakTier, cleanHexes, rewardCredits, rewardReputation, rewardSP, rewardXenotechChance, REPUTATION_FOR_LEVEL, and windfallBoost().
+- Save: the save record gains missions; bump SAVE_VERSION; new game and load both produce a Missions instance.
+- A MISSION_DEFS table and a template dispatch (template name -> identify / setup / goalMet) with no entries yet; the two templates are separate tasks. Dispatch through the table, not through if-chains on the mission id.
+
+Done when: node test/scripts.js passes with the new script included; node test/missions.js passes and covers slot rolling and expiry, offerLevels at reputation level -1, 0, 5 and 10 and which of those levels can be accepted, reputationLevel against the thresholds and the floor, every row of the curve table in missions/ONTOLOGY.md, the windfall distribution over many draws, and a toJSON/fromJSON round trip; node test/smoke.js still passes, including save and load. Add test/missions.js to the checks listed in CLAUDE.md and README.md.
+----
 Priority:   60
 Status: Done
 ID: docsync-vxj6
