@@ -45,6 +45,13 @@ The idea has two parts:
 
 Open: what decides an offer's comms flag (the source, the template, the mission level, chance); whether an offer seen in comms can be accepted remotely or only shows where to go; where reach is anchored for a Star Central mission (the ship, the nearest starbase); and how optional Star Central missions sit beside its mandatory hails.
 ----
+Score:   45
+ID: shroudmarch-pjvx
+Created: 2026-12-04T10:21:11Z
+Updated: 2026-12-04T10:21:11Z
+
+Stealth also stops monsters marching on bases. MonsterAI and DerelictWardenAI head for a settlement or derelict within their aggro range x SETTLEMENT_HUNT_FACTOR, and that aggro range is the stealth-reduced one. With the threat shroud now at -4 to -6 (floor 0), a shrouded ship (or one sitting in star glare) switches off that march entirely, although the rule is about the monster and the base, not about noticing the ship. Open: whether the march should use the monster's own unreduced range, or whether a stealthy ship calming the sector is a welcome side effect.
+----
 Score:   40
 ID: fishing-ney9
 Created: 2026-12-04T07:51:14Z
@@ -68,6 +75,13 @@ Today's plan (MISSIONS.md): an offer card shows the mission's name and level, th
 It fits what is already planned: a "random mission" slot is a mission not yet worked out, and windfall rewards make some offers pay far above their level, so a blind offer with a fat reward is a real gamble between a juicy easy job and a hard one priced fairly.
 
 Open: how much is hidden (everything but the reward, or level and distance shown too); how often an offer is blind and at which sources; whether a blind mission pays a premium for the risk; whether abandoning one costs the usual reputation, given the player could not judge it; and when the mission is revealed (on accept, or only on reaching its anchor).
+----
+Score:   40
+ID: stealthfire-cfbk
+Created: 2026-12-04T10:21:11Z
+Updated: 2026-12-04T10:21:11Z
+
+Two rules the stealth gear build chose where the design was silent, to confirm or change after playtesting. (1) Opening fire cancels the threat shroud the way it cancels star glare: while combat is alerted, enemies within ALERT_RADIUS use their full aggro range. (2) Chaos enemies now attack only when the ship is inside their (reduced) aggro range, which was needed for "never notices the ship, even adjacent" but also changes play with no shroud equipped: an adjacent Phase Wraith no longer strikes a ship in a star, and a Flux Lancer no longer fires at range 4 at a ship in star glare. Also: stealth rows sit in both the armor and passive effect pools, so armor rolls meet them at double weight. Open: keep, soften or reverse each of the three.
 ----
 Score:   35
 ID: oldnames-ueut
