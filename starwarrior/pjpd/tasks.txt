@@ -1,17 +1,3 @@
-Priority:   61
-Status: ToDo
-ID: nowindfall-5vwy
-Created: 2026-12-04T15:14:08Z
-Updated: 2026-12-04T15:14:08Z
-
-Do not tell the player an offer is a windfall. Today the offer card adds a "Windfall" marker when offer.rewardLevel > offer.level (missionRewardsHtml or nearby in index.js, text key mission_card_windfall, CSS class mc-windfall). The player should work it out from the rewards being larger than the level usually pays.
-
-Settled design: remove the marker from the offer card and from anywhere else the player can read it (check the mission panel, the reward dialog and the log). Remove the text key and the CSS rule. The windfall itself is unchanged: the reward level is still boosted and the card still shows the boosted amounts. No save change.
-
-Update missions/ONTOLOGY.md and the root documents where they say the card marks a windfall, and add a short record to DECISIONS.md.
-
-Done when: rg -i windfall finds nothing in index.js, index.css or text.js; test/smoke.js or test/missions.js still exercises an offer whose rewardLevel is above its level. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
-----
 Priority:   60
 Status: ToDo
 ID: xenoroll-hyai

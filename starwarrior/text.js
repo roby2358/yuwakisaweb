@@ -1039,7 +1039,6 @@ const TEXT = (() => {
         mission_card_away: label('{distance} {hexes} {direction}'),
         mission_card_timeout: label('{turns} turns'),
         mission_card_rewards: label('Pays {credits}cr, +{reputation} reputation, +{sp} SP, {chance}% xenotech chance'),
-        mission_card_windfall: label('Windfall'),
         mission_card_abandon: label('Abandoning costs {reputation} reputation.'),
         why_mission_withdrawn: label('The offer was withdrawn: nothing is left to do there.'),
         log_mission_accepted: log('Mission accepted: {mission}, level {level}. {turns} turns.'),

@@ -248,6 +248,7 @@ windfallBoost(): one weighted draw from WINDFALL_BOOSTS
   +1: 20%   +2: 10%   +3: 5%   +4: 2%   +5: 1%   +0: 62%
 ```
 Only the rewards use rewardLevel. Reach, difficulty, timeout and the abandon cost use level.
+The player is never told an offer is boosted; the amounts shown are the boosted ones.
 
 ### Clear template [D] (built)
 
@@ -489,14 +490,15 @@ All of these are first guesses. Playtest, then halve or double.
 ### What an offer card shows
 
 Name and level; the brief, with the anchor base named; distance and direction to the
-anchor; the timeout in turns; the rewards, marked when a windfall has boosted them; the
+anchor; the timeout in turns; the rewards, at the reward level; the
 reputation an abandon would cost; the def's tag beside the name ("tight" on a Courier); on a locked offer, the reputation
 level it needs. Never the slot's expiration.
 
 Built. `missionRewards(offer)` gives the card and `complete()` the same rewards, and
 `missionAbandonCost(offer)` the card and `forfeit` the same cost. The rewards shown are the
-boosted ones, the xenotech chance as a whole percentage; the windfall mark does not say by
-how many levels. Distance and direction are from the base the ship is docked at: "At this
+boosted ones, the xenotech chance as a whole percentage. Nothing on the card, the mission
+panel, the reward dialog or the log says an offer is a windfall: the player works it out
+from rewards larger than the level usually pays. Distance and direction are from the base the ship is docked at: "At this
 base", or the straight hex distance and one of eight compass points as the map is drawn
 (north is up). The brief names the anchor the same way (`missionAnchorText`). The timeout
 shown is `missionTimeout` as the map stands; accept measures it again after setup, so a

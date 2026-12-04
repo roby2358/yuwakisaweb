@@ -207,18 +207,23 @@ shatters hexes around a base, never the base's own hex.
 When an offer is worked out, one draw decides a boost to its reward level: +1 at 20%, +2
 at 10%, +3 at 5%, +4 at 2%, +5 at 1%, none otherwise. Only the rewards use the boosted
 level; reach, difficulty, timeout and the abandon cost stay those of the real level. The
-reward curves carry on past level 10. The offer card shows the boosted rewards and marks
-them.
+reward curves carry on past level 10. The offer card shows the boosted rewards and does not
+mark them.
 - **Alternatives:** every mission pays at its own level; a boost that raises difficulty
-  with the reward; a boost the player is not shown; a boost rolled at completion.
+  with the reward; a boost the player is not shown at all (the card showing the level's
+  own rewards); a "Windfall" mark on the card (built first, removed); a boost rolled at
+  completion.
 - **Why:** a simple job that pays like a hard one is a windfall, one of the game's named
-  qualities. It is shown so the player can spot the juicy offer and weigh it against the
-  others, and rolled once with the offer so it cannot be fished for (D-44).
+  qualities. The boosted amounts are shown so the player can spot the juicy offer and weigh
+  it against the others, but the card does not name it: working out that a job pays more
+  than its level usually does is the player's find. It is rolled once with the offer so it cannot be fished for (D-44).
 - **Evidence:** Measured by: `node test/missions.js` → the windfall distribution over many
   draws; completion paying every reward at the reward level. The odds are not playtested.
 - **History:**
   - 2026-12-04: decided in the design; built with the mission core (`windfallBoost`) and
     the offer card. The card's mark does not say by how many levels.
+  - 2026-12-04: the card's "Windfall" mark removed; the boost and the amounts shown are
+    unchanged.
 
 ### D-51 Rewards are paid on the spot — *Decided*
 A mission pays the moment its goal is met, wherever the ship is: credits, reputation and
@@ -992,6 +997,18 @@ its SKILL_POWER preview call.
 ## Records
 
 Dated changes that are history but not a single decision, newest first.
+
+### 2026-12-04 — The offer card no longer says "Windfall"
+
+An offer whose reward level was above its level carried a "Windfall" mark after its rewards,
+on the offer card and on the mission panel (both draw the line through
+`missionRewardsHtml`). The mark is gone, with its text key `mission_card_windfall` and its
+CSS rule `.mc-windfall`: the player is to work a windfall out from rewards larger than the
+level usually pays (D-50). The boost itself, the amounts on the card and the pay on
+completion are unchanged, and nothing in the save changed. The reward dialog and the log
+never named a windfall. `test/smoke.js` now checks that a card's rewards line is the plain
+rewards and nothing more, and still reads the mission panel of a level 0 mission paying at
+reward level 2.
 
 ### 2026-12-04 — An offer carries its own wording; the hash is gone
 

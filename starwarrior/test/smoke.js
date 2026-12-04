@@ -823,7 +823,10 @@ async function playSeed(seed) {
             const card = buttons[i].closest('.mission-card');
             expect(buttons[i].disabled === (slot.offer.level > 0), 'Accept on a level ' + slot.offer.level + ' offer is ' + (buttons[i].disabled ? 'disabled' : 'enabled') + ' at reputation level 0');
             if (buttons[i].disabled) expect(card.querySelector('.mc-why').textContent.includes('level 1'), 'a locked card does not name the level it needs: ' + card.querySelector('.mc-why').textContent);
-            expect(!!card.querySelector('.mc-windfall') === (slot.offer.rewardLevel > slot.offer.level), 'the windfall mark is wrong on a card of level ' + slot.offer.level + ', reward level ' + slot.offer.rewardLevel);
+            // The rewards line is the reward level's amounts and nothing else: a boosted offer is not marked.
+            const rewards = g('missionRewards')(slot.offer);
+            const rewardsLine = g('say')('mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp, chance: Math.round(rewards.xenotechChance * 100) });
+            expect(card.querySelector('.mc-rewards').textContent === rewardsLine, 'the rewards line of a card of level ' + slot.offer.level + ', reward level ' + slot.offer.rewardLevel + ' is not the plain rewards: ' + card.querySelector('.mc-rewards').textContent);
         });
         const taken = offers.findIndex(s => s.offer.level === 0);
         const takenOffer = offers[taken].offer;
@@ -911,7 +914,6 @@ async function playSeed(seed) {
             "missionAnchorText(player, missions.active).where",
             "say('mission_panel_turns', { turns: 60 })",
             "say('mission_card_rewards', (r => ({ credits: r.credits, reputation: r.reputation, sp: r.sp, chance: Math.round(r.xenotechChance * 100) }))(missionRewards(missions.active)))",      // the reward level's, not the level's
-            "say('mission_card_windfall', {})",
             "say('mission_card_abandon', { reputation: 1 })",
         ];
         for (const line of shown) expect(panelText().includes(g(line)), 'the mission panel lacks "' + g(line) + '": ' + panelText());

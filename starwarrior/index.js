@@ -3020,7 +3020,7 @@ function baseWhereText(from, poi) {
 const missionAnchorText = (from, offer) => baseWhereText(from, missionAnchorPoi(world, offer));
 
 // The parts an offer card and the mission panel share: name and level (marked
-// with the def's tag, "tight" on a Courier), and the rewards (marked when a windfall boosted them).
+// with the def's tag, "tight" on a Courier), and the rewards, at the reward level and unmarked.
 const missionTitleText = offer => say('mission_card_title', { mission: missionName(offer), level: offer.level });
 function missionTitleHtml(offer) {
     const { tagKey } = MISSION_DEFS[offer.missionId];
@@ -3029,8 +3029,7 @@ function missionTitleHtml(offer) {
 }
 function missionRewardsHtml(offer) {
     const rewards = missionRewards(offer);
-    const windfall = offer.rewardLevel > offer.level ? ` <span class="mc-windfall">${say('mission_card_windfall', {})}</span>` : '';
-    return say('mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp, chance: Math.round(rewards.xenotechChance * 100) }) + windfall;
+    return say('mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp, chance: Math.round(rewards.xenotechChance * 100) });
 }
 
 // One offer of the base `poi` as a card; `index` is its place among the base's offers.
