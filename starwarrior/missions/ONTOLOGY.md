@@ -1,0 +1,454 @@
+# ONTOLOGY.md — Star Warrior missions
+
+This is the implementation reference for the mission system's first version. It follows the
+main `ONTOLOGY.md` one directory up and uses its tags: **[D]** decided by the designer,
+**[P]** proposed by Claude pending review, **[T]** tunable number (value only in the Numbers
+table). Nothing here is built yet, so every rule is unbuilt; once the code exists it wins
+where the two disagree.
+
+`MISSIONS.md` beside this file is the design discussion: every mission type considered,
+the reasoning, and what comes after the first version. Where the two differ, this file is
+the one to build from.
+
+---
+
+## §0 Purpose [D]
+
+Missions give the ship jobs to take from the places it visits. A mission sends it somewhere
+for a reason, pays on completion, and builds a sector-wide reputation that opens harder and
+better-paid work.
+
+*Serves:* "Windfall" (a boosted reward on a simple job), "Living map" (bases are never
+spent; their offers turn over), "Defiance against entropy" (Clean, Relieve), G-4.
+
+### In the first version [D]
+
+- Two templates, five missions: **Clear** (Clean, Relieve, Cull) and **Haul** (Deliver, Courier).
+- Standing offers at starbases and outposts, read only while docked.
+- One active mission at a time.
+- Reputation, as points and a level, on the same scale as mission level.
+- Rewards paid on the spot in a panel: credits, reputation, skill points, sometimes a xenotech item. Windfall boosts.
+- An offer panel and an active mission side panel.
+- Skill points with no ceiling on what is owned (a change to the main game, listed in §5).
+
+### Not in the first version [D]
+
+Hermitage offers, derelict-log missions, Star Central hails and mandatory missions, the Hunt
+and Explore templates, the opposed and constrained modifiers, Seal, Defend, re-opening a
+rift, reading offers away from the source. They are described in `MISSIONS.md` and the tracker.
+
+---
+
+## §1 Entities
+
+### Missions (new persistent class; `missions/missions.js`)
+
+| Field | Type | Notes |
+|---|---|---|
+| reputation | int | Points. Starts at 0; never below REPUTATION_FLOOR. |
+| slots | Map<poi id, Slot[]> | One entry per starbase and outpost; length from SLOTS_BY_POI. |
+| active | Mission \| null | The one accepted mission. |
+
+`toJSON()` / static `fromJSON()`; the save record gains `missions`, and `SAVE_VERSION` is bumped.
+
+### Slot
+
+| Field | Type | Notes |
+|---|---|---|
+| state | 'none' \| 'random' \| 'offer' | The two placeholders and a concrete offer. |
+| expiresTurn | int | Never shown to the player. |
+| offer | Offer \| absent | Present only in state 'offer'. |
+
+### Offer
+
+| Field | Type | Notes |
+|---|---|---|
+| missionId | id in MISSION_DEFS | clean, relieve, cull, deliver, courier. |
+| level | 0..MISSION_LEVEL_MAX | Sets reach, difficulty and the abandon cost. |
+| rewardLevel | int ≥ level | level + windfall boost; may pass MISSION_LEVEL_MAX. |
+| anchor | {q, r} | The point the goal is measured from, or the dropoff. |
+| anchorPoiId | poi id | The base at the anchor (every first-version mission is anchored on one). |
+| needsSetup | bool | False when identify found a target already on the map. |
+
+### Mission (the active mission)
+
+An Offer plus:
+
+| Field | Type | Notes |
+|---|---|---|
+| sourcePoiId | poi id | Where it was accepted. |
+| acceptedTurn, timeoutTurn | int | |
+
+No `progress` is needed yet: all five goals are conditions on the world or on where the ship is.
+
+### MissionDef (template data, `MISSION_DEFS`)
+
+| Field | Notes |
+|---|---|
+| id, nameKey, briefKey | Text keys in `text.js`. |
+| template | 'clear' \| 'haul'. Dispatches identify, setup and goal. |
+| sources | POI types that may offer it. |
+| params | Clear: `filter`, `radius`. Haul: none. |
+| tight | bool. Courier only. |
+
+### Derived
+
+- `reputationLevel()` = −1 if reputation < 0, else the largest R in 0..MISSION_LEVEL_MAX with REPUTATION_FOR_LEVEL(R) ≤ reputation.
+- `isDocked(poi)` = the ship is on the POI's hex.
+
+---
+
+## §2 Invariants
+
+- At most one active mission. [D]
+- `reputation ≥ REPUTATION_FLOOR`. [D]
+- Every starbase has SLOTS_BY_POI.starbase slots and every outpost SLOTS_BY_POI.outpost, from new game on. [D]
+- An offer's level is within 1 of the reputation level at the moment it was worked out, clamped to 0..MISSION_LEVEL_MAX. [D]
+- Working out an offer changes nothing on the map. Setup runs only on accept. [D]
+- A mission owns nothing on the map. Abandoning or timing out removes the mission and its markers and nothing else. [D]
+- A slot in state 'offer' never changes its offer; it only expires or is accepted. [D]
+- Starbase and outpost hexes are never shattered and never damaged by a mission. [D]
+
+---
+
+## §3 Domain structure
+
+### Levels [D]
+
+Mission level and reputation level are one scale, 0 to MISSION_LEVEL_MAX. Reputation level
+can also read −1, for a ship in disgrace. A ship is offered missions at its reputation
+level and one either side:
+
+```
+offerLevels(R) = {R − 1, R, R + 1} clamped to 0..MISSION_LEVEL_MAX, duplicates dropped
+  R = −1 → {0}        R = 0 → {0, 1}        R = 10 → {9, 10}
+```
+
+An offer can be accepted when its level ≤ max(0, R), R being the reputation level at the
+moment of accepting. So the level above is shown but locked, as a reason to raise
+reputation, and a ship at −1 can still take level 0 missions and work its way back. A
+locked offer that is still in its slot when reputation rises becomes acceptable. [D]
+
+### Mission catalogue [D]
+
+| Mission | Template | Offered by | Anchor | Filter and radius |
+|---|---|---|---|---|
+| Clean | clear | starbase, outpost | a base in reach | shattered hexes within CLEAN_RADIUS |
+| Relieve | clear | starbase, outpost | a base in reach | any enemy within RELIEVE_RADIUS |
+| Cull | clear | outpost | an outpost in reach | fauna of tier ≥ peak tier within CULL_RADIUS |
+| Deliver | haul | starbase, outpost | another base in reach | (dropoff) |
+| Courier | haul, tight | starbase, outpost | another base in reach | (dropoff) |
+
+"A base in reach" is a starbase or outpost within `reach(level)` hexes of the source, the
+source itself included for the clear missions and excluded for the haul missions. Reach at
+levels 0 and 1 is less than POI_MIN_DIST, so low-level clear missions are about the source
+base itself and haul missions are not offered until level 2. [P]
+
+### Slot lifecycle [D]
+
+```
+none   ──expires──▶ roll
+random ──expires──▶ roll
+random ──panel opened at its source──▶ offer, or none if nothing can be offered
+offer  ──expires──▶ roll
+offer  ──accepted──▶ roll
+roll: state = chance(SLOT_RANDOM_CHANCE) ? random : none; new expiresTurn
+```
+
+### Mission lifecycle [D]
+
+```
+offer ──accept (docked, no active mission)──▶ active
+active ──goal met──▶ completed (rewards, panel)
+active ──Abandon confirmed──▶ abandoned (reputation loss)
+active ──turn ≥ timeoutTurn──▶ abandoned (the same, with a notice)
+```
+
+---
+
+## §4 Rules
+
+### New game [D]
+
+```
+reputation = 0; active = null
+each starbase and outpost: SLOTS_BY_POI[type] slots, each rolled
+```
+
+### Rolling and expiring slots [D]
+
+```
+roll(slot):
+  if chance(SLOT_RANDOM_CHANCE): state = random; expiresTurn = turn + rand(RANDOM_TURNS)
+  else:                          state = none;   expiresTurn = turn + rand(NONE_TURNS)
+  offer removed
+
+on turn advance: each slot with expiresTurn ≤ turn: roll(slot)
+```
+
+### Opening the offer panel [D]
+
+```
+legal: docked at a starbase or outpost
+each of its slots in state random:
+  offer = workOutOffer(poi)
+  if offer: state = offer; slot.offer = offer; expiresTurn = turn + rand(OFFER_TURNS)
+  else:     state = none;  expiresTurn = turn + rand(NONE_TURNS)
+show every slot in state offer; none → "nothing on offer"
+```
+
+### Working out an offer [D]
+
+```
+workOutOffer(poi):
+  R = reputationLevel()
+  level = uniform draw from offerLevels(R)
+  for each mission in shuffle(defs whose sources include poi.type):
+    found = identify(def, poi, level)      # see templates; changes nothing
+    if found:
+      rewardLevel = level + windfallBoost()
+      return { missionId, level, rewardLevel, anchor, anchorPoiId, needsSetup }
+  return nothing
+```
+Two offers at one base may not share a mission and an anchor. [P]
+
+### Windfall [D]
+
+```
+windfallBoost(): one weighted draw from WINDFALL_BOOSTS
+  +1: 20%   +2: 10%   +3: 5%   +4: 2%   +5: 1%   +0: 62%
+```
+Only the rewards use rewardLevel. Reach, difficulty, timeout and the abandon cost use level.
+
+### Clear template [D]
+
+```
+matches(def, anchor) = the things within def.radius of the anchor that pass def.filter
+  clean:   hexes whose terrain is a shattered one
+  relieve: enemies
+  cull:    fauna whose tier ≥ peakTier(level)
+
+identify(def, poi, level):
+  bases = starbases and outposts within reach(level) of poi, poi included, of a type def allows as anchor
+  any base with matches present → that base (random among them), needsSetup false
+  else any base where setup has room → that base (random), needsSetup true
+  else nothing
+
+setup, clean:
+  shatter cleanHexes(level) hexes within CLEAN_RADIUS of the anchor, drawn from hexes that can shatter
+    (through the game's own shatter routine, so shatteredCount and distressed hexes stay right)
+  spawn chaos from CHAOS_SPAWN_POOL on free hexes within CLEAN_RADIUS
+    until Σattack ≥ threatBudget(level) × CLEAN_CHAOS_SHARE, at least one
+setup, relieve / cull:
+  spawn fauna around peakTier(level) (spawnTierWeights) on free hexes within the radius
+    until Σattack ≥ threatBudget(level), at least one
+  cull spawns only tiers ≥ peakTier(level)
+
+goalMet(mission): matches(def, anchor) is empty
+```
+"Setup has room" means at least one hex that can shatter (clean) or one free passable hex
+(relieve, cull) within the radius.
+
+The goal is live. It does not remember what setup made: later arrivals count against it,
+and anything that empties the area completes it. That includes luring the enemies of a
+Relieve or Cull out past the radius: a clever player may finish one without a shot. [D]
+
+### Haul template [D]
+
+```
+identify(def, poi, level):
+  bases = starbases and outposts within reach(level) of poi, poi excluded
+  none → nothing; else a random one, needsSetup false
+setup: none (the cargo is implied by the active mission)
+goalMet(mission): the ship is on the anchor hex
+```
+
+### Accept [D]
+
+```
+legal: docked at the offer's source; no active mission; the slot is in state offer;
+       offer.level ≤ max(0, reputationLevel())
+found = identify again for this mission, level and anchor
+  target gone and setup has no room → withdraw the offer (slot rolled), say so, stop
+  target gone, setup has room → needsSetup = true
+if needsSetup: setup
+active = offer + { sourcePoiId, acceptedTurn = turn, timeoutTurn = turn + timeout(mission) }
+roll(slot)
+```
+
+### Timeout [D]
+
+```
+travel = ceil(pathCost(source → anchor) / PLAYER_MP)        # movement cost of the best route; 0 at the source
+timeout = def.tight ? TIGHT_TRAVEL_FACTOR × travel + TIGHT_BASE
+                    : TIMEOUT_TRAVEL_FACTOR × travel + TIMEOUT_BASE
+```
+
+### Checking the goal [D]
+
+```
+checkMission(): if active and goalMet(active): complete
+called after every player action (move, shot, skill) and on turn advance, before the timeout check
+```
+
+### Complete [D]
+
+```
+L = active.rewardLevel
+credits    += rewardCredits(L) × (def.tight ? TIGHT_CREDITS_FACTOR : 1)
+reputation += rewardReputation(L)
+sp         += rewardSP(L)
+if chance(rewardXenotechChance(L)): one xenotech item to the inventory
+active = null; markers removed
+reward panel: what was gained, the new reputation, and the new reputation level if it rose
+```
+Rewards are paid where the goal is met; there is no trip back to the source. The game's
+own settlement reward still fires for restoring terrain or killing a monster near a base,
+so a Clean, Relieve or Cull near a base can pay twice. That is intended.
+
+### Abandon and timeout [D]
+
+```
+abandon (button in the mission panel, confirmed once), or turn ≥ active.timeoutTurn:
+  reputation = max(REPUTATION_FLOOR, reputation − rewardReputation(active.level))
+  active = null; markers removed
+  timeout only: a notice saying the mission lapsed and what it cost
+```
+Whatever setup put on the map stays, as an ordinary problem.
+
+### Curves [T]
+
+```
+n = level + 1
+reach(level)          = BASE_VISION at levels 0 and 1; level × POI_SPAN from 2; unlimited from MAP_REACH_LEVEL
+threatBudget(level)   = round(THREAT_BASE × THREAT_GROWTH ^ level)          # exponential
+peakTier(level)       = min(top tier, level + 1)
+cleanHexes(level)     = CLEAN_HEX_BASE + level
+rewardCredits(L)      = round(CREDITS_BASE × n ^ CREDITS_POWER)             # polynomial
+rewardReputation(L)   = n ^ 2
+rewardSP(L)           = round(sqrt(n))
+rewardXenotechChance(L) = XENOTECH_CHANCE_PER_LEVEL × n
+REPUTATION_FOR_LEVEL(R) = MISSIONS_PER_LEVEL × Σ rewardReputation(k) for k < R
+```
+
+---
+
+## §5 Changes to the main game
+
+### Skill points without a ceiling [D]
+
+```
+sp has no maximum. MAX_SP (50) becomes the limit on points applied to skills.
+freeSP() = min(sp, MAX_SP) − Σ skillSPCost(active)
+datacoreDropChance(): t = min(1, sp / DATACORE_SP_SPAN); chance = DATACORE_DROP_PEAK_CHANCE × 4 × t × (1 − t)
+grantConsolation(): always +1 SP; the "XP when SP is maxed" branch is removed
+```
+Datacores grow rarer toward DATACORE_SP_SPAN points and stop dropping there; the lower
+chance early on is accepted. The Character and Train displays show points owned and points
+applied out of MAX_SP. The main `ONTOLOGY.md` invariant `sp ≤ maxSP` is replaced.
+
+### Wiring [P]
+
+- `missions/missions.js` is a classic script listed in `index.html` after `enemies.js` and before `index.js`. It does not reach into `index.js` state: it receives a `missionCtx` built in `index.js`, like `actionCtx`, exposing the world, the enemy manager, the player, the turn, the shatter and spawn routines and path cost.
+- Starbase and outpost dialogs gain a Missions button.
+- `checkMission()` is called from the end of player actions and from turn advance; slot expiry and the timeout check run on turn advance.
+- Every player-facing line is a `TEXT` entry. Mission briefs are flavor and carry 20 variants each; labels and log lines carry one.
+
+---
+
+## §6 Numbers [T]
+
+| Name | Value | Unit | Notes |
+|---|---|---|---|
+| MISSION_LEVEL_MAX | 10 | level | Lowest is 0. |
+| REPUTATION_FLOOR | −1 | points | Reads as reputation level −1. |
+| SLOTS_BY_POI | starbase 3, outpost 2 | slots | |
+| SLOT_RANDOM_CHANCE | 0.5 | | A rolled slot is 'random', else 'none'. |
+| OFFER_TURNS / RANDOM_TURNS / NONE_TURNS | 45-75 / 45-75 / 15-25 | turns | Ranges, so slots drift apart. |
+| WINDFALL_BOOSTS | +1 20%, +2 10%, +3 5%, +4 2%, +5 1% | | Else +0. |
+| POI_SPAN | 11 | hexes | POI_MIN_DIST + 1. |
+| MAP_REACH_LEVEL | 9 | level | From here reach is unlimited. |
+| CLEAN_RADIUS / RELIEVE_RADIUS / CULL_RADIUS | 3 / 3 / 5 | hexes | Clean's matches SHATTER_RADIUS. |
+| CLEAN_HEX_BASE | 4 | hexes | So 5 at level 1. |
+| CLEAN_CHAOS_SHARE | 0.5 | of the threat budget | |
+| THREAT_BASE / THREAT_GROWTH | 6 / 1.4 | Σattack / per level | A derelict's guard is player level × 10. |
+| CREDITS_BASE / CREDITS_POWER | 10 / 1.5 | credits | |
+| XENOTECH_CHANCE_PER_LEVEL | 0.04 | per n | |
+| MISSIONS_PER_LEVEL | 3 | missions | Sets REPUTATION_FOR_LEVEL. |
+| TIMEOUT_TRAVEL_FACTOR / TIMEOUT_BASE | 10 / 50 | × travel / turns | |
+| TIGHT_TRAVEL_FACTOR / TIGHT_BASE | 2 / 5 | × travel / turns | Courier. |
+| TIGHT_CREDITS_FACTOR | 1.5 | × credits | Courier. [P] |
+| DATACORE_SP_SPAN | 100 | SP | Replaces maxSP in the datacore drop chance. |
+
+The curves worked out:
+
+| Level | Reach | Threat budget | Peak tier | Clean hexes | Reputation to reach this level | Credits | Reputation | Skill points | Xenotech chance |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 6 | 6 | 1 | 4 | 0 | 10 | 1 | 1 | 4% |
+| 1 | 6 | 8 | 2 | 5 | 3 | 28 | 4 | 1 | 8% |
+| 2 | 22 | 12 | 3 | 6 | 15 | 52 | 9 | 2 | 12% |
+| 3 | 33 | 16 | 4 | 7 | 42 | 80 | 16 | 2 | 16% |
+| 4 | 44 | 23 | 5 | 8 | 90 | 112 | 25 | 2 | 20% |
+| 5 | 55 | 32 | 6 | 9 | 165 | 147 | 36 | 2 | 24% |
+| 6 | 66 | 45 | 7 | 10 | 273 | 185 | 49 | 3 | 28% |
+| 7 | 77 | 63 | 8 | 11 | 420 | 226 | 64 | 3 | 32% |
+| 8 | 88 | 89 | 9 | 12 | 612 | 270 | 81 | 3 | 36% |
+| 9 | map | 124 | 10 | 13 | 855 | 316 | 100 | 3 | 40% |
+| 10 | map | 174 | 11 | 14 | 1155 | 365 | 121 | 3 | 44% |
+
+All of these are first guesses. Playtest, then halve or double.
+
+---
+
+## §7 Commands and events
+
+### Commands
+
+| Command (trigger) | Legal when | Effect |
+|---|---|---|
+| openMissions (Missions button in a starbase or outpost dialog) | docked there | Works out 'random' slots; shows the offers |
+| acceptOffer (Accept on an offer card) | docked at its source, no active mission, level not above the ship's | See Accept. Disabled, with the reason shown, while a mission is active or when the offer is a level above the ship's reputation |
+| missionPanel (J, HUD button) | phase not 'dialog' for the key | Opens the fourth slide-in panel |
+| abandonMission (Abandon in the mission panel, then confirm) | a mission is active, player phase | See Abandon |
+
+### What an offer card shows
+
+Name and level; the brief, with the anchor base named; distance and direction to the
+anchor; the timeout in turns; the rewards, marked when a windfall has boosted them; the
+reputation an abandon would cost; "tight" on a Courier; on a locked offer, the reputation
+level it needs. Never the slot's expiration.
+
+### What the mission panel shows
+
+With a mission: name, level and source; the goal with a live count (shattered hexes left,
+enemies left) or "deliver to" and the base; distance and direction; turns left; the
+rewards waiting; Abandon with its cost. Always: reputation points, reputation level and the
+points needed for the next level.
+
+### Events
+
+| Event | Shown |
+|---|---|
+| Mission marker | A ring on the anchor hex on the map and on the world map while the mission is active. Drawn from mission data; nothing random at draw time |
+| Reward panel | A dialog on completion: the gains, the reputation, a level rise if any |
+| Lapse notice | A dialog when the timeout passes: the mission and the reputation lost |
+| Withdrawn offer | A line in the offer panel when accept finds nothing left to do |
+| Log lines | Accepted, completed, abandoned, lapsed |
+
+---
+
+## §8 Checks
+
+- `test/missions.js` (Node, DOM-free): slot rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; identify, setup and goalMet for each of the five missions against a generated world; abandon leaving the map unchanged apart from the mission; toJSON/fromJSON round trip.
+- `test/smoke.js`: open the offer panel at a base, accept, complete one clear and one haul mission, abandon one, let one lapse, save and load with a mission active.
+- `test/text.js` covers the new keys through its existing sweep.
+
+---
+
+## Open questions
+
+None open. Settled on 2026-12-04:
+
+- Luring enemies out of the radius completes a Relieve or Cull, and that is a fair way to play.
+- The level above the ship's reputation is shown but cannot be accepted.
+- Reach at levels 0 and 1 is 6 hexes and bases are at least 10 apart, so Deliver and Courier first appear at level 2; a new ship is offered Clean, Relieve and Cull at its own base.

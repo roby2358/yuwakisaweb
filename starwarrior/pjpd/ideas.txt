@@ -5,6 +5,17 @@ Updated: 2026-11-29T21:43:46Z
 
 Terrain that blocks movement or line of fire in space (a star, a planet, a dense rock wall). The port removed water and mountains, so the map has no chokepoints and nothing to hide behind; hasLOS is kept as a single hook for this. Open: what the feature is, how common, and whether a skill crosses it the way the skips crossed water.
 ----
+Score:   55
+ID: spendsp-nhed
+Created: 2026-12-04T07:18:09Z
+Updated: 2026-12-04T07:18:09Z
+
+Give skill points something to be spent on. What that is has not been decided.
+
+Why now: the mission system (MISSIONS.md) rewards skill points, and skill points are to keep accumulating past 50, with 50 becoming the limit on how many can be applied to skills. Once a ship has 50 applied, every further point has no use, so a mission's skill point reward is worth nothing to it. Level-ups, datacores, first visits to starbases and hermitages, and empty Signal Trawls hand out points too.
+
+Open questions: is it a true spend (the point is gone) or another place to assign points that can be taken back like skill ranks; what it buys (a one-off effect such as a repair or energy refill, a permanent perk, a stat point, a reroll of a shop or mission offer, unlocking a held-out skill, credits, reputation); where it happens (Train, starbases, hermitages, anywhere); and whether it should be strong enough to compete with skill ranks or only soak up the leftovers.
+----
 Score:   50
 ID: openmaptune-zvcb
 Created: 2026-11-29T21:43:46Z
@@ -18,6 +29,45 @@ Created: 2026-11-29T21:43:46Z
 Updated: 2026-11-29T21:43:46Z
 
 Return fire by range instead of by adjacency: a surviving target answers any shot taken from inside its own range. Would unify point-blank and long-range into one rule and make outranging the enemy the core skill, but it weakens long-range builds against shooters and needs a balance pass.
+----
+Score:   45
+ID: missioncomms-py6t
+Created: 2026-12-04T07:59:19Z
+Updated: 2026-12-04T07:59:19Z
+
+A mission comms panel: read some mission offers from anywhere, not only while docked, and let Star Central offer optional missions.
+
+Today's plan (MISSIONS.md): offers live in slots at starbases (3), outposts (2) and hermitages (1) and can be read only while the ship is docked at the source. Star Central only hails, with a mandatory mission built at that moment.
+
+The idea has two parts:
+- A comms panel listing offers the ship can see from wherever it is. Each offer carries a flag saying whether it is visible in mission comms, so some stay local to their source and reward the visit.
+- Star Central becomes a source in its own right, holding 0 to 5 optional missions at any time (five slots, on the same "no mission" / "random mission" / offer placeholders as the other sources), read through the comms panel since it has no place to dock.
+
+Open: what decides an offer's comms flag (the source, the template, the mission level, chance); whether an offer seen in comms can be accepted remotely or only shows where to go; where reach is anchored for a Star Central mission (the ship, the nearest starbase); and how optional Star Central missions sit beside its mandatory hails.
+----
+Score:   40
+ID: fishing-ney9
+Created: 2026-12-04T07:51:14Z
+Updated: 2026-12-04T07:51:14Z
+
+A fishing mechanic: something the player can do over and over, cheaply, for a small chance at a good result. What it is has not been decided.
+
+Why: re-rolling for a lucky outcome is fun as a mechanic, but it does not belong on the mission list, where offers are now fixed once made so that re-opening a panel cannot reroll them or their windfall rewards (MISSIONS.md). The urge wants its own home, somewhere spamming is the point.
+
+Open: what is fished for (credits, items, datacores, skill points, reputation, a mission lead); where it happens (a terrain type, a POI, anywhere); what a cast costs (a turn, MP, energy, credits), since a cost in turns also means a chaos spawn roll; and how it sits beside Signal Trawl and the derelict search, which are already repeatable draws.
+----
+Score:   40
+ID: blindmission-p6ik
+Created: 2026-12-04T08:01:27Z
+Updated: 2026-12-04T08:01:27Z
+
+Blind missions: an offer that shows its reward but not what the mission is. The player accepts on the strength of the pay and finds out the job afterwards.
+
+Today's plan (MISSIONS.md): an offer card shows the mission's name and level, the task with its target named, distance and direction, the timeout, the rewards and the reputation cost of abandoning. A blind offer would show only the reward side of that card.
+
+It fits what is already planned: a "random mission" slot is a mission not yet worked out, and windfall rewards make some offers pay far above their level, so a blind offer with a fat reward is a real gamble between a juicy easy job and a hard one priced fairly.
+
+Open: how much is hidden (everything but the reward, or level and distance shown too); how often an offer is blind and at which sources; whether a blind mission pays a premium for the risk; whether abandoning one costs the usual reputation, given the player could not judge it; and when the mission is revealed (on accept, or only on reaching its anchor).
 ----
 Score:   35
 ID: oldnames-ueut

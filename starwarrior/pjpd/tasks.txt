@@ -1,3 +1,227 @@
+Priority:   70
+Status: ToDo
+ID: spuncapped-vmec
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T08:16:38Z
+
+Skill points without a ceiling. Today sp stops at MAX_SP (50). Change it so the player goes on earning skill points with no maximum, and 50 becomes the limit on how many can be applied to skills.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. The rules are in its "Changes to the main game" section, "Skill points without a ceiling".
+
+Do:
+- sp has no maximum; remove the cap wherever points are gained (player.js gainSP and callers).
+- freeSP() = min(sp, MAX_SP) - the summed cost of active skills, so Train cannot apply the surplus.
+- datacoreDropChance() (index.js): t = min(1, sp / DATACORE_SP_SPAN) with DATACORE_SP_SPAN = 100, so the chance thins out toward 100 points and is zero from there. The lower chance early on is accepted.
+- grantConsolation(): always +1 SP. Remove the "XP when SP is maxed" branch, its CONSOLATION_XP constant, its text keys and the callers' xp cases if nothing else uses them.
+- The Character panel, Train dialog and any HUD readout show points owned and points applied out of 50.
+- Update the main ONTOLOGY.md (the sp <= maxSP invariant, SP sources, the datacore drop rule, Numbers) and DYNAMICS.md where they describe the cap.
+- Bump SAVE_VERSION only if a saved field's shape changes.
+
+Done when: all the node test/*.js checks pass; a check (new or added to an existing test file) shows a player with 60 SP has freeSP of 50 minus spent, that Train refuses a step past 50 applied, and that the datacore chance is 0 at 100 SP and at 150 SP and positive at 50.
+----
+Priority:   68
+Status: ToDo
+ID: missioncore-fiiy
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T08:16:38Z
+
+Missions core: the state, slots, reputation and curves of the mission system, with no missions playable yet. New file missions/missions.js and new check test/missions.js.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. This task covers its sections "Entities", "Invariants", "Levels", "Slot lifecycle", and the rules "New game", "Rolling and expiring slots", "Windfall" and "Curves", with the Numbers table.
+
+Do:
+- missions/missions.js: a classic script, listed in index.html after enemies.js and before index.js. It defines a persistent Missions class (reputation, slots per starbase and outpost, active) with toJSON() / static fromJSON(), and the mission constants. It must not reach into index.js state: it receives a missionCtx object built in index.js, in the style of actionCtx.
+- Slots: every starbase gets 3 and every outpost 2 at new game, each rolled to the "none" or "random" placeholder with a hidden expiresTurn; on turn advance any slot whose expiresTurn has come is rolled again.
+- reputationLevel(): -1 below 0 points, else the highest level whose threshold is met; reputation never below the floor.
+- offerLevels(R) and the acceptable test (offer level <= max(0, R)).
+- The curve functions: reach, threatBudget, peakTier, cleanHexes, rewardCredits, rewardReputation, rewardSP, rewardXenotechChance, REPUTATION_FOR_LEVEL, and windfallBoost().
+- Save: the save record gains missions; bump SAVE_VERSION; new game and load both produce a Missions instance.
+- A MISSION_DEFS table and a template dispatch (template name -> identify / setup / goalMet) with no entries yet; the two templates are separate tasks. Dispatch through the table, not through if-chains on the mission id.
+
+Done when: node test/scripts.js passes with the new script included; node test/missions.js passes and covers slot rolling and expiry, offerLevels at reputation level -1, 0, 5 and 10 and which of those levels can be accepted, reputationLevel against the thresholds and the floor, every row of the curve table in missions/ONTOLOGY.md, the windfall distribution over many draws, and a toJSON/fromJSON round trip; node test/smoke.js still passes, including save and load. Add test/missions.js to the checks listed in CLAUDE.md and README.md.
+----
+Priority:   66
+Status: ToDo
+ID: clearmission-73mi
+Created: 2026-12-04T08:16:43Z
+Updated: 2026-12-04T08:16:43Z
+
+The Clear mission template and its three missions: Clean, Relieve and Cull. A clear mission's goal is that nothing matching a filter is left within a radius of an anchor base.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. This task covers the "Mission catalogue" rows for clean, relieve and cull and the rule "Clear template". It assumes the missions core already exists in missions/missions.js (the Missions class, the curve functions, MISSION_DEFS and the template dispatch); build that first if it is missing.
+
+Do:
+- Add the clear template's identify, setup and goalMet to the dispatch, and the three MISSION_DEFS entries with their filter and radius (clean: shattered hexes within 3; relieve: any enemy within 3; cull: fauna of tier >= the level's peak tier within 5, outposts only).
+- identify looks at starbases and outposts within reach(level) of the source, the source included: a base that already has matches is preferred; otherwise a base where setup has room; otherwise nothing. Identify changes nothing on the map.
+- setup for clean shatters cleanHexes(level) hexes near the anchor through the game's existing shatter routine (so shatteredCount and distressed hexes stay correct; a starbase or outpost hex never shatters) and spawns chaos from CHAOS_SPAWN_POOL to half the threat budget, at least one unit. setup for relieve and cull spawns fauna around the peak tier until the summed attack reaches the threat budget, the way the derelict search fills its radius; cull spawns only tiers at or above the peak.
+- Expose what these need (shatter, spawn, enemy list, hex lookups) through missionCtx; do not reach into index.js.
+- goalMet is a live condition: it does not remember what setup made. Luring the enemies out of the radius completes a relieve or cull, and that is intended.
+
+Done when: node test/missions.js covers, against a generated world, identify finding an existing target, identify falling back to a setup plan, identify returning nothing when there is no room, setup producing the right hex count and a threat sum at or above the budget, and goalMet turning true once the area is emptied (by restoring, by killing, and by moving the enemies out). All other node test/*.js checks still pass.
+----
+Priority:   64
+Status: ToDo
+ID: haultemplate-pduz
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T08:16:38Z
+
+The Haul mission template and its two missions: Deliver and Courier. A haul mission's goal is that the ship is on the dropoff hex.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. This task covers the "Mission catalogue" rows for deliver and courier and the rules "Haul template" and "Timeout". It assumes the missions core already exists in missions/missions.js (the Missions class, the curve functions, MISSION_DEFS and the template dispatch); build that first if it is missing.
+
+Do:
+- Add the haul template's identify, setup and goalMet to the dispatch, and the two MISSION_DEFS entries. Courier is Deliver with tight: true.
+- identify picks a random starbase or outpost within reach(level) of the source, the source excluded; none in reach means nothing to offer. Reach at levels 0 and 1 is 6 hexes and bases are at least 10 apart, so haul missions first appear at level 2; that is expected.
+- setup does nothing: the cargo is implied by the active mission.
+- The timeout function for every mission: travel = ceil(path cost from source to anchor / PLAYER_MP), using the game's movement-cost pathfinding through missionCtx; a normal timeout is 10 x travel + 50 turns and a tight one 2 x travel + 5.
+
+Done when: node test/missions.js covers identify returning a base within reach and never the source, identify returning nothing at level 0 and 1, goalMet true only on the anchor hex, and the timeout values for a normal and a tight mission over a known route and for an anchor at the source (travel 0). All other node test/*.js checks still pass.
+----
+Priority:   62
+Status: ToDo
+ID: missionflow-brzc
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T08:16:38Z
+
+The mission lifecycle, wired into the game: working out offers, accepting, checking the goal, completing with rewards, abandoning and timing out. No panels yet beyond the minimum needed to drive it from tests.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. This task covers the rules "Opening the offer panel", "Working out an offer", "Accept", "Checking the goal", "Complete" and "Abandon and timeout", and the "Mission lifecycle" diagram. It assumes the missions core and both templates (clear and haul) exist in missions/missions.js.
+
+Do:
+- Resolving slots: when a base's offers are asked for, each slot in the "random" state becomes a concrete offer (level drawn from offerLevels, mission drawn from the defs that base type may offer, identify, windfall roll) or "none" when nothing can be offered. Two offers at one base may not share a mission and an anchor.
+- accept: legal only when docked at the source, with no active mission, and when the offer's level is not above max(0, reputation level). It runs identify again; if the target is gone and setup has no room the offer is withdrawn; otherwise setup runs if needed, the mission becomes active with its timeoutTurn, and the slot is rolled.
+- checkMission() after every player action (move, shot, skill) and on turn advance, before the timeout check.
+- complete: credits (x1.5 for a tight mission), reputation, skill points and a chance of one xenotech item into the inventory, all at the mission's rewardLevel; active cleared. Rewards are paid where the goal is met. The existing settlement reward is left alone, so a clear mission near a base may pay twice; that is intended.
+- abandon and timeout: reputation falls by the reward reputation of the mission's real level, not below the floor; active cleared; nothing on the map is touched.
+- For now report completion, abandon and lapse through log lines (TEXT entries); the reward panel and lapse notice are a separate task.
+
+Done when: node test/missions.js covers resolving a base's slots, the accept rules (not docked, already active, level above the ship's, withdrawn offer), a completed mission paying the table's rewards at its rewardLevel, an abandon and a timeout each costing the right reputation and leaving the map as it was, and reputation never passing below -1. node test/smoke.js still passes.
+----
+Priority:   60
+Status: ToDo
+ID: offerpanel-5dpw
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T08:16:38Z
+
+The mission offer panel: a Missions button in the starbase and outpost dialogs that opens a dialog listing that base's offers, each with an Accept button.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. This task covers its "Commands" rows openMissions and acceptOffer and "What an offer card shows". It assumes the mission lifecycle (resolving slots, accept) is already built in missions/missions.js and wired into index.js.
+
+Do:
+- Add a Missions button to showStarbaseDialog and showOutpostDialog, beside the existing ones. It opens a dialog in the style of the shop and Train dialogs, built with the existing dialog helpers and CSS variables.
+- Opening it resolves the base's "random" slots and lists every slot holding an offer; when there are none it says nothing is on offer.
+- Each card shows: the mission's name and level; its brief with the anchor base named; distance and direction to the anchor; the timeout in turns; the rewards (credits, reputation, skill points, xenotech chance), marked when a windfall has boosted them; the reputation an abandon would cost; "tight" on a Courier. Never the slot's expiration turn.
+- Accept is disabled, with the reason shown on the card, while a mission is active and when the offer is a level above the ship's reputation level (show the level it needs).
+- Accepting runs accept, closes the panel and logs it. A withdrawn offer shows a line saying so and the list redraws.
+- All wording through say() and new TEXT entries; briefs can be single-variant placeholders here, since the full flavor text is a separate task.
+
+Done when: node test/text.js and node test/scripts.js pass; node test/smoke.js opens the panel at a starbase and at an outpost through the real handlers, sees offer cards, accepts one, and finds Accept disabled on the rest; the main ONTOLOGY.md commands table lists the Missions button.
+----
+Priority:   58
+Status: ToDo
+ID: missionpanel-zgbd
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T08:16:38Z
+
+The active mission side panel, the map marker, and the reward and lapse dialogs.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. This task covers its "Commands" rows missionPanel and abandonMission, "What the mission panel shows" and "Events". It assumes the mission lifecycle (accept, complete, abandon, timeout) is already built in missions/missions.js and wired into index.js.
+
+Do:
+- A fourth slide-in panel beside Character, Skills and Inventory, with a HUD button and the J key (M is the world map), using showPanel and the refreshOpenPanels pattern so it redraws while open.
+- With a mission active it shows: name, level and source base; the goal with a live count (shattered hexes left, enemies left) or "deliver to" and the base; distance and direction to the anchor; turns left; the rewards waiting; an Abandon button that states the reputation cost and asks once to confirm (player phase only, through isPlayerTurn()).
+- Always: reputation points, reputation level, and the points needed for the next level. With no mission it says so.
+- A marker on the anchor hex while a mission is active, on the map and on the world map, drawn from mission data in drawScene with nothing random at draw time.
+- A reward dialog on completion (the gains, the new reputation, a level rise if there was one) and a lapse dialog when a timeout passes (the mission and the reputation lost). Both go through changePhase like the other dialogs, including when they fire during the enemy phase or turn advance.
+- All wording through say() and new TEXT entries.
+
+Done when: node test/text.js, node test/scripts.js and node test/glyphs.js pass; node test/smoke.js opens the panel with and without a mission, abandons one through the button and its confirmation, completes one and closes the reward dialog, and lets one lapse and closes the notice, with no missing element id or text key; the main ONTOLOGY.md commands and events tables list the panel, the marker and the two dialogs.
+----
+Priority:   51
+Status: ToDo
+ID: missiontext-nvxi
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T08:18:21Z
+
+Mission flavor text: 20 variants for each mission brief, and a review of every mission line for the game's voice.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. By the project's text convention (CLAUDE.md), functional entries keep one variant and flavor entries carry 20, every variant with the same placeholders. The mission panels were built with single-variant placeholder briefs.
+
+Do:
+- For each of the five missions (Clean, Relieve, Cull, Deliver, Courier) write 20 variants of its brief in text.js, each naming the anchor base through the same placeholders the key already uses. Starbase and outpost offers may share a brief or have one each; pick what reads best and keep it consistent.
+- Give the reward dialog and the lapse notice 20 variants each as well, if they carry a line of prose; their labels and numbers stay single.
+- Read through every other mission TEXT entry (labels, log lines, disabled-button reasons) and make them match the tone and vocabulary of the existing starbase, outpost and shop text. Space vocabulary only: outpost, starbase, fauna, chaos, shattered space.
+- No vampire-themed imagery. Harm-coded verbs belong only on harmful things.
+
+Done when: node test/text.js passes (it checks variant counts' placeholders and every literal say() key) and each mission brief key has 20 variants.
+----
+Priority:   50
+Status: ToDo
+ID: stealthgear-kte4
+Created: 2026-12-04T07:36:54Z
+Updated: 2026-12-04T07:40:24Z
+
+Make stealth gear far more potent than in Warrior: armor and artifact (xenotech) stealth that cuts enemy detection range by 4, 5 or 6, so a stealth-built ship can slip past almost anything, the way a wraith would.
+
+Today: one xenotech passive, threat_shroud (config.js PASSIVE_EFFECTS, a single entry, value 3), lowers every enemy's aggro range by THREAT_SHROUD_REDUCTION = 2, floor 1 (enemy_ai.js baseAggro, checked with player.equipped('threat_shroud')). Its label is the fixed text spec_threat_shroud, "-2 enemy detect range". For scale: fauna aggro ranges run 3 to 7 and chaos detect ranges 3 to 6.
+
+Change:
+- Give threat_shroud tiers of 4, 5 and 6, carried as a field on the item (as vision_bonus carries visionBonus), with rising value. baseAggro reads the equipped item's own number, and the constant goes.
+- Offer the special on armor as well as on artifacts (ARMOR_EFFECTS as well as PASSIVE_EFFECTS).
+- The stat line is filled from the item's field (itemSpecialText), not a fixed "-2".
+- Update ONTOLOGY.md (Information limits, Numbers) and DYNAMICS.md where they describe the shroud.
+- Bump SAVE_VERSION if a saved item's shape changes.
+
+Decided:
+- Stealth armor and a stealth artifact worn together do not stack: the larger of the two applies.
+- The floor is 0, not 1. An enemy whose aggro range reaches 0 never notices the ship, even adjacent. This is intended; do not add caps to soften it.
+- Phase Wraiths are the exception: they still find the ship. Their aggro range of 30 survives a -6 as it stands; keep that true whatever the numbers become.
+- Star glare (STAR_STEALTH, -2) still adds on top of the shroud. starModifiedAggro has its own floor of 1, which also becomes 0 so the two together can reach 0.
+
+Check while doing it: what an aggro range of 0 does to an enemy that is already hunting, and to return fire and the alerted-combat rule (ALERT_RADIUS), so a ship that opens fire is not left with enemies that cannot respond.
+
+Done when: the creature, text and smoke checks pass, and a check shows (a) an equipped tier-6 shroud bringing a detect-range-6 enemy's aggro range to 0, (b) armor 4 plus artifact 6 giving 6, not 10, (c) a Phase Wraith still aggroing through a tier-6 shroud.
+----
+Priority:   50
+Status: ToDo
+ID: missiondocs-yakt
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T08:18:21Z
+
+Fold the mission system into the project's main documents once it is built.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. The main documents are ONTOLOGY.md, DECISIONS.md, DYNAMICS.md, README.md and CLAUDE.md in the project root. Code wins where a document and the code disagree.
+
+Do:
+- missions/ONTOLOGY.md: reconcile it with the code as built. Remove the "nothing here is built yet" note, mark what shipped, correct any rule or number that changed during implementation, and keep whatever is still unbuilt clearly marked.
+- Main ONTOLOGY.md: add the Missions entity to the save record and the entities list as a short entry pointing at missions/ONTOLOGY.md for the rules; make sure the commands and events tables list the Missions button, the offer panel, the mission panel, the marker and the reward and lapse dialogs; make sure the skill point rules match the uncapped behaviour.
+- DECISIONS.md: record the mission decisions with their reasoning and alternatives, dated 2026-12-04: one active mission; standing slots with hidden expiry and the two placeholders, chosen over building offers on the fly so offers cannot be rerolled; offers read only while docked; mission level and reputation level as one scale, offers at the level and one either side, the level above shown but locked, a floor of -1; live goals, with luring accepted; abandon and timeout as one outcome that costs reputation and leaves the map alone; bases stay safe; windfall reward boosts; rewards paid on the spot; the settlement reward kept so a mission may pay twice; uncapped skill points.
+- DYNAMICS.md: a short section on what missions add to the design (a reason to cross the map, reputation as a second progression, windfalls).
+- README.md and CLAUDE.md: mention missions in the overview, add missions/missions.js to the module graph and Missions to the game state list, and list test/missions.js among the checks if not already there.
+
+Done when: every node test/*.js check passes and no document describes mission behaviour that the code does not have.
+----
+Priority:   48
+Status: ToDo
+ID: missionsmoke-5cjx
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T08:16:38Z
+
+Extend the whole-game smoke run to play missions end to end, and close any gaps the other mission tasks left in the checks.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. Its "Checks" section lists what the smoke run should cover. This assumes the mission system is built: missions/missions.js, the offer panel at starbases and outposts, the active mission panel, and the reward and lapse dialogs.
+
+Do, in test/smoke.js, through the real input handlers:
+- open the offer panel at a starbase and an outpost;
+- accept and complete one clear mission (Clean, by restoring) and one haul mission (Deliver; raise reputation in the test as needed, since haul missions start at level 2);
+- abandon a mission; let another lapse by advancing turns;
+- save and load with a mission active and check it survives, with its marker and its panel contents;
+- confirm an offer one level above the ship's reputation cannot be accepted;
+- include the mission numbers (reputation, the active mission's fields) in the smoke run's NaN/undefined sweep.
+Run it on at least seeds 1, 2 and 3.
+
+Done when: node test/smoke.js, node test/smoke.js 2 3 and every other node test/*.js check pass, and CLAUDE.md's description of the smoke run mentions missions.
+----
 Priority:   40
 Status: ToDo
 ID: derelictend-btjb

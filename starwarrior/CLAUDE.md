@@ -141,6 +141,7 @@ Canvas clicks are ignored when `phase !== 'player'`.
 - `DECISIONS.md` — Decisions with their reasoning, alternatives and dated history; records of other changes. Not needed to implement the game
 - `DYNAMICS.md` — Game design philosophy, key drivers, strategy analysis; the design authority for the space theme
 - `README.md` — what the game is, how to run it and how to check it
+- `missions/` — the mission system (not built yet): `missions/ONTOLOGY.md` is its implementation reference, `missions/MISSIONS.md` the design discussion
 - `pjpd/` — the tracker (`tasks.txt`, `ideas.txt`)
 
 ## Repo Layout Gotcha
