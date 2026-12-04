@@ -3,16 +3,16 @@
 This is the implementation reference for the mission system's first version. It follows the
 main `ONTOLOGY.md` one directory up and uses its tags: **[D]** decided by the designer,
 **[P]** proposed by Claude pending review, **[T]** tunable number (value only in the Numbers
-table). Built so far: the skill point change under "Changes to the main game", and the core
-in `missions/missions.js` (the Missions class and its save record, slot dealing, rolling and
-expiry, levels, the curves, the windfall draw, and the `MISSION_DEFS` /
-`MISSION_TEMPLATES` tables with their dispatch), and the Clear template with its three
-missions (Clean, Relieve, Cull), the Haul template with its two (Deliver, Courier), the
-timeout function, the lifecycle (working out a base's offers, accept, the goal check,
-complete, abandon and timeout) and the offer panel behind the Missions button of a starbase
-or outpost, the mission panel with its Abandon button, the reward dialog, the lapse dialog
-and the anchor marker.
-Headings marked "(built)" are in the code; every other rule here is unbuilt. Where code exists it wins where the two disagree.
+table).
+
+The first version is built: `missions/missions.js` holds the rules (the Missions class and
+its save record, the slots, the levels and curves, the windfall draw, the Clear and Haul
+templates with their five missions, the timeout and the lifecycle), and `index.js` the
+screen (the offer panel behind the Missions button of a starbase or outpost, the mission
+panel with its Abandon button, the anchor marker, the reward and lapse dialogs). Headings
+and rules marked "(built)" are in the code, and the code wins where the two disagree. What
+is not built is marked so: the list under "Not in the first version" and one check under
+"Checks".
 
 `MISSIONS.md` beside this file is the design discussion: every mission type considered,
 the reasoning, and what comes after the first version. Where the two differ, this file is
@@ -29,17 +29,17 @@ better-paid work.
 *Serves:* "Windfall" (a boosted reward on a simple job), "Living map" (bases are never
 spent; their offers turn over), "Defiance against entropy" (Clean, Relieve), G-4.
 
-### In the first version [D]
+### In the first version [D] (built)
 
 - Two templates, five missions: **Clear** (Clean, Relieve, Cull) and **Haul** (Deliver, Courier).
 - Standing offers at starbases and outposts, read only while docked.
 - One active mission at a time.
 - Reputation, as points and a level, on the same scale as mission level.
-- Rewards paid on the spot in a panel: credits, reputation, skill points, sometimes a xenotech item. Windfall boosts.
-- An offer panel and an active mission side panel.
+- Rewards paid on the spot, shown in a dialog: credits, reputation, skill points, sometimes a xenotech item. Windfall boosts.
+- An offer panel and an active mission side panel, a marker on the anchor hex, and a lapse dialog.
 - Skill points with no ceiling on what is owned (a change to the main game, listed in §5; built).
 
-### Not in the first version [D]
+### Not in the first version [D] (unbuilt)
 
 Hermitage offers, derelict-log missions, Star Central hails and mandatory missions, the Hunt
 and Explore templates, the opposed and constrained modifiers, Seal, Defend, re-opening a
@@ -119,8 +119,8 @@ No `progress` is needed yet: all five goals are conditions on the world or on wh
 - An offer's level is within 1 of the reputation level at the moment it was worked out, clamped to 0..MISSION_LEVEL_MAX. [D] (built)
 - Working out an offer changes nothing on the map. Setup runs only on accept. [D] (built)
 - A mission owns nothing on the map. Abandoning or timing out removes the mission and its markers and nothing else. [D] (built; the marker is drawn from the active mission, so it goes with it)
-- A slot in state 'offer' never changes its offer; it only expires or is accepted. [D] (built)
-- Starbase and outpost hexes are never shattered and never damaged by a mission. [D] (built for Clean setup)
+- A slot in state 'offer' never changes its offer; it only expires, is accepted or is withdrawn on accept. [D] (built)
+- Starbase and outpost hexes are never shattered and never damaged by a mission. [D] (built: `GameWorld.canShatter` refuses a base hex, and no mission rule touches a base)
 
 ---
 
@@ -168,6 +168,7 @@ random ──expires──▶ roll
 random ──panel opened at its source──▶ offer, or none if nothing can be offered
 offer  ──expires──▶ roll
 offer  ──accepted──▶ roll
+offer  ──withdrawn on accept (no target left, no room for one)──▶ roll
 roll: state = chance(SLOT_RANDOM_CHANCE) ? random : none; new expiresTurn
 ```
 
@@ -175,9 +176,9 @@ roll: state = chance(SLOT_RANDOM_CHANCE) ? random : none; new expiresTurn
 
 ```
 offer ──accept (docked, no active mission)──▶ active
-active ──goal met──▶ completed (rewards, panel)
+active ──goal met──▶ completed (rewards, the reward dialog)
 active ──Abandon confirmed──▶ abandoned (reputation loss)
-active ──turn ≥ timeoutTurn──▶ abandoned (the same, with a notice)
+active ──turn ≥ timeoutTurn──▶ abandoned (the same, with the lapse dialog)
 ```
 
 ---
@@ -227,7 +228,7 @@ workOutOffer(poi):
   level = uniform draw from offerLevels(R)
   for each mission in shuffle(defs whose sources include poi.type):
     found = identify(def, poi, level)      # see templates; changes nothing
-    if found:
+    if found and no standing offer here has this mission on found's anchor:
       rewardLevel = level + windfallBoost()
       return { missionId, level, rewardLevel, anchor, anchorPoiId, needsSetup }
   return nothing
@@ -353,13 +354,13 @@ reputation += rewardReputation(L)
 sp         += rewardSP(L)
 if chance(rewardXenotechChance(L)): one xenotech item to the inventory
 active = null; markers removed
-reward panel: what was gained, the new reputation, and the new reputation level if it rose
+reward dialog: what was gained, the new reputation, and the new reputation level if it rose
 ```
 Rewards are paid where the goal is met; there is no trip back to the source. The game's
 own settlement reward still fires for restoring terrain or killing a monster near a base,
 so a Clean, Relieve or Cull near a base can pay twice. That is intended.
 In code: `Missions.complete()` returns `{ mission, credits, reputation, sp, item }` for
-the panel to show. The tight credits are rounded to a whole number, and mission credits
+the reward dialog to show. The tight credits are rounded to a whole number, and mission credits
 count toward the score's credits collected. The item is any xenotech item
 (`rollXenotechItem()`), announced by the game's own found-item log line.
 
@@ -369,7 +370,7 @@ count toward the score's credits collected. The item is any xenotech item
 abandon (button in the mission panel, confirmed once), or turn ≥ active.timeoutTurn:
   reputation = max(REPUTATION_FLOOR, reputation − rewardReputation(active.level))
   active = null; markers removed
-  timeout only: a notice saying the mission lapsed and what it cost
+  timeout only: the lapse dialog, saying the mission lapsed and what it cost
 ```
 Whatever setup put on the map stays, as an ordinary problem.
 In code: `Missions.abandon()` and `Missions.checkTimeout()` return `{ mission,
@@ -521,8 +522,8 @@ cost, with Keep it and Abandon. Abandoning costs no MP. [P]
 | Event | Shown |
 |---|---|
 | Mission marker | A ring on the anchor hex on the map and on the world map while the mission is active. Drawn from mission data; nothing random at draw time |
-| Reward panel | A dialog on completion: the gains, the reputation, a level rise if any |
-| Lapse notice | A dialog when the timeout passes: a line of prose, the mission and the reputation lost |
+| Reward dialog | A dialog on completion: the gains, the reputation, a level rise if any |
+| Lapse dialog | A dialog when the timeout passes: a line of prose, the mission and the reputation lost |
 | Withdrawn offer | A line in the offer panel when accept finds nothing left to do |
 | Log lines | Accepted, completed, abandoned, lapsed |
 
@@ -544,15 +545,11 @@ offer panel and a log line.
 ## §8 Checks
 
 - `test/missions.js` (Node, DOM-free). Built: slot dealing at new game, rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; the template dispatch; toJSON/fromJSON round trip; for Clean, Relieve and Cull against a generated world, identify (an existing target, a setup plan, nothing where there is no room, the map unchanged), setup (hex count, threat sum, shatter bookkeeping) and goalMet (restored, killed, lured out); for Deliver and Courier, identify (a base within reach and never the source, nothing at levels 0 and 1), goalMet (only on the anchor hex) and the timeout of a normal and a tight mission over a lane of known cost and for an anchor at the source; for the lifecycle, a base's slots resolved (levels, missions by base type, no shared mission and anchor, 'none' where nothing is left to offer, the map unchanged), the accept rules (not docked, already active, a level above the ship's, a withdrawn offer, setup and timeout on accept), completion paying every row of the table at the reward level (tight credits, the xenotech chance), and an abandon and a timeout costing the real level's reputation, never past the floor, with the map unchanged.
-- `test/smoke.js`. Built: the save and load comparison includes `missions`; `missionCtx.pathCost` agrees with the ship's move cost; a delivery completed by a real move, a mission lapsing on turn advance, save and load with a mission active, an abandon. The offer panel opened through the Missions button of a starbase and of an outpost: a card per offer with its fields, Accept disabled on a locked offer with the level it needs, an accept that closes the panel and logs, Accept disabled on every card while a mission is active, and a withdrawn offer said on the panel with the list redrawn. The mission panel opened by its button and by J with no mission (it says so, and shows the standing) and with a Relieve active (every line, the count falling as an enemy goes, Abandon disabled outside the player phase, the confirmation declined and then confirmed); the marker drawn once on the map and once on the world map while a mission is active and not after; the reward dialog of a delivery (gains, standing, the level rise, kept when a level-up dialog opens over it, closed by OK); the lapse dialog on turn advance, closed by OK. Unbuilt: complete a clear mission.
+- `test/smoke.js`. Built: the save and load comparison includes `missions`; `missionCtx.pathCost` agrees with the ship's move cost; a delivery completed by a real move, a mission lapsing on turn advance, save and load with a mission active, an abandon. The offer panel opened through the Missions button of a starbase and of an outpost: a card per offer with its fields, Accept disabled on a locked offer with the level it needs, an accept that closes the panel and logs, Accept disabled on every card while a mission is active, and a withdrawn offer said on the panel with the list redrawn. The mission panel opened by its button and by J with no mission (it says so, and shows the standing) and with a Relieve active (every line, the count falling as an enemy goes, Abandon disabled outside the player phase, the confirmation declined and then confirmed); the marker drawn once on the map and once on the world map while a mission is active and not after; the reward dialog of a delivery (gains, standing, the level rise, kept when a level-up dialog opens over it, closed by OK); the lapse dialog on turn advance, closed by OK. Unbuilt: the smoke run does not complete a clear mission in play (`test/missions.js` checks the clear goals against a generated world).
 - `test/text.js` covers the new keys through its existing sweep.
 
 ---
 
 ## Open questions
 
-None open. Settled on 2026-12-04:
-
-- Luring enemies out of the radius completes a Relieve or Cull, and that is a fair way to play.
-- The level above the ship's reputation is shown but cannot be accepted.
-- Reach at levels 0 and 1 is 6 hexes and bases are at least 10 apart, so Deliver and Courier first appear at level 2; a new ship is offered Clean, Relieve and Cull at its own base.
+None open.

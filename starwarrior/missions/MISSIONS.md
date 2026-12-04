@@ -1,6 +1,6 @@
 # MISSIONS.md
 
-The design discussion for Star Warrior's mission system: every mission type considered, how the pieces fit, and what is still open. `ONTOLOGY.md` in this directory is the implementation reference for the first version; where the two differ, build from that one. Nothing here is implemented yet.
+The design discussion for Star Warrior's mission system: every mission type considered, how the pieces fit, and what is still open. `ONTOLOGY.md` in this directory is the implementation reference for the first version; where the two differ, build from that one. The first version (the "First version" section below) is built; everything else here is discussion of missions that do not exist in the game yet, and the "Still to decide" lists are kept as they stood during the design.
 
 ## First version
 

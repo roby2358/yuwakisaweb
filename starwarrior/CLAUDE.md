@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Star Warrior is a single-player tactical hex RPG in space: one ship, guns only, in two reaches (point-blank and long-range; the identifiers are `pointblank` and `longrange`). It is a port of the fantasy game Warrior (`/work/yuwakisaweb/warrior`, a read-only reference; never edit it), with identifiers renamed to the space vocabulary. Canvas rendering, plain `<script>` includes (shared globals, not ES modules), no build step or external dependencies. See `ONTOLOGY.md` (the implementation reference) and `DYNAMICS.md` (design philosophy) for game design and mechanics.
+Star Warrior is a single-player tactical hex RPG in space: one ship, guns only, in two reaches (point-blank and long-range; the identifiers are `pointblank` and `longrange`). It is a port of the fantasy game Warrior (`/work/yuwakisaweb/warrior`, a read-only reference; never edit it), with identifiers renamed to the space vocabulary. On top of the port it has a mission system: starbases and outposts keep standing offers, the ship takes one mission at a time, and completing it pays credits, skill points and a sector-wide reputation that opens higher mission levels (`missions/missions.js`; reference `missions/ONTOLOGY.md`). Canvas rendering, plain `<script>` includes (shared globals, not ES modules), no build step or external dependencies. See `ONTOLOGY.md` (the implementation reference) and `DYNAMICS.md` (design philosophy) for game design and mechanics.
 
 ## Running / Developing
 
@@ -79,7 +79,7 @@ When you add a callback or piece of state that actions/AI need, wire it into the
 - `combatAlerted`, `threatOverlay`, `showingWorldMap` — combat/overlay UI flags
 - `hoveredHex`, `panX/Y`, `panning`, `dragCandidate`, `panStartX/Y`, `panOrigX/Y` — UI/input state (left-drag past `DRAG_THRESHOLD` pans; clicks act on mouseup via `handleClick`)
 - `endTurnResolve` — promise resolver used by the async enemy phase
-- `actionCtx`, `enemyAiCtx` — the injection objects described above
+- `actionCtx`, `missionCtx`, `enemyAiCtx` — the injection objects described above
 
 Maw-proximity BFS (`mawDistances`/`mawMaxDist`) lives in `enemy_ai.js`, not index.js;
 recompute it via `computeMawDistances(world)` and read it via `mawProximityBonus`/`mawDistancePeak`.

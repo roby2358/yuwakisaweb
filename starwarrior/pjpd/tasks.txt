@@ -25,25 +25,6 @@ Check while doing it: what an aggro range of 0 does to an enemy that is already 
 
 Done when: the creature, text and smoke checks pass, and a check shows (a) an equipped tier-6 shroud bringing a detect-range-6 enemy's aggro range to 0, (b) armor 4 plus artifact 6 giving 6, not 10, (c) a Phase Wraith still aggroing through a tier-6 shroud.
 ----
-Priority:   50
-Status: ToDo
-ID: missiondocs-yakt
-Created: 2026-12-04T08:16:38Z
-Updated: 2026-12-04T08:18:21Z
-
-Fold the mission system into the project's main documents once it is built.
-
-Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. The main documents are ONTOLOGY.md, DECISIONS.md, DYNAMICS.md, README.md and CLAUDE.md in the project root. Code wins where a document and the code disagree.
-
-Do:
-- missions/ONTOLOGY.md: reconcile it with the code as built. Remove the "nothing here is built yet" note, mark what shipped, correct any rule or number that changed during implementation, and keep whatever is still unbuilt clearly marked.
-- Main ONTOLOGY.md: add the Missions entity to the save record and the entities list as a short entry pointing at missions/ONTOLOGY.md for the rules; make sure the commands and events tables list the Missions button, the offer panel, the mission panel, the marker and the reward and lapse dialogs; make sure the skill point rules match the uncapped behaviour.
-- DECISIONS.md: record the mission decisions with their reasoning and alternatives, dated 2026-12-04: one active mission; standing slots with hidden expiry and the two placeholders, chosen over building offers on the fly so offers cannot be rerolled; offers read only while docked; mission level and reputation level as one scale, offers at the level and one either side, the level above shown but locked, a floor of -1; live goals, with luring accepted; abandon and timeout as one outcome that costs reputation and leaves the map alone; bases stay safe; windfall reward boosts; rewards paid on the spot; the settlement reward kept so a mission may pay twice; uncapped skill points.
-- DYNAMICS.md: a short section on what missions add to the design (a reason to cross the map, reputation as a second progression, windfalls).
-- README.md and CLAUDE.md: mention missions in the overview, add missions/missions.js to the module graph and Missions to the game state list, and list test/missions.js among the checks if not already there.
-
-Done when: every node test/*.js check passes and no document describes mission behaviour that the code does not have.
-----
 Priority:   48
 Status: ToDo
 ID: missionsmoke-5cjx

@@ -61,6 +61,191 @@ show points applied out of MAX_SP and points owned. Surplus points have no use y
     model, datacore drop, Train, consolation, Numbers), DYNAMICS (datacore drops, Skill
     Points), CLAUDE.md's smoke description and the mission system's ONTOLOGY were updated.
 
+### Missions
+
+The mission system's rules are in `missions/ONTOLOGY.md`; `missions/MISSIONS.md` is the
+design discussion these decisions came out of. The skill point change made for mission
+rewards is D-42, under Progression. Every number in the system is a first guess, to be
+playtested and then halved or doubled.
+
+### D-43 One active mission at a time — *Decided*
+A ship holds one mission or none. While one is active, a base's offers can still be read,
+but Accept is disabled on every card and the card says why.
+- **Alternatives:** several missions at once, kept in a journal.
+- **Why:** designer's call for the first version ("for now"). The rest follows simply from
+  it: the save holds one `active` mission or null, the mission panel shows one mission, and
+  the map carries one marker.
+- **Evidence:** Measured by: `node test/missions.js` → accept with a mission active is
+  refused with `why_mission_active`; `node test/smoke.js` → Accept is disabled on every
+  card while a mission is active.
+- **History:**
+  - 2026-12-04: decided in the design; built with the lifecycle and the offer panel.
+
+### D-44 Offers stand in slots with a hidden expiry and two placeholders — *Decided*
+Every starbase has 3 slots and every outpost 2, from new game on. A slot is 'none' (empty
+for now), 'random' (a mission is here, not worked out yet) or a concrete offer, and each
+state has an expiry turn the player is never shown. A 'random' slot becomes an offer, or
+'none' when nothing can be offered, the first time the player opens that base's panel. An
+offer never changes: it expires, is accepted, or is withdrawn when accept finds nothing
+left to do, and its slot is then rolled to one of the two placeholders.
+- **Alternatives:** build every offer afresh each time the panel opens (the earlier plan);
+  work out concrete offers for every base at new game; show the player when an offer
+  expires.
+- **Why:** an offer's mission, level, target, rewards and windfall are rolled once, so
+  opening the panel again shows the same offers and there is nothing to reroll or fish
+  for. The 'random' placeholder keeps that without working out missions for bases the
+  player may never visit, and it means the target is looked for in the world as it is when
+  the ship arrives and the ship's reputation is read at that moment. The 'none' placeholder
+  makes the number of offers vary from visit to visit. Durations are ranges so the slots
+  drift apart.
+- **Evidence:** Measured by: `node test/missions.js` → slots dealt at new game, rolled and
+  expired; a base's 'random' slots resolved to offers or 'none' with the map unchanged; a
+  save round trip keeps the slots. The slot count, the even odds and the durations are not
+  playtested.
+- **History:**
+  - 2026-12-04: decided in the design; built with the mission core (slots, rolling,
+    expiry, save) and the lifecycle (`offersAt`, `workOutOffer`). The build added one rule
+    the design did not have: two offers at one base may not share a mission and an anchor.
+
+### D-45 Offers are read only while docked — *Decided*
+A base's offers are shown in a panel opened from its own dialog, with the ship on its hex.
+There is no way to read or accept offers from a distance.
+- **Alternatives:** a mission comms panel that lists some offers remotely; optional
+  missions hailed from Star Central. Both are kept as later ideas.
+- **Why:** designer's call for the first version. It is also what lets a 'random' slot
+  wait until the ship is there to be worked out (D-44).
+- **Evidence:** Measured by: `node test/missions.js` → accept away from the base is refused
+  with `why_mission_not_docked`; `Missions.offersAt` throws when the ship is not on the
+  base's hex.
+- **History:**
+  - 2026-12-04: decided in the design; built with the lifecycle and the offer panel.
+
+### D-46 Mission level and reputation level are one scale; offers at the level and one either side — *Decided*
+Missions have a level from 0 to 10, their own number and not the player's. Reputation is
+one sector-wide count of points that makes a reputation level on the same scale. A ship at
+reputation level R is offered missions of level R − 1, R and R + 1, clamped to 0..10. The
+level above is shown but cannot be accepted until the ship's reputation reaches it; a
+locked offer still in its slot when that happens becomes acceptable. Reputation points
+never fall below −1, which reads as reputation level −1, and a ship there is still offered
+level 0 missions and can accept them.
+- **Alternatives:** tie mission level to the player's level; separate scales for
+  reputation and missions; per-base or per-faction standing; offer every level the ship
+  qualifies for; hide the level above, or let it be accepted; no floor on reputation, or a
+  floor at 0.
+- **Why:** with one scale a ship sees most of what is around its standing, and the locked
+  level above is a reason to raise it. Reputation opens levels and levels open reach, so a
+  ship earns its way from jobs within sight to jobs across the map. The floor means
+  abandoning can cost a ship its standing but never leaves it with nothing to take, so it
+  can always work its way back.
+- **Evidence:** Measured by: `node test/missions.js` → `offerLevels` at −1, 0, mid and
+  top; which of those can be accepted; `reputationLevel` against the thresholds and the
+  floor. The thresholds (about three missions a level) are not playtested.
+- **History:**
+  - 2026-12-04: decided in the design, the lock and the floor settled as open questions
+    the same day; built with the mission core. Reach at levels 0 and 1 is 6 hexes and
+    bases are at least 10 apart, so a new ship is offered Clean, Relieve and Cull at its
+    own base, and Deliver and Courier first appear at level 2.
+
+### D-47 Goals are live conditions; luring completes a Relieve or Cull — *Decided*
+A mission's goal is a condition on the world as it is now, checked after every player
+action and on turn advance: no shattered hex, or no enemy that counts, within the radius
+of the anchor; or the ship on the dropoff hex. The mission does not remember what its
+setup made. Later arrivals count against it, and anything that empties the area completes
+it, including drawing the enemies of a Relieve or Cull out past the radius.
+- **Alternatives:** a list fixed at acceptance (the hexes setup shattered, the enemies it
+  spawned), tracked to completion; requiring kills for Relieve and Cull so that luring
+  does not count.
+- **Why:** a mission that only watches a condition owns nothing on the map, which is why
+  abandoning needs no cleanup (D-48) and why a target that was already there when the
+  offer was worked out serves as well as one set up for it. Luring is a fair way to play:
+  a clever player may finish one without a shot, in keeping with the game's room for
+  exploits.
+- **Evidence:** Measured by: `node test/missions.js` → `goalMet` for the three clear
+  missions once the area is emptied by restoring, by killing and by moving the enemies
+  out; for the haul missions only on the anchor hex.
+- **History:**
+  - 2026-12-04: decided in the design, luring settled as an open question the same day;
+    built with the Clear and Haul templates and the goal check (`playerAct`,
+    `advanceTurn`).
+
+### D-48 Abandon and timeout are one outcome: reputation is lost and the map is left alone — *Decided*
+A mission ends unmet in one way, whether the player abandons it (a button in the mission
+panel, confirmed once) or its timeout passes. Reputation falls by the reputation reward of
+the mission's real level, whatever a windfall added to its rewards, and never below the
+floor. The mission and its marker go; whatever setup put on the map stays as an ordinary
+problem. A lapse also shows a dialog. Every mission has a timeout, measured from the real
+route: long for most, short for a Courier.
+- **Alternatives:** no cost for abandoning; removing what setup made when a mission ends
+  unmet; a lapse that costs more, or less, than an abandon; missions with no timeout.
+- **Why:** the bases stay safe (D-49), so the reputation is the stake. Because goals are
+  live (D-47) the mission never owned anything on the map, so there is nothing to take
+  back. The long timeout is there to close out a mission the player has forgotten, not to
+  press them.
+- **Evidence:** Measured by: `node test/missions.js` → an abandon and a timeout each cost
+  the real level's reputation, never past the floor, with the map unchanged;
+  `node test/smoke.js` → a lapse on turn advance and its dialog, an abandon through the
+  panel's button and confirmation.
+- **History:**
+  - 2026-12-04: decided in the design; built with the lifecycle (`abandon`,
+    `checkTimeout`, both ending in `forfeit`) and the mission panel. The timeout is checked
+    on turn advance only, after the goal, so a mission met on its last turn is paid.
+
+### D-49 Starbases and outposts stay safe — *Decided*
+A base cannot fall or be damaged, whatever happens to a mission about it. Clean's setup
+shatters hexes around a base, never the base's own hex.
+- **Alternatives:** a base that falls, closes or loses its services when a mission about
+  it fails.
+- **Why:** the stakes of a mission are in what the player gains or misses, not in what the
+  map loses. It also keeps the map alive: no base is ever spent.
+- **Evidence:** Measured by: `node test/missions.js` → Clean's setup and its shatter
+  bookkeeping, through `GameWorld.shatterHex`, which refuses a base hex.
+- **History:**
+  - 2026-12-04: decided in the design; nothing to build beyond Clean's setup going through
+    the game's own shatter routine.
+
+### D-50 Windfall reward boosts — *Decided*
+When an offer is worked out, one draw decides a boost to its reward level: +1 at 20%, +2
+at 10%, +3 at 5%, +4 at 2%, +5 at 1%, none otherwise. Only the rewards use the boosted
+level; reach, difficulty, timeout and the abandon cost stay those of the real level. The
+reward curves carry on past level 10. The offer card shows the boosted rewards and marks
+them.
+- **Alternatives:** every mission pays at its own level; a boost that raises difficulty
+  with the reward; a boost the player is not shown; a boost rolled at completion.
+- **Why:** a simple job that pays like a hard one is a windfall, one of the game's named
+  qualities. It is shown so the player can spot the juicy offer and weigh it against the
+  others, and rolled once with the offer so it cannot be fished for (D-44).
+- **Evidence:** Measured by: `node test/missions.js` → the windfall distribution over many
+  draws; completion paying every reward at the reward level. The odds are not playtested.
+- **History:**
+  - 2026-12-04: decided in the design; built with the mission core (`windfallBoost`) and
+    the offer card. The card's mark does not say by how many levels.
+
+### D-51 Rewards are paid on the spot — *Decided*
+A mission pays the moment its goal is met, wherever the ship is: credits, reputation and
+skill points always, a xenotech item by chance. A dialog shows what was gained. There is no
+trip back to the base that offered it.
+- **Alternatives:** pay on return to the giver.
+- **Why:** a mission often ends far from where it was offered, and paying there leaves the
+  ship free for its next mission. A haul ends at its dropoff anyway.
+- **Evidence:** Measured by: `node test/missions.js` → completion paying every row of the
+  curve table; `node test/smoke.js` → a delivery completed by a move and its reward
+  dialog.
+- **History:**
+  - 2026-12-04: decided in the design; built with the lifecycle (`complete`) and the
+    reward dialog. The dialog is owed, not opened on the spot, when a mission ends where a
+    dialog cannot show (under another dialog, or on turn advance).
+
+### D-52 The settlement reward stays, so a mission near a base may pay twice — *Decided*
+The game's own settlement reward (credits offered for restoring terrain or killing a
+monster near a starbase or outpost) still fires while a mission is active. A Clean,
+Relieve or Cull near a base can therefore pay twice.
+- **Alternatives:** fold the settlement reward into missions; switch it off while a
+  mission covers that base.
+- **Why:** designer's call. No rule was added to stop the two rewards meeting.
+- **Evidence:** not measured; no code changed for it.
+- **History:**
+  - 2026-12-04: decided in the design.
+
 ### Rifts, the Maw and victory
 
 ### D-2 Rifts and the Maw are sealed by a Restore cast, with a chance — *Decided*
@@ -807,6 +992,23 @@ its SKILL_POWER preview call.
 ## Records
 
 Dated changes that are history but not a single decision, newest first.
+
+### 2026-12-04 — Mission system folded into the main documents
+
+With the first version of the mission system built, the documents were brought in line with
+the code. `missions/ONTOLOGY.md` lost its "built so far" preamble: it now says the first
+version is built and names what is not (the missions listed under "Not in the first
+version", and one smoke check). Its list of the three questions settled on 2026-12-04
+(luring, the locked level above, reach at levels 0 and 1) was removed, since D-46 and D-47
+carry them; its slot invariant and slot lifecycle now name the withdrawal on accept, its
+offer rule shows the no-shared-mission-and-anchor test in the pseudocode, and "reward
+panel" and "notice" became the reward and lapse dialogs the code has. ONTOLOGY gained a Missions entity that points there for the
+rules, the shape of `missions` in the save record, mission rewards among the skill point
+sources, the settlement reward's note that it fires during a mission, and a pointer from
+the Numbers table to the mission numbers. The mission decisions were written up as D-43 to
+D-52. DYNAMICS gained a Missions section. README and CLAUDE.md mention missions in their
+overviews. `missions/MISSIONS.md` no longer says that nothing is implemented. No code
+changed.
 
 ### 2026-12-04 — Mission panel, anchor marker, reward and lapse dialogs built
 

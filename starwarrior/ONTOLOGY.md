@@ -29,7 +29,8 @@ by sealing the Maw, the wound where reality is dissolving.
   (DYNAMICS theme.)
 - **Defiance against entropy** [D] — every rift sealed and every hex restored pushes
   back against a world getting worse on its own.
-- **Windfall** [D] — big, sudden gains: a strong xenotech item, a level-up heal, a derelict haul.
+- **Windfall** [D] — big, sudden gains: a strong xenotech item, a level-up heal, a derelict haul,
+  a simple mission whose reward was boosted.
 - **Weight of choice** [D] — few MP, few slots, little Energy; each action costs something.
 - **Readability** [D] — what you can reach, hit and fear is shown on the map.
 - **Room to break the game** [D] — the system is meant to have exploits. Discoverable
@@ -287,10 +288,25 @@ hexesRestored, settlementsRestored, derelictsExplored, creditsCollected, riftsSe
 `score()` = Σ counter × `Victory.WEIGHTS[counter]`, rounded. `breakdown()` lists each
 with its label (`Victory.LABELS`) and points.
 
+### Missions (`missions/missions.js`)
+
+*Serves:* G-4, "Windfall", "Living map". Jobs the ship takes at starbases and outposts.
+
+| Field | Type | Notes |
+|---|---|---|
+| reputation | int | Points, sector-wide. Starts at 0; never below REPUTATION_FLOOR. Its level (−1 to MISSION_LEVEL_MAX) is `reputationLevel()`. |
+| slots | Map<poi id, Slot[]> | The standing offer slots of every starbase and outpost. A slot is 'none', 'random' or a concrete offer, with an expiry turn the player is never shown. |
+| active | Mission \| null | The one accepted mission: its mission id, level, reward level, anchor, source base and timeout turn. |
+
+The slot, offer and mission shapes, the mission catalogue (Clean, Relieve, Cull, Deliver,
+Courier), every rule (offers, accept, the live goal, complete, abandon and timeout), the
+level curves and the mission numbers are in `missions/ONTOLOGY.md`, which is the reference
+for this entity. It receives `missionCtx` and never reaches into `index.js` state.
+
 ### Save record (localStorage key SAVE_KEY)
 
 `{ version: SAVE_VERSION, turn, victory, player, world, enemies, equipment
-(ALL_EQUIPMENT), skillLibrary, missions }`. No art is saved: every glyph is derived from data already in the record. Every persistent class has
+(ALL_EQUIPMENT), skillLibrary, missions }`. `missions` is `{ reputation, slots, active }`, the slots as a list of `[poi id, Slot[]]` pairs. No art is saved: every glyph is derived from data already in the record. Every persistent class has
 `toJSON()` / static `fromJSON()`.
 
 ---
@@ -425,8 +441,9 @@ Glittering Drift, so they also sit on a special-looking hex but hold no other pr
   rank R costs R(R+1)/2 SP (`rankSPCost`); each step up costs the target rank. freeAttune
   skills cost 0. Untiered skills stay rank 1.
 - **SP sources.** STARTING_SP at start; +1 per level-up; +1 on first visit to each starbase and
-  hermitage; datacores and empty Signal Trawls give +1. Points owned have no maximum; only
-  MAX_SP of them can be applied to skills.
+  hermitage; datacores and empty Signal Trawls give +1; a completed mission gives
+  `rewardSP` of its reward level (`missions/ONTOLOGY.md` "Complete"). Points owned have no
+  maximum; only MAX_SP of them can be applied to skills.
 - **Usage.** anytime: no limit. non_combat: no enemy within SKILL_SAFE_RADIUS. pristine:
   non_combat and the player's hex is not shattered. Phase Step and Afterburner are once per
   turn; Evade cannot be cast while its bonus is active, which makes it once per turn too.
@@ -1032,7 +1049,8 @@ first starbase/outpost within SETTLEMENT_REWARD_RADIUS of any origin hex:
   dialog offering rand(SETTLEMENTS[type].reward) credits; Accept: credits += it,
   settlementsRestored++. At most one offer per call.
 ```
-Called for restored hexes (Restore) and for monster / derelict-warden kills.
+Called for restored hexes (Restore) and for monster / derelict-warden kills. It fires
+whether or not a mission is active, so a Clean, Relieve or Cull near a base can pay twice. [D]
 
 ### Platforms [D]
 *Serves:* G-4. (`executePlatform`, `tickPlatforms`)
@@ -1175,7 +1193,9 @@ whole turn.
 
 ## §6 Numbers [T]
 
-Every tunable number, by code name. A row whose name is an upper-case constant or a function
+Every tunable number, by code name, except the mission numbers (slot counts and durations,
+the windfall odds, the level curves, the timeout factors), which are constants in
+`missions/missions.js` and listed in the Numbers table of `missions/ONTOLOGY.md`. A row whose name is an upper-case constant or a function
 is defined under that name in the file its Code column gives. A row named in lower case
 (the xenotech item price, the enemy animation delays) has no constant: it is a
 literal or formula written in place in the function it cites.
@@ -1332,7 +1352,7 @@ formalized from the code]
 | derelict: Search / Leave / Continue | on a derelict, none within DERELICT_CLEAR_RADIUS | see Derelict search | may spawn; mp = 0 |
 | shop: Buy item / Buy skill / Sell / Sell All / Done | shop open, credits ≥ price | see Shops | Done: mp = 0 |
 | train: → / ← / Done | Train open | see Train | Done: mp = 0 |
-| missions: Accept / Done | offer panel open (the Missions button of a starbase or outpost); Accept: no active mission, offer level not above the ship's reputation level | works out the base's 'random' slots and lists its offers; Accept starts the mission and closes the panel (`missions/ONTOLOGY.md` "Accept") | free; a withdrawn offer says so and the list redraws |
+| missions: Accept / Done | offer panel open (the Missions button of a starbase or outpost); Accept: docked there, no active mission, offer level ≤ max(0, reputation level); otherwise the button renders disabled with the reason | works out the base's 'random' slots and lists its offers; Accept starts the mission and closes the panel (`missions/ONTOLOGY.md` "Accept") | free; a withdrawn offer says so and the list redraws |
 | missionPanel (J, the HUD's J button) | phase not 'dialog' for the key | opens the Mission side panel (`updateMissionPanel`): the active mission (name, level, source base, the goal with its live count, distance and direction from the ship, turns left, rewards, Abandon with its cost) or "no mission", and always reputation points, level and the points to the next level | view only; redraws while open (`refreshOpenPanels`) |
 | abandonMission (Abandon in the Mission panel, then Abandon / Keep it) | a mission is active; player phase, game not over (`isPlayerTurn()`; the button renders disabled otherwise) | asks once, stating the reputation cost; confirmed: `missions.abandon()` (`missions/ONTOLOGY.md` "Abandon and timeout") | free: no MP; log line |
 | level-up: + stat / Done | statPoints > 0 for + | stat +1, statPoints −1; clamp HP/EN | |
@@ -1345,7 +1365,7 @@ formalized from the code]
 | equip / unequip skill slot (Skills panel) | skill active | first empty slot, else the last slot | free |
 | newGame (intro New Game; HUD New Game with confirm; endgame New Game) | always | initGame | deletes save |
 | continue (intro) | saveIsCurrent | loadGame | |
-| panels C / S / I / J, world map M, pan (drag past DRAG_THRESHOLD) | phase not 'dialog' for keys | view only | |
+| panels C / S / I / J (Character, Skills, Inventory, Mission), world map M, pan (drag past DRAG_THRESHOLD) | phase not 'dialog' for keys | view only | |
 
 ### Read-only queries
 
