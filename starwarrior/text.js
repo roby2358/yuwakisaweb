@@ -74,7 +74,7 @@ const TEXT = (() => {
         stat_hull: label('Hull'),
         stat_line: label('{stat}: {n}'),
         char_points: label('Points: {n}'),
-        char_sp: label('SP: {sp} / {max}'),
+        char_sp: label('SP: {applied} / {max} applied, {sp} owned'),
         char_attack: label('Attack: {wpn} + {stat}'),
         char_defense: label('Defense: {n}'),
         char_evade: label('Evade: {n}%'),
@@ -139,7 +139,6 @@ const TEXT = (() => {
         log_credits_harvest: log('+{credits}cr (supply pod)'),
         log_cargo_cache: log('+{credits}cr (cargo cache)'),
         log_datacore_sp: log('+1 SP (datacore)'),
-        log_datacore_xp: log('The datacore decodes into experience.'),
         log_datacore_glints: log('A datacore drifts loose nearby!'),
         log_one_sp: log('+1 SP'),
         log_rift_sealed: log('Rift sealed! ({n} total)'),
@@ -302,7 +301,6 @@ const TEXT = (() => {
             'Nothing but your own scan echoes.',
             'Empty holds, empty lockers. For now.'),
         log_no_arts_sp: log('No new skills within reach — the signal becomes a Skill Point.'),
-        log_no_arts_xp: log('No new skills within reach — the signal decodes into experience.'),
         log_learned: log('Learned {skill}!'),
 
         // ---- The Unraveler and the Maw ----
@@ -637,7 +635,7 @@ const TEXT = (() => {
         // ---- Train ----
         title_train: label('{symbol} Train'),
         train_help: label('Click → to train and level up (rising cost +1, +2, +3, +4, +5; max 5). Click ← to level down, or make latent at level 1.'),
-        train_sp: label('SP available: {free} of {sp}'),
+        train_sp: label('SP available: {free} ({applied} / {max} applied, {sp} owned)'),
         train_col_latent: label('Latent'),
         train_col_trained: label('Trained'),
         train_hint: label('Click a skill to train it or level it up.'),

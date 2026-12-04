@@ -26,6 +26,41 @@ Done closes the level-up dialog with points unspent; they stay on the Character 
 - **History:**
   - 2026-11-26: settled Q-6; confirmed shipped behaviour.
 
+### D-42 Skill points have no ceiling; MAX_SP limits the points applied — *Decided*
+The player goes on earning skill points without a maximum. MAX_SP is the most that can be
+applied to skills: `freeSP() = min(sp, MAX_SP) − appliedSP()`, so Train cannot apply the
+surplus. The datacore drop chance is measured over DATACORE_SP_SPAN (100) points owned
+instead of over the old ceiling, clamped so it is zero from there on. The consolation for a
+datacore or an empty Signal Trawl is always +1 SP. The Character panel and the Train dialog
+show points applied out of MAX_SP and points owned. Surplus points have no use yet.
+- **Alternatives:** keep the ceiling on points owned (a skill point reward would then be
+  worth nothing to a late-game ship); keep the drop chance over MAX_SP and clamp it (no
+  datacores from 50 points on); keep the consolation's XP branch for a player with MAX_SP
+  applied; keep a `maxSP` field on the player with a changed meaning instead of reading
+  the constant.
+- **Why:** designer's call, made for the mission system, whose rewards always include
+  skill points. The lower datacore chance early on is accepted. The build dropped the
+  `maxSP` field because every player had the same value and the limit is a rule, not a
+  piece of state.
+- **Evidence:** Measured by: `node test/smoke.js` → with MAX_SP + 10 points owned, free SP
+  is MAX_SP less the points applied, the Train dialog's arrows stop at MAX_SP applied with
+  a latent skill left over, and the datacore chance is positive at 50 points and 0 at 100
+  and 150. Modeled by: arithmetic on the hump, at 5 points owned the chance is about 0.05
+  where it was 0.09 (unverified in play).
+- **History:**
+  - 2026-12-04: decided in the mission system's design and built. player.js: `gainSP` adds
+    without a cap and returns nothing, `appliedSP()` is new, `freeSP()` takes the smaller
+    of `sp` and MAX_SP, and the `maxSP` field is gone from the constructor and `toJSON`.
+    index.js: `datacoreDropChance` uses the new DATACORE_SP_SPAN; `grantConsolation` only
+    gives the point, and CONSOLATION_XP and the CONSOLATION_TEXT table are removed; a
+    level-up and a first visit always log their point. text.js: `char_sp` and `train_sp`
+    show applied, limit and owned; `log_datacore_xp` and `log_no_arts_xp` are removed.
+    test/smoke.js gained the check above. A save from before the change still loads (its
+    stray `maxSP` is copied onto the player, read by nothing and dropped at the next
+    save), so SAVE_VERSION was not bumped. ONTOLOGY (player fields, invariants, skill
+    model, datacore drop, Train, consolation, Numbers), DYNAMICS (datacore drops, Skill
+    Points), CLAUDE.md's smoke description and the mission system's ONTOLOGY were updated.
+
 ### Rifts, the Maw and victory
 
 ### D-2 Rifts and the Maw are sealed by a Restore cast, with a chance — *Decided*

@@ -778,7 +778,7 @@ function killEnemy(enemy, opts) {
         logCombat(say('log_opportunist', { credits: bonusCredits }), 'log-credits');
     }
 
-    // Skill datacore drop: likelier the further SP sits below its ceiling.
+    // Skill datacore drop: rarer as SP owned nears DATACORE_SP_SPAN (see datacoreDropChance).
     trySpawnDatacore(enemy.q, enemy.r);
 
     // Settlement bounty: felling a monster or derelict-warden near a starbase/outpost rewards the player
@@ -885,10 +885,10 @@ function gainXP(amount) {
         player.energy = player.maxEnergy();
         player.statPoints += STAT_POINTS_PER_LEVEL;
         logCombat(say('log_level_up', { level: player.level }), 'log-info');
-        // Skills come only from places and actions; levelling grants a Skill
-        // Point (nothing extra when SP is already capped).
-        const spGained = player.gainSP(1);
-        if (spGained > 0) logCombat(say('log_skill_point', { n: spGained }), 'log-info');
+        // Skills come only from places and actions; levelling grants a Skill Point.
+        const spGained = 1;
+        player.gainSP(spGained);
+        logCombat(say('log_skill_point', { n: spGained }), 'log-info');
         // Show level-up dialog after a short delay
         setTimeout(() => showLevelUpDialog(spGained), 300);
     }
@@ -1185,8 +1185,8 @@ function checkHexEntry() {
     // Skill datacore pickup
     if (hex.datacore) {
         hex.datacore = false;
-        const c = grantConsolation();
-        logCombat(say(CONSOLATION_TEXT.datacore[c.kind].logKey, {}), 'log-info');
+        grantConsolation();
+        logCombat(say('log_datacore_sp', {}), 'log-info');
         refreshOpenPanels();
     }
 
@@ -2000,7 +2000,7 @@ function updateCharPanel() {
         }
         html += '</div>';
     }
-    html += `<div class="stat-row"><span>${say('char_sp', { sp: player.sp, max: player.maxSP })}</span></div>`;
+    html += `<div class="stat-row"><span>${say('char_sp', { sp: player.sp, applied: player.appliedSP(), max: MAX_SP })}</span></div>`;
     panel.innerHTML = html;
 
     // Derived
@@ -2066,35 +2066,11 @@ function learnSkill(skillId, { active = false } = {}) {
     return true;
 }
 
-// The consolation cascade for any reward the player can't fully use — a skill
-// datacore, or a Signal Trawl with nothing left to learn: give a Skill Point, or, when
-// SP is already maxed, XP instead. (At LEVEL_CAP that XP currently goes nowhere;
-// revisit per pjpd.) Returns { kind: 'sp' | 'xp', amount } so callers can flavor
-// the message; the XP branch logs its own "+N XP" via gainXP.
-const CONSOLATION_XP = 10;
-
-// What each consolation source says, by the kind grantConsolation returned.
-// logKey is the combat-log line.
-const CONSOLATION_TEXT = {
-    datacore: {
-        sp: { logKey: 'log_datacore_sp' },
-        xp: { logKey: 'log_datacore_xp' }
-    },
-    noArts: {
-        sp: { logKey: 'log_no_arts_sp' },
-        xp: { logKey: 'log_no_arts_xp' }
-    }
-};
+// The consolation for a reward that carries no skill — a skill datacore, or a
+// Signal Trawl with nothing left to learn: a Skill Point. The caller logs its own line.
 function grantConsolation() {
-    let result;
-    if (player.gainSP(1) > 0) {
-        result = { kind: 'sp', amount: 1 };
-    } else {
-        gainXP(CONSOLATION_XP);
-        result = { kind: 'xp', amount: CONSOLATION_XP };
-    }
+    player.gainSP(1);
     updateHUD();
-    return result;
 }
 
 // Auto-equip a freshly learned skill, but only if it's trained (active). New
@@ -2445,10 +2421,9 @@ function grantVisitSP(poi) {
     const key = 'sp:' + poi.id;
     if (player.seenDialogs.has(key)) return;
     player.seenDialogs.add(key);
-    if (player.gainSP(1) > 0) {
-        logCombat(say('log_one_sp', {}), 'log-info');
-        refreshOpenPanels();
-    }
+    player.gainSP(1);
+    logCombat(say('log_one_sp', {}), 'log-info');
+    refreshOpenPanels();
 }
 
 function showStarbaseDialog(poi) {
@@ -2471,12 +2446,14 @@ function showStarbaseDialog(poi) {
 
 // POD_ICONS lives in config.js (used by supply_drop in actions.js)
 
-// Datacore-drop chance as a Beta(2,2) hump over SP progress (sp/maxSP): low up front,
-// peaking at the midpoint, tapering back to zero near the cap. 4·t·(1-t) is the
-// unit-height Beta(2,2) shape; DATACORE_DROP_PEAK_CHANCE scales its midpoint height.
+// Datacore-drop chance as a Beta(2,2) hump over SP owned (sp / DATACORE_SP_SPAN): low up
+// front, peaking at the midpoint, thinning out toward DATACORE_SP_SPAN points and zero
+// from there on. 4·t·(1-t) is the unit-height Beta(2,2) shape; DATACORE_DROP_PEAK_CHANCE
+// scales its midpoint height.
 const DATACORE_DROP_PEAK_CHANCE = 0.25;
+const DATACORE_SP_SPAN = 100;
 function datacoreDropChance() {
-    const t = player.sp / player.maxSP;
+    const t = Math.min(1, player.sp / DATACORE_SP_SPAN);
     return DATACORE_DROP_PEAK_CHANCE * 4 * t * (1 - t);
 }
 
@@ -2954,7 +2931,7 @@ function showTrainDialog() {
     const learned = [...player.learnedSkills].filter(id => !SKILLS[id].freeAttune).sort((a, b) => SKILLS[a].name.localeCompare(SKILLS[b].name));
     const free = player.freeSP();
     let body = `<p style="color:#aaa;font-size:12px">${say('train_help', {})}</p>`;
-    body += `<p style="color:${free > 0 ? '#b388ff' : '#888'};font-size:13px">${say('train_sp', { free, sp: player.sp })}</p>`;
+    body += `<p style="color:${free > 0 ? '#b388ff' : '#888'};font-size:13px">${say('train_sp', { free, applied: player.appliedSP(), max: MAX_SP, sp: player.sp })}</p>`;
     body += '<div class="train-scroll">';
     body += `<div class="train-row train-head-row"><div class="train-side">${say('train_col_latent', {})}</div><div class="train-mid"></div><div class="train-side right">${say('train_col_trained', {})}</div></div>`;
     for (const id of learned) {
@@ -3129,7 +3106,7 @@ function showDerelictLootDialog(poi) {
     }}]);
 }
 
-// spGained: Skill Points the level-up granted (0 for Renew's stat refund, or at the SP cap).
+// spGained: Skill Points the level-up granted (0 for Renew's stat refund).
 function showLevelUpDialog(spGained) {
     // Stat allocation
     let body = `<p style="color:#ffc107;font-size:16px">${say('levelup_level', { level: player.level })}</p>`;
@@ -3165,10 +3142,9 @@ function showLevelUpDialog(spGained) {
 function showSkillChoiceDialog() {
     const available = skillLibrary.poolSkills(player.learnedSkills, player.level);
     if (available.length === 0) {
-        // Nothing left to learn at this level — the insight condenses into a Skill
-        // Point, or XP once Skill Points are maxed.
-        const c = grantConsolation();
-        logCombat(say(CONSOLATION_TEXT.noArts[c.kind].logKey, {}), 'log-info');
+        // Nothing left to learn at this level — the insight condenses into a Skill Point.
+        grantConsolation();
+        logCombat(say('log_no_arts_sp', {}), 'log-info');
         return;
     }
     Rando.shuffle(available);

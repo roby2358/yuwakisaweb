@@ -1,24 +1,3 @@
-Priority:   70
-Status: ToDo
-ID: spuncapped-vmec
-Created: 2026-12-04T08:16:38Z
-Updated: 2026-12-04T08:16:38Z
-
-Skill points without a ceiling. Today sp stops at MAX_SP (50). Change it so the player goes on earning skill points with no maximum, and 50 becomes the limit on how many can be applied to skills.
-
-Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. The rules are in its "Changes to the main game" section, "Skill points without a ceiling".
-
-Do:
-- sp has no maximum; remove the cap wherever points are gained (player.js gainSP and callers).
-- freeSP() = min(sp, MAX_SP) - the summed cost of active skills, so Train cannot apply the surplus.
-- datacoreDropChance() (index.js): t = min(1, sp / DATACORE_SP_SPAN) with DATACORE_SP_SPAN = 100, so the chance thins out toward 100 points and is zero from there. The lower chance early on is accepted.
-- grantConsolation(): always +1 SP. Remove the "XP when SP is maxed" branch, its CONSOLATION_XP constant, its text keys and the callers' xp cases if nothing else uses them.
-- The Character panel, Train dialog and any HUD readout show points owned and points applied out of 50.
-- Update the main ONTOLOGY.md (the sp <= maxSP invariant, SP sources, the datacore drop rule, Numbers) and DYNAMICS.md where they describe the cap.
-- Bump SAVE_VERSION only if a saved field's shape changes.
-
-Done when: all the node test/*.js checks pass; a check (new or added to an existing test file) shows a player with 60 SP has freeSP of 50 minus spent, that Train refuses a step past 50 applied, and that the datacore chance is 0 at 100 SP and at 150 SP and positive at 50.
-----
 Priority:   68
 Status: ToDo
 ID: missioncore-fiiy

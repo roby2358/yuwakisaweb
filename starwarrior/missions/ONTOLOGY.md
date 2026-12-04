@@ -3,8 +3,8 @@
 This is the implementation reference for the mission system's first version. It follows the
 main `ONTOLOGY.md` one directory up and uses its tags: **[D]** decided by the designer,
 **[P]** proposed by Claude pending review, **[T]** tunable number (value only in the Numbers
-table). Nothing here is built yet, so every rule is unbuilt; once the code exists it wins
-where the two disagree.
+table). Only the skill point change under "Changes to the main game" is built; every other
+rule here is unbuilt. Where code exists it wins where the two disagree.
 
 `MISSIONS.md` beside this file is the design discussion: every mission type considered,
 the reasoning, and what comes after the first version. Where the two differ, this file is
@@ -29,7 +29,7 @@ spent; their offers turn over), "Defiance against entropy" (Clean, Relieve), G-4
 - Reputation, as points and a level, on the same scale as mission level.
 - Rewards paid on the spot in a panel: credits, reputation, skill points, sometimes a xenotech item. Windfall boosts.
 - An offer panel and an active mission side panel.
-- Skill points with no ceiling on what is owned (a change to the main game, listed in §5).
+- Skill points with no ceiling on what is owned (a change to the main game, listed in §5; built).
 
 ### Not in the first version [D]
 
@@ -335,17 +335,20 @@ REPUTATION_FOR_LEVEL(R) = MISSIONS_PER_LEVEL × Σ rewardReputation(k) for k < R
 
 ## §5 Changes to the main game
 
-### Skill points without a ceiling [D]
+### Skill points without a ceiling [D] (built)
 
 ```
-sp has no maximum. MAX_SP (50) becomes the limit on points applied to skills.
-freeSP() = min(sp, MAX_SP) − Σ skillSPCost(active)
+sp has no maximum. MAX_SP is the limit on points applied to skills.
+appliedSP() = Σ skillSPCost(active)
+freeSP() = min(sp, MAX_SP) − appliedSP()
 datacoreDropChance(): t = min(1, sp / DATACORE_SP_SPAN); chance = DATACORE_DROP_PEAK_CHANCE × 4 × t × (1 − t)
-grantConsolation(): always +1 SP; the "XP when SP is maxed" branch is removed
+grantConsolation(): always +1 SP
 ```
 Datacores grow rarer toward DATACORE_SP_SPAN points and stop dropping there; the lower
-chance early on is accepted. The Character and Train displays show points owned and points
-applied out of MAX_SP. The main `ONTOLOGY.md` invariant `sp ≤ maxSP` is replaced.
+chance early on is accepted. The Character panel and the Train dialog show points owned and
+points applied out of MAX_SP; the HUD has no skill point readout. The player has no `maxSP`
+field. The main `ONTOLOGY.md` carries these rules too (the skill model, the Train rule, the
+datacore drop rule and its invariants).
 
 ### Wiring [P]
 
@@ -378,7 +381,7 @@ applied out of MAX_SP. The main `ONTOLOGY.md` invariant `sp ≤ maxSP` is replac
 | TIMEOUT_TRAVEL_FACTOR / TIMEOUT_BASE | 10 / 50 | × travel / turns | |
 | TIGHT_TRAVEL_FACTOR / TIGHT_BASE | 2 / 5 | × travel / turns | Courier. |
 | TIGHT_CREDITS_FACTOR | 1.5 | × credits | Courier. [P] |
-| DATACORE_SP_SPAN | 100 | SP | Replaces maxSP in the datacore drop chance. |
+| DATACORE_SP_SPAN | 100 | SP | index.js. SP owned at which datacores stop dropping. Built. |
 
 The curves worked out:
 

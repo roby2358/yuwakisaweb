@@ -7,6 +7,7 @@
 // map, moves onto a pickup, fires point-blank and long-range, casts Restore,
 // levels up, visits a starbase, an outpost, a hermitage, a derelict and a
 // beacon and presses every button they offer (shops and Train included),
+// trains with more skill points than can be applied,
 // fires a weapon of every xenotech special while wearing every armor and
 // device special, casts every skill in SKILLS with each kind of enemy
 // alongside, and ends each turn through the full enemy and spawn phases. It
@@ -571,6 +572,42 @@ async function playSeed(seed) {
         expect(G.player.learnedSkills.size === known + 1 && !dialogOpen(), 'choosing a skill did not teach it');
         g('giveHermitageGift()');
         expect(dialogOpen() && G.player.inventory.length === items + 1, 'the hermit\'s gift did not arrive');
+    });
+
+    // ---- Skill points have no ceiling; MAX_SP is the most that can be applied ----
+    // Sets the player up with more points than can be applied and every skill
+    // learned, trains through the Train dialog's own arrows until none is left,
+    // then puts the player's skills back as they were.
+    await playTurn('skill points past the cap', async () => {
+        const p = G.player, MAX_SP = g('MAX_SP');
+        const before = { sp: p.sp, learned: [...p.learnedSkills], active: [...p.activeSkills], ranks: { ...p.skillRanks }, bar: [...p.skills] };
+        p.sp = MAX_SP + 10;
+        const spent = [...p.activeSkills].reduce((sum, id) => sum + p.skillSPCost(id), 0);
+        expect(p.freeSP() === MAX_SP - spent, 'with ' + p.sp + ' SP owned, free SP is ' + p.freeSP() + ', not ' + MAX_SP + ' less the ' + spent + ' spent');
+        for (const id of Object.keys(G.SKILLS)) p.learnedSkills.add(id);
+        g('showTrainDialog()');
+        for (let n = 0, arrow; (arrow = inDialog('[data-advance]')); n++) {   // re-queried: each arrow redraws the dialog
+            expect(n < 500, 'the Train dialog never runs out of steps');
+            dom.click(arrow);
+        }
+        expect(p.appliedSP() === MAX_SP && p.freeSP() === 0, 'Train stopped at ' + p.appliedSP() + ' SP applied with ' + p.freeSP() + ' free, not at ' + MAX_SP);
+        expect(p.sp === MAX_SP + 10, 'training changed the SP owned to ' + p.sp);
+        expect([...p.learnedSkills].some(id => !p.activeSkills.has(id)), 'no latent skill was left to show Train refusing a step');
+        const trainText = $('dialog-body').textContent;
+        expect(trainText.includes(MAX_SP + ' / ' + MAX_SP) && trainText.includes(String(p.sp)), 'the Train dialog does not show points applied out of ' + MAX_SP + ' and points owned: ' + trainText.slice(0, 160));
+        g("showPanel('char-panel')");
+        const charText = $('char-panel').textContent;
+        expect(charText.includes(MAX_SP + ' / ' + MAX_SP) && charText.includes(String(p.sp)), 'the Character panel does not show points applied out of ' + MAX_SP + ' and points owned: ' + charText.slice(0, 160));
+        g('closeAllPanels()');
+        check();
+        const chanceAt = sp => { p.sp = sp; return g('datacoreDropChance()'); };
+        expect(chanceAt(50) > 0, 'the datacore chance at 50 SP is ' + chanceAt(50));
+        for (const sp of [100, 150]) expect(chanceAt(sp) === 0, 'the datacore chance at ' + sp + ' SP is ' + chanceAt(sp));
+        p.sp = before.sp;
+        p.learnedSkills = new (g('Set'))(before.learned);
+        p.activeSkills = new (g('Set'))(before.active);
+        p.skillRanks = before.ranks;
+        p.skills = before.bar;
     });
 
     // ---- Every xenotech special: a weapon fired, armor and a device worn under fire ----

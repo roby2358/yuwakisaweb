@@ -168,7 +168,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 | learnedSkills | Set<skill id> | Everything the player knows. Starts {restore}. |
 | activeSkills | Set<skill id> | Trained (usable) subset of learned. Starts {restore}. |
 | skills | (skill id \| null)[SKILL_SLOTS] | Hotbar; only active skills go here. Five slots [D]. |
-| sp, maxSP | int | Skill points owned, and their ceiling (STARTING_SP, MAX_SP). |
+| sp | int | Skill points owned (starts at STARTING_SP; no maximum). At most MAX_SP of them can be applied to skills. |
 | skillRanks | {skill id: 1..SKILL_MAX_RANK} | Absent = rank 1. |
 | statPoints | int | Unspent stat points. |
 | mp | int | Movement points left this turn. |
@@ -180,7 +180,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 
 Derived (methods): `maxHP()`, `maxEnergy()`, `maxMP()`, `vision()`, `defense(terrain)`,
 `evade()`, `pointblankDamage(isChaos)`, `longrangeDamage(dist, isChaos)`, `weaponRange(terrain,
-poiType)`, `effectiveHull()`, `rankOf(id)`, `skillSPCost(id)`, `freeSP()`. Item passives
+poiType)`, `effectiveHull()`, `rankOf(id)`, `skillSPCost(id)`, `appliedSP()`, `freeSP()`. Item passives
 are read with `equipped(special)` (first match) and `sumEquipped(special, field)`
 (stacks across armor and device).
 
@@ -303,9 +303,10 @@ with its label (`Victory.LABELS`) and points.
 - A skill is in at most one of: learned, heldOut, taken-and-unlearned. Core skills are
   never held out, taken, dealt to hermitages, or offered by Signal Trawl. [D]
 - `activeSkills ⊆ learnedSkills`; every non-null hotbar slot is in activeSkills. [D]
-- `freeSP() = sp − Σ skillSPCost(active) ≥ 0` after any Train action (Train refuses a step
-  it can't pay). [D]
-- `sp ≤ maxSP`. `0 ≤ hp ≤ maxHP()` and `0 ≤ energy ≤ maxEnergy()` after any equip,
+- `appliedSP() = Σ skillSPCost(active)` and `freeSP() = min(sp, MAX_SP) − appliedSP() ≥ 0`
+  after any Train action (Train refuses a step it can't pay), so `appliedSP() ≤ MAX_SP`
+  however many points are owned. [D]
+- `sp` has no maximum. `0 ≤ hp ≤ maxHP()` and `0 ≤ energy ≤ maxEnergy()` after any equip,
   stat or heal change (each clamps). [D]
 - `player.level ≤ LEVEL_CAP`. [D]
 - Dimensional Rend never leaves the player below 1 HP. [D]
@@ -419,7 +420,8 @@ Glittering Drift, so they also sit on a special-looking hex but hold no other pr
   rank R costs R(R+1)/2 SP (`rankSPCost`); each step up costs the target rank. freeAttune
   skills cost 0. Untiered skills stay rank 1.
 - **SP sources.** STARTING_SP at start; +1 per level-up; +1 on first visit to each starbase and
-  hermitage; datacores and empty Signal Trawls give +1 (or CONSOLATION_XP when SP is maxed).
+  hermitage; datacores and empty Signal Trawls give +1. Points owned have no maximum; only
+  MAX_SP of them can be applied to skills.
 - **Usage.** anytime: no limit. non_combat: no enemy within SKILL_SAFE_RADIUS. pristine:
   non_combat and the player's hex is not shattered. Phase Step and Afterburner are once per
   turn; Evade cannot be cast while its bonus is active, which makes it once per turn too.
@@ -667,7 +669,7 @@ refreshVision(); checkHexEntry(); deselect
 *Serves:* "Windfall", G-2. (`checkHexEntry`)
 ```
 if cargoCache > 0: credits += it; cargoCache = 0; if pod: repair ceil(maxHP / POD_HEAL_DIVISOR)
-if datacore: clear; grantConsolation()            # +1 SP, else CONSOLATION_XP
+if datacore: clear; grantConsolation()            # +1 SP
 if xenotechItem: clear; inventory += rollXenotechItem()
 if a POI is here: open it (starbase, outpost, hermitage, derelict, beacon)
 ```
@@ -793,7 +795,8 @@ if a rift/Maw names this enemy as guardian: guardianDefeated = true
 
 ### Skill datacore drop [D]
 ```
-chance = DATACORE_DROP_PEAK_CHANCE × 4 × t × (1 − t), t = sp / maxSP
+chance = DATACORE_DROP_PEAK_CHANCE × 4 × t × (1 − t), t = min(1, sp / DATACORE_SP_SPAN)
+(peaks at half the span, thins out toward DATACORE_SP_SPAN points and is zero from there)
 on success: datacore on a random nearest free passable non-POI hex within DATACORE_DROP_RADIUS,
 never the kill hex or the player's hex
 ```
@@ -997,7 +1000,9 @@ outfitter: Sell All standard.  Done: mp = 0
 ### Train [D]
 *Serves:* G-2, G-3. (`showTrainDialog`; at starbases, hermitages, or via Retrain)
 ```
+header: freeSP, appliedSP out of MAX_SP, and sp owned
 list learned non-freeAttune skills: latent | trained (with rank)
+freeSP = min(sp, MAX_SP) − appliedSP, so points owned past MAX_SP cannot be applied
 → on latent: needs freeSP ≥ 1 → active at rank 1
 → on active tiered, rank < SKILL_MAX_RANK: needs freeSP ≥ rank+1 → rank++
 ← on active: rank > 1 → rank--; rank 1 → latent (cleared from hotbar)
@@ -1008,7 +1013,7 @@ Done: mp = 0
 ```
 Signal Trawl: chance(effectStrength %) → offer up to SIGNAL_TRAWL_OFFERS from poolSkills; pick one
             (latent); empty pool → grantConsolation
-grantConsolation: gainSP(1) if below maxSP, else gainXP(CONSOLATION_XP)
+grantConsolation: gainSP(1)
 ```
 
 ### Settlement reward [D]
@@ -1202,7 +1207,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | STUN_DIVISOR_PRIMARY / STUN_DIVISOR_OTHER | 40 / 60 | damage per 100% | config.js |
 | LONGRANGE_POINTBLANK_DIVISOR | 4 | | config.js; used in player.pointblankDamage |
 | RIPOSTE_DIVISOR | 2 | | config.js; used in the riposte point-blank reply (enemy_ai.js) |
-| STARTING_SP / MAX_SP | 5 / 50 | SP | config.js; used in Player constructor |
+| STARTING_SP / MAX_SP | 5 / 50 | SP | config.js; SP owned at the start (Player constructor) / the most SP that can be applied to skills (player.freeSP) |
 | SKILL_SLOTS | 5 | slots | index.js |
 | SKILL_MAX_RANK | 5 | rank | config.js |
 | SKILL_SAFE_RADIUS | 2 | hexes | config.js; used in index.checkSkillUsage |
@@ -1212,8 +1217,8 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | HERMITAGE_GIFT_CHANCE / HERMITAGE_REROLL_CHANCE | 0.02 / 0.02 | per hermitage per turn | config.js; used in index.js |
 | HERMITAGE_REST_HP_FRACTION / HERMITAGE_REST_EN_FRACTION | 0.25 / 0.5 | of max (hp floored, min 1; en rounded up) | config.js; used in index.js |
 | SIGNAL_TRAWL_OFFERS | 3 | skills | config.js; used in index.showSkillChoiceDialog |
-| CONSOLATION_XP | 10 | XP | index.js |
 | DATACORE_DROP_PEAK_CHANCE | 0.25 | | index.js |
+| DATACORE_SP_SPAN | 100 | SP | index.js; SP owned at which datacores stop dropping |
 | DATACORE_DROP_RADIUS | 5 | hexes | config.js; used in index.trySpawnDatacore |
 | SELL_PRICE_RATIO | 0.4 | | config.js |
 | SHOP_NEW_ITEM_CHANCE | 0.03 | per shop open | config.js; used in index.showShopDialog |
@@ -1339,7 +1344,7 @@ formalized from the code]
 | SKILL_POWER / powerLine / skillSummary | expected single-hit score, factors text | The score comes from the skill's `SKILL_FORMULAS` entry in actions.js, the function its handler also calls. SKILL_POWER holds only the factors text (area, hit count, riders); Restore has factors text and no score. |
 | threat overlay (Threat Scan) | Map hexKey → threat | Σ enemyPointblankAttack × (4 − d)/3 for enemies within 3. |
 | compareToEquippedHtml, itemStatLine, itemSpecialText | item comparison text | Inventory and shops. |
-| Character panel derived | attack, defense, evade, vision, MP | Calls the Player methods. |
+| Character panel derived | attack, defense, evade, vision, MP; SP applied out of MAX_SP and SP owned | Calls the Player methods. |
 | context bar (hover) | terrain name; visible enemy name and HP; for a long-range enemy (`enemyIsLongrange`) also its shot strength and range | The shot strength is `enemyLongrangeAttack(enemy, def)`, the value the shot uses; the range is the def's `range`. |
 | saveIsCurrent, hasSave | bool | Intro buttons. |
 
