@@ -2,7 +2,11 @@
 // dealt at new game, rolled and expired; offerLevels and which levels can be
 // accepted; reputationLevel against the thresholds and the floor; every row of
 // the curve table in missions/ONTOLOGY.md; the windfall distribution; the
-// template dispatch; a toJSON/fromJSON round trip.
+// template dispatch; a toJSON/fromJSON round trip. Then the Clear template
+// (Clean, Relieve, Cull) against a generated world: identify finding a target
+// that is already there, falling back to a setup plan and finding nothing where
+// there is no room; setup's hex count and threat sum; goalMet once the area is
+// emptied by restoring, by killing and by moving the enemies out.
 // Run: node test/missions.js
 'use strict';
 
@@ -11,18 +15,25 @@ const fs = require('fs');
 const path = require('path');
 const { load } = require('./load.js');
 
-// index.html's scripts in order, up to and including missions/missions.js.
+// index.html's scripts in order, up to actions.js (for the game's own restore
+// routine); missions/missions.js itself needs nothing after enemies.js.
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
 const at = scripts.indexOf('missions/missions.js');
 assert.ok(at > scripts.indexOf('enemies.js') && at < scripts.indexOf('index.js'),
     'missions/missions.js must be listed after enemies.js and before index.js');
-const g = load(scripts.slice(0, at + 1), ['Missions', 'MISSION_CURVES', 'MISSION_DEFS', 'MISSION_TEMPLATES', 'missionTemplate',
+assert.ok(scripts.indexOf('actions.js') > at);
+const g = load(scripts.slice(0, scripts.indexOf('actions.js') + 1), ['EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE',
+    'CHAOS_SPAWN_POOL', 'SHATTER_RADIUS', 'UNSHATTERED_VERSION', 'UNDISTRESSED_VERSION', 'DISTRESSED_VERSION',
+    'CLEAN_RADIUS', 'RELIEVE_RADIUS', 'CULL_RADIUS', 'CLEAN_CHAOS_SHARE', 'hexesInRange', 'hexDistance', 'hexKey',
+    'Missions', 'MISSION_CURVES', 'MISSION_DEFS', 'MISSION_TEMPLATES', 'missionTemplate',
     'offerLevels', 'offerAcceptable', 'windfallBoost', 'WINDFALL_BOOSTS', 'MISSION_LEVEL_MAX', 'REPUTATION_FLOOR',
     'SLOTS_BY_POI', 'SLOT_STATE', 'SLOT_RANDOM_CHANCE', 'RANDOM_TURNS', 'NONE_TURNS', 'GameWorld', 'POI', 'NUM_CREATURE_TIERS']);
 const { Missions, MISSION_CURVES, MISSION_DEFS, MISSION_TEMPLATES, missionTemplate, offerLevels, offerAcceptable,
     windfallBoost, WINDFALL_BOOSTS, MISSION_LEVEL_MAX, REPUTATION_FLOOR, SLOTS_BY_POI, SLOT_STATE, SLOT_RANDOM_CHANCE,
-    RANDOM_TURNS, NONE_TURNS, GameWorld, POI, NUM_CREATURE_TIERS } = g;
+    RANDOM_TURNS, NONE_TURNS, GameWorld, POI, NUM_CREATURE_TIERS, EnemyManager, SkillAction, TERRAIN, ENEMY_TYPE,
+    CHAOS_SPAWN_POOL, SHATTER_RADIUS, UNSHATTERED_VERSION, UNDISTRESSED_VERSION, DISTRESSED_VERSION,
+    CLEAN_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEAN_CHAOS_SHARE, hexesInRange, hexDistance, hexKey } = g;
 
 // Arrays made inside the vm context have another realm's prototype; copy them
 // before a strict deepEqual.
@@ -181,10 +192,12 @@ for (const [boost, share] of Object.entries(WINDFALL_SHARE)) {
     assert.ok(Math.abs(got - share) < tolerance, 'windfall +' + boost + ': ' + got.toFixed(4) + ' against ' + share);
 }
 
-// ---- Template dispatch: through the tables; no missions yet ----
-assert.deepEqual(Object.keys(MISSION_DEFS), [], 'the templates are separate tasks: no mission defs yet');
-assert.deepEqual(Object.keys(MISSION_TEMPLATES), [], 'no templates yet');
-assert.throws(() => missionTemplate('clean'), /unknown mission: clean/);
+// ---- Template dispatch: through the tables ----
+for (const id of ['clean', 'relieve', 'cull']) {
+    assert.equal(MISSION_DEFS[id].id, id);
+    assert.equal(missionTemplate(id), MISSION_TEMPLATES.clear, id + ' is a clear mission');
+}
+assert.throws(() => missionTemplate('nosuch'), /unknown mission: nosuch/);
 const probe = { identify() {}, setup() {}, goalMet() {} };
 MISSION_DEFS.probe = { id: 'probe', template: 'probing' };
 assert.throws(() => missionTemplate('probe'), /unknown mission template: probing/);
@@ -213,4 +226,270 @@ ctx.turn = Math.max(...[...restored.slots.values()].flat().map(s => s.expiresTur
 restored.expireSlots();
 for (const slot of [...restored.slots.values()].flat()) assert.ok(slot.expiresTurn > ctx.turn, 'a restored slot did not expire');
 
-console.log('missions ok: ' + bases.length + ' bases, ' + allSlots().length + ' slots');
+// ================================================================
+// The Clear template: Clean, Relieve, Cull
+// ================================================================
+const clear = MISSION_TEMPLATES.clear;
+const { clean, relieve, cull } = MISSION_DEFS;
+assert.deepEqual([clean.params.radius, relieve.params.radius, cull.params.radius], [3, 3, 5]);
+assert.deepEqual([CLEAN_RADIUS, RELIEVE_RADIUS, CULL_RADIUS], [3, 3, 5]);
+assert.deepEqual(plain(clean.sources), [POI.STARBASE, POI.OUTPOST]);
+assert.deepEqual(plain(relieve.sources), [POI.STARBASE, POI.OUTPOST]);
+assert.deepEqual(plain(cull.sources), [POI.OUTPOST], 'Cull is offered by outposts only');
+assert.deepEqual(plain(cull.params.anchors), [POI.OUTPOST], 'Cull is anchored on outposts only');
+
+// A game with no enemy on the map, the ship docked at a starbase.
+const em = new EnemyManager();
+em.generateCreatureTypes();
+// The starbase and the outpost with the most open space around them, so a
+// top-level setup is not cut short by the Sector Edge.
+const openSpace = poi => hexesInRange(poi.q, poi.r, CULL_RADIUS).filter(c => world.isPassable(world.getHex(c.q, c.r))).length;
+const mostOpen = type => bases.filter(p => p.type === type).sort((a, b) => openSpace(b) - openSpace(a))[0];
+const starbase = mostOpen(POI.STARBASE);
+const outpost = mostOpen(POI.OUTPOST);
+const player = { q: starbase.q, r: starbase.r };
+const game = { world, em, player, turn: 1 };
+
+const isShattered = hex => UNSHATTERED_VERSION[hex.terrain] !== undefined;
+const isFauna = e => !em.getDef(e.type).chaosSpawned;
+const tierOf = e => em.getDef(e.type).tier;
+const attackSum = enemies => enemies.reduce((sum, e) => sum + em.getDef(e.type).attack, 0);
+const around = (base, radius) => hexesInRange(base.q, base.r, radius).map(c => world.getHex(c.q, c.r)).filter(Boolean);
+const enemiesNear = (base, radius) => em.enemies.filter(e => hexDistance(e.q, e.r, base.q, base.r) <= radius);
+const freeNear = (base, radius) => around(base, radius).filter(h =>
+    world.isPassable(h) && !em.enemyAt(h.q, h.r) && !(h.q === player.q && h.r === player.r));
+// What a mission could change on the map: terrain, shatter counts, POIs, enemies.
+const mapState = () => [...world.hexes.values()].map(h => h.terrain + ':' + h.shatteredCount).join(' ')
+    + JSON.stringify([world.pois, em.enemies]);
+const missionAt = (def, base, level) =>
+    ({ missionId: def.id, level, rewardLevel: level, anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup: true });
+const assertFound = (found, base, needsSetup, what) =>
+    assert.deepEqual(plain(found), { anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup }, what);
+// identify, with the check that it changed nothing on the map.
+function identify(def, poi, level) {
+    const before = mapState();
+    const found = clear.identify(game, def, poi, level);
+    assert.equal(mapState(), before, def.id + ': identify changed the map');
+    return found;
+}
+// Every hex's shatteredCount is the number of shattered hexes within
+// SHATTER_RADIUS (0 on a base hex), a hex with a count is distressed if its
+// terrain can be, and no base hex is shattered or distressed.
+function assertShatterBookkeeping(what) {
+    const baseKeys = new Set(bases.map(p => hexKey(p.q, p.r)));
+    for (const hex of world.hexes.values()) {
+        const isBase = baseKeys.has(hexKey(hex.q, hex.r));
+        const near = isBase ? 0 : around(hex, SHATTER_RADIUS).filter(isShattered).length;
+        assert.equal(hex.shatteredCount, near, what + ': shatteredCount at ' + hex.q + ',' + hex.r);
+        assert.ok(!(isBase && (isShattered(hex) || UNDISTRESSED_VERSION[hex.terrain] !== undefined)), what + ': a base hex took damage');
+        assert.ok(!(near > 0 && DISTRESSED_VERSION[hex.terrain] !== undefined), what + ': an undistressed hex beside a shatter');
+        assert.ok(!(near === 0 && UNDISTRESSED_VERSION[hex.terrain] !== undefined), what + ': a distressed hex with no shatter near');
+    }
+}
+// The game's own restore routine (Restore, Salvage), on these hexes.
+const restore = hexes => SkillAction.prototype.restoreShatteredHexes.call({ ctx: game }, hexes);
+// Runs fn with every hex around the base, but the one under the ship, turned to
+// Sector Edge: nothing there can shatter and nothing can be spawned there. (A
+// base's own hex is passable, so with the ship elsewhere it is room for a spawn.)
+function walledOff(base, radius, fn) {
+    const hexes = around(base, radius).filter(h => !(h.q === player.q && h.r === player.r));
+    const was = hexes.map(h => ({ terrain: h.terrain, isEdge: h.isEdge }));
+    hexes.forEach(h => Object.assign(h, { terrain: TERRAIN.EDGE, isEdge: true }));
+    fn();
+    hexes.forEach((h, i) => Object.assign(h, was[i]));
+}
+
+assert.equal(em.enemies.length, 0);
+assertShatterBookkeeping('new world');
+for (const base of bases) assert.equal(around(base, CULL_RADIUS).filter(isShattered).length, 0, 'a new world has a shattered hex by a base');
+const LEVELS = Array.from({ length: MISSION_LEVEL_MAX + 1 }, (_, level) => level);
+const TRIES = 40;   // identify draws at random among equal candidates
+
+// ---- identify: nothing on the map, so a setup plan ----
+// Levels 0 and 1 reach no further than the source itself.
+for (const level of [0, 1]) {
+    assertFound(identify(clean, starbase, level), starbase, true, 'clean plan at a starbase');
+    assertFound(identify(relieve, starbase, level), starbase, true, 'relieve plan at a starbase');
+    assertFound(identify(relieve, outpost, level), outpost, true, 'relieve plan at an outpost');
+    assertFound(identify(cull, outpost, level), outpost, true, 'cull plan at an outpost');
+}
+// From level 9 the whole map is in reach: any base of an allowed type.
+const plannedAt = { clean: new Set(), cull: new Set() };
+for (let i = 0; i < TRIES * 5; i++) {
+    for (const def of [clean, cull]) {
+        const found = identify(def, outpost, 9);
+        assert.equal(found.needsSetup, true);
+        const base = bases.find(p => p.id === found.anchorPoiId);
+        assert.ok(def.params.anchors.includes(base.type), def.id + ' anchored on a ' + base.type);
+        assert.deepEqual(plain(found.anchor), { q: base.q, r: base.r });
+        plannedAt[def.id].add(base.id);
+    }
+}
+assert.ok(plannedAt.clean.size > 1 && plannedAt.cull.size > 1, 'a whole-map plan always lands on the same base');
+// In between, only bases within reach(level) of the source.
+for (let i = 0; i < TRIES; i++) {
+    const found = identify(relieve, starbase, 2);
+    assert.ok(hexDistance(found.anchor.q, found.anchor.r, starbase.q, starbase.r) <= MISSION_CURVES.reach(2), 'an anchor out of reach');
+}
+
+// ---- identify: a target already on the map is preferred ----
+const peak0 = MISSION_CURVES.peakTier(0);
+const faunaOfTier = tier => 'creature_' + tier;
+assert.equal(em.getDef(faunaOfTier(peak0)).tier, peak0);
+const spawnNear = (type, base, radius) => {
+    const spot = freeNear(base, radius).find(h => hexDistance(h.q, h.r, base.q, base.r) === radius);
+    const enemy = em.spawn(type, spot.q, spot.r, spot.q, spot.r);
+    assert.ok(enemy, 'no enemy type ' + type);
+    return enemy;
+};
+// Relieve: any enemy within its radius, and not one a hex further out.
+const lurker = spawnNear(ENEMY_TYPE.DRUDGE, starbase, RELIEVE_RADIUS + 1);
+assertFound(identify(relieve, starbase, 0), starbase, true, 'an enemy outside the radius is no target');
+em.remove(lurker);
+const raider = spawnNear(ENEMY_TYPE.DRUDGE, starbase, RELIEVE_RADIUS);
+assertFound(identify(relieve, starbase, 0), starbase, false, 'relieve target at the source');
+for (let i = 0; i < TRIES; i++) assertFound(identify(relieve, outpost, 9), starbase, false, 'relieve prefers the base with enemies');
+assert.equal(clear.goalMet(game, missionAt(relieve, starbase, 0)), false);
+// Cull: chaos and fauna below the peak tier are not its targets.
+const chaosByOutpost = spawnNear(ENEMY_TYPE.DRUDGE, outpost, CULL_RADIUS);
+const smallFry = spawnNear(faunaOfTier(peak0 - 1), outpost, CULL_RADIUS);
+assertFound(identify(cull, outpost, 0), outpost, true, 'chaos and low fauna are no cull target');
+const bigGame = spawnNear(faunaOfTier(peak0), outpost, CULL_RADIUS);
+assertFound(identify(cull, outpost, 0), outpost, false, 'cull target at the source');
+for (let i = 0; i < TRIES; i++) assert.equal(identify(cull, outpost, 9).needsSetup, true, 'tier ' + peak0 + ' is no target at level 9');
+[raider, chaosByOutpost, smallFry, bigGame].forEach(e => em.remove(e));
+// Clean: a shattered hex within its radius.
+const crack = around(outpost, CLEAN_RADIUS).find(h => world.canShatter(h));
+assert.equal(world.shatterHex(crack), true);
+assertFound(identify(clean, outpost, 0), outpost, false, 'clean target at the source');
+for (let i = 0; i < TRIES; i++) assertFound(identify(clean, starbase, 9), outpost, false, 'clean prefers the base with shattered hexes');
+restore([crack]);
+assertShatterBookkeeping('after one shatter and its restore');
+assertFound(identify(clean, outpost, 0), outpost, true, 'restored: a plan again');
+
+// ---- identify: nothing where setup has no room ----
+walledOff(starbase, CLEAN_RADIUS, () => {
+    assert.equal(identify(clean, starbase, 0), null, 'clean with nothing to shatter');
+    assert.equal(identify(relieve, starbase, 0), null, 'relieve with no free hex');
+    for (let i = 0; i < TRIES; i++) assert.notEqual(identify(clean, starbase, 9).anchorPoiId, starbase.id, 'a plan at a base with no room');
+});
+walledOff(outpost, CULL_RADIUS, () => assert.equal(identify(cull, outpost, 0), null, 'cull with no free hex'));
+// A base hex cannot shatter, and the ship's own hex is not free.
+assert.equal(world.canShatter(world.getHex(starbase.q, starbase.r)), false);
+assert.equal(world.shatterHex(world.getHex(starbase.q, starbase.r)), false);
+assert.ok(freeNear(starbase, 0).length === 0);
+// Cull has no room either when every hex is taken, even by things it does not count.
+for (const spot of freeNear(outpost, CULL_RADIUS)) em.spawn(ENEMY_TYPE.DRUDGE, spot.q, spot.r, spot.q, spot.r);
+assert.equal(identify(cull, outpost, 0), null, 'cull with every hex taken by chaos');
+em.enemies.length = 0;
+
+// ---- setup, clean: cleanHexes(level) hexes shattered, chaos to half the threat budget ----
+for (const level of LEVELS) {
+    const mission = missionAt(clean, starbase, level);
+    assert.equal(clear.goalMet(game, mission), true, 'nothing shattered yet');
+    clear.setup(game, mission);
+    const shattered = [...world.hexes.values()].filter(isShattered);
+    assert.equal(shattered.length, MISSION_CURVES.cleanHexes(level), 'clean hexes at level ' + level);
+    assert.ok(shattered.every(h => hexDistance(h.q, h.r, starbase.q, starbase.r) <= CLEAN_RADIUS), 'a hex shattered outside the radius');
+    assertShatterBookkeeping('clean setup at level ' + level);
+    const chaos = em.enemies;
+    const target = MISSION_CURVES.threatBudget(level) * CLEAN_CHAOS_SHARE;
+    assert.ok(chaos.length >= 1, 'clean spawned no chaos');
+    assert.ok(chaos.every(e => CHAOS_SPAWN_POOL.includes(e.type)), 'clean spawned something outside CHAOS_SPAWN_POOL');
+    assert.ok(chaos.every(e => hexDistance(e.q, e.r, starbase.q, starbase.r) <= CLEAN_RADIUS), 'chaos spawned outside the radius');
+    assert.ok(attackSum(chaos) >= target, 'chaos threat ' + attackSum(chaos) + ' under ' + target + ' at level ' + level);
+    assert.ok(attackSum(chaos.slice(0, -1)) < target, 'clean went on spawning past its budget');
+    // The goal is the hexes alone: restoring them meets it with the chaos still there.
+    assert.equal(clear.goalMet(game, mission), false);
+    restore(shattered.slice(1));
+    assert.equal(clear.goalMet(game, mission), false, 'one shattered hex left');
+    restore(shattered.slice(0, 1));
+    assert.equal(clear.goalMet(game, mission), true, 'clean: restored');
+    assertShatterBookkeeping('after restoring at level ' + level);
+    em.enemies.length = 0;
+}
+
+// ---- setup, relieve and cull: fauna until the summed attack reaches the threat budget ----
+function assertFaunaSetup(def, base, level) {
+    const mission = missionAt(def, base, level);
+    const radius = def.params.radius;
+    assert.equal(clear.goalMet(game, mission), true, def.id + ': nothing there yet');
+    clear.setup(game, mission);
+    const spawned = em.enemies.slice();
+    const budget = MISSION_CURVES.threatBudget(level);
+    const what = def.id + ' at level ' + level;
+    assert.ok(spawned.length >= 1, what + ': nothing spawned');
+    assert.ok(spawned.every(isFauna), what + ': spawned chaos');
+    assert.ok(spawned.every(e => hexDistance(e.q, e.r, base.q, base.r) <= radius), what + ': spawned outside the radius');
+    assert.ok(spawned.every(e => world.isPassable(world.getHex(e.q, e.r))), what + ': spawned on an impassable hex');
+    assert.ok(!spawned.some(e => e.q === player.q && e.r === player.r), what + ': spawned under the ship');
+    assert.equal(new Set(spawned.map(e => hexKey(e.q, e.r))).size, spawned.length, what + ': two on one hex');
+    assert.ok(attackSum(spawned) >= budget, what + ': threat ' + attackSum(spawned) + ' under ' + budget);
+    assert.ok(attackSum(spawned.slice(0, -1)) < budget, what + ': went on spawning past the budget');
+    assert.equal(clear.goalMet(game, mission), false, what + ': goal met with the spawn standing');
+    return { mission, spawned };
+}
+const tiersSpawned = { relieve: [], cull: [] };
+const TIER_LEVEL = 4;   // peak tier 5, with room either side
+for (const level of LEVELS) {
+    for (const [def, base] of [[relieve, starbase], [cull, outpost]]) {
+        // Emptied by killing, one at a time.
+        const killed = assertFaunaSetup(def, base, level);
+        for (const enemy of killed.spawned) {
+            assert.equal(clear.goalMet(game, killed.mission), false, def.id + ': met with an enemy left');
+            em.remove(enemy);
+        }
+        assert.equal(clear.goalMet(game, killed.mission), true, def.id + ': all killed');
+        // Emptied by the enemies leaving: nobody is hurt.
+        const lured = assertFaunaSetup(def, base, level);
+        const outside = hexesInRange(base.q, base.r, def.params.radius + 1)
+            .filter(h => hexDistance(h.q, h.r, base.q, base.r) === def.params.radius + 1);
+        const homes = lured.spawned.map(e => ({ q: e.q, r: e.r }));
+        lured.spawned.forEach((e, i) => Object.assign(e, outside[i % outside.length]));
+        assert.equal(clear.goalMet(game, lured.mission), true, def.id + ': all lured out');
+        // Live: one that comes back counts again.
+        Object.assign(lured.spawned[0], homes[0]);
+        assert.equal(clear.goalMet(game, lured.mission), false, def.id + ': one came back');
+        if (level === TIER_LEVEL) tiersSpawned[def.id].push(...lured.spawned.map(tierOf));
+        em.enemies.length = 0;
+    }
+}
+// Cull spawns only tiers at or above the peak, and counts only those.
+for (const level of LEVELS) {
+    const { mission, spawned } = assertFaunaSetup(cull, outpost, level);
+    const peak = MISSION_CURVES.peakTier(level);
+    assert.ok(spawned.every(e => tierOf(e) >= peak), 'cull spawned below tier ' + peak);
+    em.enemies.length = 0;
+    spawnNear(faunaOfTier(peak - 1), outpost, 1);
+    spawnNear(ENEMY_TYPE.BRUTE, outpost, 1);
+    assert.equal(clear.goalMet(game, mission), true, 'cull counts fauna below the peak, or chaos');
+    assert.equal(clear.goalMet(game, missionAt(relieve, outpost, level)), false, 'relieve counts every enemy');
+    em.enemies.length = 0;
+}
+// Relieve spawns around the peak tier, both sides of it.
+for (let i = 0; i < 60; i++) {
+    tiersSpawned.relieve.push(...assertFaunaSetup(relieve, starbase, TIER_LEVEL).spawned.map(tierOf));
+    em.enemies.length = 0;
+}
+const peakTier = MISSION_CURVES.peakTier(TIER_LEVEL);
+const meanTier = tiersSpawned.relieve.reduce((a, b) => a + b, 0) / tiersSpawned.relieve.length;
+assert.ok(Math.abs(meanTier - peakTier) < 1, 'relieve tiers centre on ' + meanTier.toFixed(2) + ', not ' + peakTier);
+assert.ok(tiersSpawned.relieve.some(t => t < peakTier) && tiersSpawned.relieve.some(t => t > peakTier), 'relieve spawned one side of the peak only');
+assert.ok(tiersSpawned.cull.every(t => t >= peakTier));
+
+// ---- setup where room is short: it fills what there is and stops ----
+walledOff(starbase, RELIEVE_RADIUS, () => {
+    const gap = world.getHex(starbase.q + 1, starbase.r);
+    Object.assign(gap, { terrain: TERRAIN.SPACE, isEdge: false });
+    clear.setup(game, missionAt(relieve, starbase, MISSION_LEVEL_MAX));
+    assert.equal(em.enemies.length, 1, 'one free hex, one enemy');
+    assert.ok(em.enemyAt(gap.q, gap.r));
+    em.enemies.length = 0;
+    clear.setup(game, missionAt(clean, starbase, MISSION_LEVEL_MAX));
+    assert.deepEqual([...world.hexes.values()].filter(isShattered), [gap], 'one hex that can shatter, one shattered');
+    restore([gap]);
+    em.enemies.length = 0;
+});
+assertShatterBookkeeping('at the end');
+
+console.log('missions ok: ' + bases.length + ' bases, ' + allSlots().length + ' slots; clean, relieve and cull identified, set up and cleared at levels 0-' + MISSION_LEVEL_MAX);

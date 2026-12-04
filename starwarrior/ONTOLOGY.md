@@ -873,7 +873,7 @@ restored hex with count > 0 → distressed
 ```
 
 ### Enemy shattering [D]
-*Serves:* G-4. (`tryTerrainShatter`, after each chaos enemy's turn)
+*Serves:* G-4. (`tryTerrainShatter`, after each chaos enemy's turn; the shattering itself is `GameWorld.shatterHex`, which Clean mission setup also uses)
 ```
 if chaos and chance(SHATTER_CHANCE):
   under the enemy: distressed → base; if it has a shattered version and isn't a settlement:
@@ -937,7 +937,7 @@ Maw; a Rift Guardian on each rift plus RIFT_CRAWLERS crawlers within
 RIFT_CRAWLER_RADIUS.
 
 ### Derelict search [D]
-*Serves:* "Living map", "Windfall". (`tryDerelictInteraction`, `spawnDerelictCreatures`)
+*Serves:* "Living map", "Windfall". (`tryDerelictInteraction`, `spawnDerelictCreatures`; the fill is `spawnToThreat` in enemies.js, which mission setup also uses)
 ```
 on entry: if any enemy within DERELICT_CLEAR_RADIUS: log, stop
 new: Search → spawn; if nothing spawned, mp = 0
@@ -1255,7 +1255,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | salvage credits per hex | 1-10 | credits | actions.executeSalvage |
 | threat scan threat radius | 3 | hexes | actions.executeThreatScan |
 | PLATFORM_BUILD_CHANCE / PLATFORM_KILL_RANGE | 0.10 / 5 | per turn / hexes | index.js |
-| SHATTER_CHANCE / SHATTER_RADIUS | 0.02 / 3 | per chaos turn / hexes | config.js; used in enemy_ai.tryTerrainShatter |
+| SHATTER_CHANCE / SHATTER_RADIUS | 0.02 / 3 | per chaos turn / hexes | config.js; used in enemy_ai.tryTerrainShatter and world.shatterHex |
 | CORRUPT_DEFENSE / CORRUPT_ATTACK / CORRUPT_REGEN | 2 / 3 / 1 | | config.js; used in index.enemyDefense/Attack, ChaosAI |
 | MAW_PROXIMITY_FRACTION | 0.5 | of mawMaxDist | config.js; used in enemy_ai.mawProximityBonus |
 | MAW_PROXIMITY_ATTACK / MAW_PROXIMITY_DEFENSE / MAW_PROXIMITY_HP | 20 / 10 / 20 | at the Maw | config.js; used in enemy_ai.mawProximityBonus |

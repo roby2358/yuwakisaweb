@@ -5,8 +5,9 @@ main `ONTOLOGY.md` one directory up and uses its tags: **[D]** decided by the de
 **[P]** proposed by Claude pending review, **[T]** tunable number (value only in the Numbers
 table). Built so far: the skill point change under "Changes to the main game", and the core
 in `missions/missions.js` (the Missions class and its save record, slot dealing, rolling and
-expiry, levels, the curves, the windfall draw, and the empty `MISSION_DEFS` /
-`MISSION_TEMPLATES` tables with their dispatch). Headings marked "(built)" are in the code;
+expiry, levels, the curves, the windfall draw, and the `MISSION_DEFS` /
+`MISSION_TEMPLATES` tables with their dispatch), and the Clear template with its three
+missions (Clean, Relieve, Cull). Headings marked "(built)" are in the code;
 every other rule here is unbuilt. Where code exists it wins where the two disagree.
 
 `MISSIONS.md` beside this file is the design discussion: every mission type considered,
@@ -87,14 +88,15 @@ An Offer plus:
 
 No `progress` is needed yet: all five goals are conditions on the world or on where the ship is.
 
-### MissionDef (template data, `MISSION_DEFS`)
+### MissionDef (template data, `MISSION_DEFS`) (clean, relieve and cull built)
 
 | Field | Notes |
 |---|---|
-| id, nameKey, briefKey | Text keys in `text.js`. |
+| id | |
+| nameKey, briefKey | Text keys in `text.js`. Unbuilt: they arrive with the panels' text. |
 | template | 'clear' \| 'haul'. Dispatches identify, setup and goal. |
 | sources | POI types that may offer it. |
-| params | Clear: `filter`, `radius`. Haul: none. |
+| params | Clear: `filter` (an entry of `CLEAR_FILTERS`: `shattered`, `enemies`, `peakFauna`), `radius`, `anchors` (the POI types it may be anchored on). Haul: none. |
 | tight | bool. Courier only. |
 
 ### Derived
@@ -110,10 +112,10 @@ No `progress` is needed yet: all five goals are conditions on the world or on wh
 - `reputation ≥ REPUTATION_FLOOR`. [D] (built)
 - Every starbase has SLOTS_BY_POI.starbase slots and every outpost SLOTS_BY_POI.outpost, from new game on. [D] (built)
 - An offer's level is within 1 of the reputation level at the moment it was worked out, clamped to 0..MISSION_LEVEL_MAX. [D]
-- Working out an offer changes nothing on the map. Setup runs only on accept. [D]
+- Working out an offer changes nothing on the map. Setup runs only on accept. [D] (built for the Clear template's identify)
 - A mission owns nothing on the map. Abandoning or timing out removes the mission and its markers and nothing else. [D]
 - A slot in state 'offer' never changes its offer; it only expires or is accepted. [D]
-- Starbase and outpost hexes are never shattered and never damaged by a mission. [D]
+- Starbase and outpost hexes are never shattered and never damaged by a mission. [D] (built for Clean setup)
 
 ---
 
@@ -138,7 +140,7 @@ locked offer that is still in its slot when reputation rises becomes acceptable.
 In code: `offerLevels(R)` (ascending) and `offerAcceptable(level, R)`; `Missions.offerLevels()`
 and `Missions.canAccept(level)` apply them at the ship's current reputation level.
 
-### Mission catalogue [D]
+### Mission catalogue [D] (clean, relieve and cull built)
 
 | Mission | Template | Offered by | Anchor | Filter and radius |
 |---|---|---|---|---|
@@ -230,7 +232,7 @@ windfallBoost(): one weighted draw from WINDFALL_BOOSTS
 ```
 Only the rewards use rewardLevel. Reach, difficulty, timeout and the abandon cost use level.
 
-### Clear template [D]
+### Clear template [D] (built)
 
 ```
 matches(def, anchor) = the things within def.radius of the anchor that pass def.filter
@@ -257,7 +259,17 @@ setup, relieve / cull:
 goalMet(mission): matches(def, anchor) is empty
 ```
 "Setup has room" means at least one hex that can shatter (clean) or one free passable hex
-(relieve, cull) within the radius.
+(relieve, cull) within the radius. A free hex is passable, has no enemy on it and is not
+under the ship; a base's own hex counts when the ship is elsewhere. Where the free hexes run
+out before the budget is reached, setup stops there. Spawned enemies have their own hex as
+home. Clean draws straight from CHAOS_SPAWN_POOL (WRAITH_CAP is not applied).
+
+In code: `MISSION_TEMPLATES.clear` is `identify(ctx, def, poi, level)` → `{ anchor,
+anchorPoiId, needsSetup }` or null, `setup(ctx, mission)` and `goalMet(ctx, mission)`. Each
+`CLEAR_FILTERS` entry gives the template `matches`, `hasRoom` and `setup` for one kind of
+target. Shattering goes through `GameWorld.shatterHex` / `canShatter` (world.js), the routine
+chaos enemies use; spawning goes through `spawnToThreat` / `freeHexesAround` (enemies.js), the
+routine the derelict search uses.
 
 The goal is live. It does not remember what setup made: later arrivals count against it,
 and anything that empties the area completes it. That includes luring the enemies of a
@@ -365,8 +377,8 @@ datacore drop rule and its invariants).
 
 ### Wiring [P]
 
-- `missions/missions.js` is a classic script listed in `index.html` after `enemies.js` and before `index.js`. It does not reach into `index.js` state: it receives a `missionCtx` built in `index.js`, like `actionCtx`. (built) `missionCtx` exposes the world, the enemy manager, the player and the turn as getters; the templates add the shatter and spawn routines and path cost to it when they are built.
-- `MISSION_DEFS` (mission id → MissionDef) and `MISSION_TEMPLATES` (template name → `{ identify, setup, goalMet }`) are both empty. `missionTemplate(missionId)` returns a mission's template and throws on an unknown mission or template; everything that needs a mission's behaviour goes through it, never through a test on the mission id. (built)
+- `missions/missions.js` is a classic script listed in `index.html` after `enemies.js` and before `index.js`. It does not reach into `index.js` state: it receives a `missionCtx` built in `index.js`, like `actionCtx`. (built) `missionCtx` exposes the world, the enemy manager, the player and the turn as getters. The Clear template needs no more: shatter and hex lookups are on the world (`shatterHex`, `canShatter`, `getHex`, `isPassable`), spawn and the enemy list on the enemy manager, and `spawnToThreat` (enemies.js) takes the ctx as it is. Haul adds path cost when it is built.
+- `MISSION_DEFS` (mission id → MissionDef) and `MISSION_TEMPLATES` (template name → `{ identify, setup, goalMet }`) hold the Clear template and its three missions; Haul is unbuilt. `missionTemplate(missionId)` returns a mission's template and throws on an unknown mission or template; everything that needs a mission's behaviour goes through it, never through a test on the mission id. (built)
 - Starbase and outpost dialogs gain a Missions button.
 - `checkMission()` is called from the end of player actions and from turn advance; slot expiry (built: `advanceTurn` calls `missions.expireSlots()` right after the turn number rises) and the timeout check run on turn advance.
 - Every player-facing line is a `TEXT` entry. Mission briefs are flavor and carry 20 variants each; labels and log lines carry one.
@@ -456,7 +468,7 @@ points needed for the next level.
 
 ## §8 Checks
 
-- `test/missions.js` (Node, DOM-free). Built: slot dealing at new game, rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; the template dispatch; toJSON/fromJSON round trip. Unbuilt: identify, setup and goalMet for each of the five missions against a generated world; abandon leaving the map unchanged apart from the mission.
+- `test/missions.js` (Node, DOM-free). Built: slot dealing at new game, rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; the template dispatch; toJSON/fromJSON round trip; for Clean, Relieve and Cull against a generated world, identify (an existing target, a setup plan, nothing where there is no room, the map unchanged), setup (hex count, threat sum, shatter bookkeeping) and goalMet (restored, killed, lured out). Unbuilt: the same for the two haul missions; abandon leaving the map unchanged apart from the mission.
 - `test/smoke.js`. Built: the save and load comparison includes `missions`. Unbuilt: open the offer panel at a base, accept, complete one clear and one haul mission, abandon one, let one lapse, save and load with a mission active.
 - `test/text.js` covers the new keys through its existing sweep.
 

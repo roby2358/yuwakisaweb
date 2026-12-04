@@ -100,6 +100,25 @@ Fix: GameWorld keeps a nextPoiId counter; every place that creates a POI takes i
 
 Done when: a check (in an existing test file or a new one listed in CLAUDE.md and README.md) creates POIs, removes one, creates another and finds every id distinct, including after a toJSON/fromJSON round trip; every node test/*.js check passes.
 ----
+Priority:   66
+Status: Done
+ID: clearmission-73mi
+Created: 2026-12-04T08:16:43Z
+Updated: 2026-12-04T09:00:43Z
+
+The Clear mission template and its three missions: Clean, Relieve and Cull. A clear mission's goal is that nothing matching a filter is left within a radius of an anchor base.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. This task covers the "Mission catalogue" rows for clean, relieve and cull and the rule "Clear template". It assumes the missions core already exists in missions/missions.js (the Missions class, the curve functions, MISSION_DEFS and the template dispatch); build that first if it is missing.
+
+Do:
+- Add the clear template's identify, setup and goalMet to the dispatch, and the three MISSION_DEFS entries with their filter and radius (clean: shattered hexes within 3; relieve: any enemy within 3; cull: fauna of tier >= the level's peak tier within 5, outposts only).
+- identify looks at starbases and outposts within reach(level) of the source, the source included: a base that already has matches is preferred; otherwise a base where setup has room; otherwise nothing. Identify changes nothing on the map.
+- setup for clean shatters cleanHexes(level) hexes near the anchor through the game's existing shatter routine (so shatteredCount and distressed hexes stay correct; a starbase or outpost hex never shatters) and spawns chaos from CHAOS_SPAWN_POOL to half the threat budget, at least one unit. setup for relieve and cull spawns fauna around the peak tier until the summed attack reaches the threat budget, the way the derelict search fills its radius; cull spawns only tiers at or above the peak.
+- Expose what these need (shatter, spawn, enemy list, hex lookups) through missionCtx; do not reach into index.js.
+- goalMet is a live condition: it does not remember what setup made. Luring the enemies out of the radius completes a relieve or cull, and that is intended.
+
+Done when: node test/missions.js covers, against a generated world, identify finding an existing target, identify falling back to a setup plan, identify returning nothing when there is no room, setup producing the right hex count and a threat sum at or above the budget, and goalMet turning true once the area is emptied (by restoring, by killing, and by moving the enemies out). All other node test/*.js checks still pass.
+----
 Priority:   63
 Status: Done
 ID: textsweep-jydm

@@ -7,9 +7,9 @@
 // receives `missionCtx` (built in index.js, like actionCtx), which exposes the
 // live world, enemy manager, player and turn through getters.
 //
-// No mission is playable yet. MISSION_DEFS and MISSION_TEMPLATES are empty; the
-// Clear and Haul templates add their entries, and everything that needs a
-// mission's behaviour goes through missionTemplate(id), never an if on the id.
+// The Clear template (Clean, Relieve, Cull) is here; Haul adds its own entries.
+// Everything that needs a mission's behaviour goes through missionTemplate(id),
+// never an if on the id. Nothing offers or accepts a mission yet.
 
 // ---- Numbers (missions/ONTOLOGY.md §6; all first guesses) ----
 const MISSION_LEVEL_MAX = 10;          // lowest is 0
@@ -53,8 +53,13 @@ const SLOT_STATE = { NONE: 'none', RANDOM: 'random', OFFER: 'offer' };
 const SLOT_ROLL_TURNS = { [SLOT_STATE.NONE]: NONE_TURNS, [SLOT_STATE.RANDOM]: RANDOM_TURNS };
 
 // ---- Mission data and template dispatch ----
-// MISSION_DEFS: id -> { id, nameKey, briefKey, template, sources, params, tight }.
-// MISSION_TEMPLATES: template name -> { identify, setup, goalMet }.
+// MISSION_DEFS: id -> { id, template, sources, params, tight } (the panels add
+// nameKey and briefKey with their text).
+// MISSION_TEMPLATES: template name -> {
+//   identify(ctx, def, poi, level): { anchor: {q, r}, anchorPoiId, needsSetup }, or
+//     null when the base `poi` has nothing to offer; changes nothing on the map
+//   setup(ctx, mission): puts the mission's target on the map
+//   goalMet(ctx, mission): bool, a live condition on the world }
 const MISSION_DEFS = {};
 const MISSION_TEMPLATES = {};
 
@@ -110,6 +115,106 @@ function offerAcceptable(level, R) {
 function windfallBoost() {
     return Rando.weighted(WINDFALL_BOOSTS);
 }
+
+// ---- Clear template (missions/ONTOLOGY.md §4 "Clear template") ----
+// The goal: nothing that passes the def's filter is left within its radius of
+// the anchor base. A filter is one of CLEAR_FILTERS:
+//   matches(ctx, anchor, radius, level): the things that stand against the goal
+//   hasRoom(ctx, anchor, radius): setup could put at least one there
+//   setup(ctx, anchor, radius, level): puts a level's worth of them there
+
+// The world's hexes within radius of the anchor.
+function hexesAround(ctx, anchor, radius) {
+    return hexesInRange(anchor.q, anchor.r, radius)
+        .map(coord => ctx.world.getHex(coord.q, coord.r))
+        .filter(hex => hex !== undefined);
+}
+
+function enemiesAround(ctx, anchor, radius) {
+    return ctx.em.enemies.filter(e => hexDistance(e.q, e.r, anchor.q, anchor.r) <= radius);
+}
+
+// A filter over enemies. counts(def, level) says whether an enemy of that def
+// stands against the goal; setup spawns fauna around the level's peak tier,
+// only of defs that count, the way a derelict search fills its radius
+// (freeHexesAround and spawnToThreat are in enemies.js).
+function enemyClearFilter(counts) {
+    return {
+        matches(ctx, anchor, radius, level) {
+            return enemiesAround(ctx, anchor, radius).filter(e => counts(ctx.em.getDef(e.type), level));
+        },
+        hasRoom(ctx, anchor, radius) {
+            return freeHexesAround(ctx, anchor, radius).length > 0;
+        },
+        setup(ctx, anchor, radius, level) {
+            const defs = ctx.em.creatureDefs;
+            const weights = spawnTierWeights(defs, MISSION_CURVES.peakTier(level)).filter(w => counts(defs[w.item], level));
+            spawnToThreat(ctx, anchor, radius, MISSION_CURVES.threatBudget(level), () => Rando.weighted(weights));
+        },
+    };
+}
+
+const CLEAR_FILTERS = {
+    // Clean: shattered hexes. Setup shatters some and leaves chaos among them.
+    shattered: {
+        matches(ctx, anchor, radius, level) {
+            return hexesAround(ctx, anchor, radius).filter(hex => UNSHATTERED_VERSION[hex.terrain] !== undefined);
+        },
+        hasRoom(ctx, anchor, radius) {
+            return hexesAround(ctx, anchor, radius).some(hex => ctx.world.canShatter(hex));
+        },
+        setup(ctx, anchor, radius, level) {
+            const canShatter = hexesAround(ctx, anchor, radius).filter(hex => ctx.world.canShatter(hex));
+            for (const hex of Rando.shuffle(canShatter).slice(0, MISSION_CURVES.cleanHexes(level))) ctx.world.shatterHex(hex);
+            spawnToThreat(ctx, anchor, radius, MISSION_CURVES.threatBudget(level) * CLEAN_CHAOS_SHARE,
+                () => Rando.choice(CHAOS_SPAWN_POOL));
+        },
+    },
+    // Relieve: any enemy at all.
+    enemies: enemyClearFilter(() => true),
+    // Cull: fauna at or above the level's peak tier.
+    peakFauna: enemyClearFilter((def, level) => !def.chaosSpawned && def.tier >= MISSION_CURVES.peakTier(level)),
+};
+
+MISSION_TEMPLATES.clear = {
+    // A base of a type the def anchors on, within reach of `poi` (itself included):
+    // one that already has matches if any does, else one where setup has room.
+    identify(ctx, def, poi, level) {
+        const { filter, radius, anchors } = def.params;
+        const reach = MISSION_CURVES.reach(level);
+        const bases = ctx.world.pois.filter(base =>
+            anchors.includes(base.type) && hexDistance(base.q, base.r, poi.q, poi.r) <= reach);
+        const found = (candidates, needsSetup) => {
+            const base = Rando.choice(candidates);
+            return { anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup };
+        };
+        const withTarget = bases.filter(base => filter.matches(ctx, base, radius, level).length > 0);
+        if (withTarget.length > 0) return found(withTarget, false);
+        const withRoom = bases.filter(base => filter.hasRoom(ctx, base, radius));
+        if (withRoom.length > 0) return found(withRoom, true);
+        return null;
+    },
+
+    setup(ctx, mission) {
+        const { filter, radius } = MISSION_DEFS[mission.missionId].params;
+        filter.setup(ctx, mission.anchor, radius, mission.level);
+    },
+
+    // Live: it does not remember what setup made. Later arrivals count against
+    // it, and anything that empties the area meets it.
+    goalMet(ctx, mission) {
+        const { filter, radius } = MISSION_DEFS[mission.missionId].params;
+        return filter.matches(ctx, mission.anchor, radius, mission.level).length === 0;
+    },
+};
+
+const BASE_POI_TYPES = [POI.STARBASE, POI.OUTPOST];
+MISSION_DEFS.clean = { id: 'clean', template: 'clear', sources: BASE_POI_TYPES, tight: false,
+    params: { filter: CLEAR_FILTERS.shattered, radius: CLEAN_RADIUS, anchors: BASE_POI_TYPES } };
+MISSION_DEFS.relieve = { id: 'relieve', template: 'clear', sources: BASE_POI_TYPES, tight: false,
+    params: { filter: CLEAR_FILTERS.enemies, radius: RELIEVE_RADIUS, anchors: BASE_POI_TYPES } };
+MISSION_DEFS.cull = { id: 'cull', template: 'clear', sources: [POI.OUTPOST], tight: false,
+    params: { filter: CLEAR_FILTERS.peakFauna, radius: CULL_RADIUS, anchors: [POI.OUTPOST] } };
 
 class Missions {
     constructor(ctx) {

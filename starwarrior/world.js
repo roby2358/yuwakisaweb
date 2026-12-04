@@ -94,6 +94,38 @@ class GameWorld {
         return this.pois.filter(p => p.type === POI.STARBASE);
     }
 
+    // A starbase or outpost hex never shatters and never counts a shatter nearby.
+    _isBaseHex(hex) {
+        const poi = this.poiAt(hex.q, hex.r);
+        return poi !== undefined && (poi.type === POI.STARBASE || poi.type === POI.OUTPOST);
+    }
+
+    // The hex's terrain with any distress taken off.
+    _undistressedTerrain(hex) {
+        const undistressed = UNDISTRESSED_VERSION[hex.terrain];
+        return undistressed === undefined ? hex.terrain : undistressed;
+    }
+
+    canShatter(hex) {
+        return SHATTERED_VERSION[this._undistressedTerrain(hex)] !== undefined && !this._isBaseHex(hex);
+    }
+
+    // The one shatter routine (chaos enemies, Clean mission setup): the hex turns
+    // to its shattered terrain, and every hex within SHATTER_RADIUS counts one
+    // more shatter and turns distressed if its terrain can. Returns false, and
+    // changes nothing, on a hex that cannot shatter.
+    shatterHex(hex) {
+        if (!this.canShatter(hex)) return false;
+        hex.terrain = SHATTERED_VERSION[this._undistressedTerrain(hex)];
+        for (const coord of hexesInRange(hex.q, hex.r, SHATTER_RADIUS)) {
+            const h = this.getHex(coord.q, coord.r);
+            if (!h || this._isBaseHex(h)) continue;
+            h.shatteredCount++;
+            if (DISTRESSED_VERSION[h.terrain] !== undefined) h.terrain = DISTRESSED_VERSION[h.terrain];
+        }
+        return true;
+    }
+
     _diamondSquare(size, roughness) {
         const grid = new Float64Array(size * size);
         const get = (x, y) => grid[y * size + x];

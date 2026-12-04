@@ -69,6 +69,31 @@ function spawnTierWeights(creatureDefs, peakTier) {
     });
 }
 
+// The hexes within radius of the center where an enemy may be put: passable, no
+// enemy on it, not under the ship. `game` is { world, em, player }.
+function freeHexesAround({ world, em, player }, center, radius) {
+    return hexesInRange(center.q, center.r, radius)
+        .map(coord => world.getHex(coord.q, coord.r))
+        .filter(hex => hex && world.isPassable(hex) && !em.enemyAt(hex.q, hex.r)
+            && !(hex.q === player.q && hex.r === player.r));
+}
+
+// Spawns enemies of pickType() on free hexes around the center, each with its
+// own hex as home, until their summed attack reaches `threat` or the hexes run
+// out (derelict searches, mission setup). A threat above 0 spawns at least one
+// where there is room. Returns how many it spawned.
+function spawnToThreat(game, center, radius, threat, pickType) {
+    let attackSum = 0, count = 0;
+    for (const spot of Rando.shuffle(freeHexesAround(game, center, radius))) {
+        if (attackSum >= threat) break;
+        const type = pickType();
+        game.em.spawn(type, spot.q, spot.r, spot.q, spot.r);
+        attackSum += game.em.getDef(type).attack;
+        count++;
+    }
+    return count;
+}
+
 class EnemyManager {
     constructor() {
         this.enemies = [];

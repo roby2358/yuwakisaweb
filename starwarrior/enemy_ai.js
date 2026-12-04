@@ -478,25 +478,8 @@ class ChaosAI extends EnemyAI {
 
     tryTerrainShatter(enemy, def, ctx) {
         if (!def.chaosSpawned || !Rando.bool(SHATTER_CHANCE)) return;
-        const { world } = ctx;
-        const eHex = world.getHex(enemy.q, enemy.r);
-        if (!eHex) return;
-        const undistressed = UNDISTRESSED_VERSION[eHex.terrain];
-        if (undistressed !== undefined) eHex.terrain = undistressed;
-        if (SHATTERED_VERSION[eHex.terrain] === undefined) return;
-        const poi = world.poiAt(enemy.q, enemy.r);
-        if (poi && (poi.type === POI.STARBASE || poi.type === POI.OUTPOST)) return;
-        eHex.terrain = SHATTERED_VERSION[eHex.terrain];
-        for (const coord of hexesInRange(eHex.q, eHex.r, SHATTER_RADIUS)) {
-            const h = world.getHex(coord.q, coord.r);
-            if (!h) continue;
-            const hPoi = world.poiAt(coord.q, coord.r);
-            if (hPoi && (hPoi.type === POI.STARBASE || hPoi.type === POI.OUTPOST)) continue;
-            h.shatteredCount++;
-            if (DISTRESSED_VERSION[h.terrain] !== undefined) {
-                h.terrain = DISTRESSED_VERSION[h.terrain];
-            }
-        }
+        const eHex = ctx.world.getHex(enemy.q, enemy.r);
+        if (eHex) ctx.world.shatterHex(eHex);
     }
 
     pickSwarmTarget(enemy, ctx) {

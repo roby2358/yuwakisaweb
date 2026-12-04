@@ -3043,27 +3043,10 @@ const DERELICT_TIER_BIAS = 2;
 
 function spawnDerelictCreatures(poi) {
     if (Object.keys(em.creatureDefs).length === 0) return 0;
-    const occupied = buildOccupiedSet(player, em);   // defined in enemy_ai.js
-    const spots = hexesInRange(poi.q, poi.r, DERELICT_CLEAR_RADIUS).filter(h => {
-        const hex = world.getHex(h.q, h.r);
-        return hex && world.isPassable(hex) && !occupied.has(hexKey(h.q, h.r))
-            && !(h.q === player.q && h.r === player.r);
-    });
-    if (spots.length === 0) return 0;
-    Rando.shuffle(spots);
     const peak = Math.min(NUM_CREATURE_TIERS - 1, mawDistancePeak(poi.q, poi.r) + DERELICT_TIER_BIAS);
     const weights = spawnTierWeights(em.creatureDefs, peak);
-    const targetAssault = player.level * DERELICT_THREAT_PER_LEVEL;
-    let assaultSum = 0, count = 0;
-    for (let i = 0; i < spots.length && assaultSum < targetAssault; i++) {
-        const type = Rando.weighted(weights);
-        const e = em.spawn(type, spots[i].q, spots[i].r, spots[i].q, spots[i].r);
-        if (e) {
-            assaultSum += em.getDef(type).attack;
-            count++;
-        }
-    }
-    return count;
+    return spawnToThreat({ world, em, player }, poi, DERELICT_CLEAR_RADIUS,   // defined in enemies.js
+        player.level * DERELICT_THREAT_PER_LEVEL, () => Rando.weighted(weights));
 }
 
 function activateDerelictSpawn(poi, message) {

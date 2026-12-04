@@ -808,6 +808,35 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — Clear template built: Clean, Relieve and Cull
+
+`missions/missions.js` gained `MISSION_TEMPLATES.clear` (`identify`, `setup`, `goalMet`),
+the `CLEAR_FILTERS` table (`shattered`, `enemies`, `peakFauna`, each giving `matches`,
+`hasRoom` and `setup` for one kind of target) and the `MISSION_DEFS` entries clean, relieve
+and cull. Nothing offers or accepts a mission yet, so nothing in play calls them. Two
+routines moved so that the template shares them with the game instead of copying them, with
+no change in behaviour: the shattering in `ChaosAI.tryTerrainShatter` became
+`GameWorld.shatterHex` / `canShatter` (world.js), and the fill loop of
+`spawnDerelictCreatures` became `spawnToThreat` / `freeHexesAround` (enemies.js). No save
+shape changed, so SAVE_VERSION stays. `test/missions.js` gained the Clear checks against a
+generated world.
+
+Calls the build made where the mission system's ONTOLOGY was silent or said otherwise:
+`missionCtx` gained nothing (the earlier record expected the templates to add shatter and
+spawn routines to it), because shatter and the hex lookups are methods of the world it
+already exposes, spawn and the enemy list are on the enemy manager, and `spawnToThreat`
+takes the ctx as it is; a MissionDef's `params` carry `anchors`, the POI types it may be
+anchored on, so Cull's outposts-only rule is data and not a test on the mission id; the
+three missions differ only in their `CLEAR_FILTERS` entry, Relieve and Cull sharing one
+enemy filter built from a "does this def count" function; Cull has room wherever one hex is
+free, the same test as Relieve; a free hex is passable, without an enemy and not under the
+ship, so a base's own hex can take a spawn when the ship is elsewhere, as a derelict's can;
+setup stops where the free hexes run out, short of the budget; Clean's chaos is drawn
+uniformly from CHAOS_SPAWN_POOL without WRAITH_CAP, which belongs to the per-turn chaos
+spawn; and the MissionDefs have no `nameKey` / `briefKey` until the panels bring their
+text. The mission system's ONTOLOGY marks the template built; the main ONTOLOGY (Enemy
+shattering, Derelict search, the SHATTER numbers row) and CLAUDE.md were updated.
+
 ### 2026-12-04 — Mission core built; no mission playable yet
 
 `missions/missions.js` is new, listed in `index.html` after `enemies.js`: the `Missions`
