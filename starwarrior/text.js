@@ -2,8 +2,9 @@
 // text.js — every line the player reads, in one table keyed by event or label
 // name. Each entry has a kind and an array of variants (even when there is only
 // one); say(key, vars) picks a variant through Rando, styles it by kind and fills
-// its {named} placeholders. A missing key, a placeholder left unfilled, or a var
-// the line doesn't use throws: there is no fallback text.
+// its {named} placeholders; sayVariant(key, index, vars) does the same with the
+// variant picked by the caller. A missing key, a placeholder left unfilled, or a
+// var the line doesn't use throws: there is no fallback text.
 //
 // Kinds:
 //   label     — buttons, titles, HUD and panel text, tooltips: plain text
@@ -927,11 +928,111 @@ const TEXT = (() => {
         mission_none_on_offer: label('Nothing is on offer here.'),
         mission_anchor_here: label('this {base}'),
         mission_anchor_away: label('the {base} to the {direction}'),
-        mission_brief_clean: narration('Space lies shattered around {anchor}. Restore every hex of it.'),
-        mission_brief_relieve: narration('Hostiles are pressing on {anchor}. Leave none within reach of it.'),
-        mission_brief_cull: narration('The largest fauna have grown bold around {anchor}. Leave none of them near it.'),
-        mission_brief_deliver: narration('Cargo is waiting to go to {anchor}. Carry it there.'),
-        mission_brief_courier: narration('Urgent cargo is waiting to go to {anchor}. It will not keep.'),
+        mission_brief_clean: narration(
+            'Space lies shattered around {anchor}. Restore every hex of it.',
+            'The chaos has left shattered space around {anchor}. Restore it all, to the last hex.',
+            'Pilots will not fly the approaches to {anchor} while the space there lies shattered. Make it whole again.',
+            'Shattered space is creeping up on {anchor}. Restore each hex before it comes closer.',
+            'The space around {anchor} cracked in the last surge and has not healed. Restore what is shattered.',
+            'Supply runs to {anchor} are detouring around shattered space. Restore it and the lanes open again.',
+            'Someone has to mend the shattered space around {anchor}. The pay says it should be you.',
+            'Shattered hexes ring {anchor} like broken glass. Restore every one.',
+            'The crew at {anchor} can see shattered space from their viewports. They would rather see stars. Restore it.',
+            'A standing request: restore the shattered space near {anchor}, all of it. The pay finds you when the last hex is sound.',
+            'Navigation charts mark the space around {anchor} as shattered. Restore it and let them redraw the charts.',
+            'Shattered space near {anchor} is bad for trade and worse for sleep. Restore every hex.',
+            'The chaos passed close to {anchor} and left the space in pieces. Put the pieces back.',
+            'Restore work, plain and steady: the shattered space around {anchor}, hex by hex, until none is left.',
+            'Nothing docks easily at {anchor} with shattered space on its doorstep. Restore it.',
+            'Sensors at {anchor} lose every contact that crosses the shattered space nearby. Restore it so they can see again.',
+            'The space near {anchor} is shattered and no one there has the reactor to mend it. You do.',
+            'Old damage, never mended: shattered space within sight of {anchor}. Restore every hex of it.',
+            'They have lived beside shattered space at {anchor} for too long. Restore it and give them a quiet sky.',
+            'Shattered space holds the door open for chaos, and it lies all around {anchor}. Restore it and close that door.'),
+        mission_brief_relieve: narration(
+            'Enemies are pressing on {anchor}. Leave none within reach of it.',
+            'The guns at {anchor} are running hot and it is not enough. Clear every enemy from around it.',
+            'Enemies have closed in around {anchor}. Drive off or destroy every one of them.',
+            'Nothing gets in or out of {anchor} while enemies hold the space around it. Clear them out.',
+            'A call for help, repeated on every channel: enemies around {anchor}. Leave none near it.',
+            'The crew at {anchor} have been at battle stations for days. Clear the space around them so they can stand down.',
+            'Something is circling {anchor}, and it has company. Clear every enemy from the space around it.',
+            'Supply ships turn back before they reach {anchor}: too many enemies on the approach. Clear the way, all of it.',
+            'Enemies sit just outside the gun range of {anchor} and wait. Do not let them wait any longer.',
+            'The space around {anchor} is crowded with things that should not be there. Leave it empty.',
+            'Fauna or chaos, it makes no difference to the people at {anchor}. They want the space around them clear.',
+            'Every sensor sweep from {anchor} shows more contacts than the last. Bring the count to zero.',
+            'They are holding at {anchor}, but only just. Clear every enemy from around it.',
+            'Enemies are testing the perimeter of {anchor}. Answer them, and leave none nearby.',
+            'Relief is wanted at {anchor}: enemies all around, and no ship to spare but yours.',
+            'The watch at {anchor} has stopped counting the enemies outside. Count them down to none.',
+            'A hard ring of enemies has formed around {anchor}. Break it, and leave nothing of it near.',
+            'The lights still burn at {anchor}, with enemies gathered around them. Clear the space and keep them burning.',
+            'Enemies have settled in around {anchor} as if they mean to stay. See that none of them do.',
+            'Nobody sleeps at {anchor} with enemies this close. Clear the space around it, every last one.'),
+        mission_brief_cull: narration(
+            'The largest fauna have grown bold around {anchor}. Leave none of them near it.',
+            'Big fauna are nosing at the hull of {anchor}. Cull the largest of them, every one.',
+            'The small fauna they can live with at {anchor}. The largest ones they cannot. Cull those.',
+            'Something very large has made the space around {anchor} its feeding ground. Cull the largest fauna there.',
+            'The largest fauna near {anchor} have stopped fearing the point-defence gun. Leave none of them nearby.',
+            'Fauna have grown fat around {anchor}, and the biggest are a danger to anything that docks. Cull them.',
+            'An outpost can shrug off the small ones. The largest fauna around {anchor} are another matter: cull every one.',
+            'The crew at {anchor} have names for the biggest fauna outside. They would like to stop needing them. Cull the largest.',
+            'Cargo drones keep going missing near {anchor}. The largest fauna are taking them. Cull those.',
+            'The fauna around {anchor} follow their largest. Cull those and the rest will matter less.',
+            'Only the largest fauna around {anchor} are wanted. Leave the rest, and leave none of the big ones.',
+            'The truss at {anchor} carries fresh dents, each from something large. Cull the biggest fauna nearby.',
+            'Fauna gather where the pickings are easy, and the largest have found {anchor}. Cull them all.',
+            'A bounty on size: the largest fauna near {anchor}, all of them, none left close.',
+            'The biggest fauna have stopped passing by {anchor} and started staying. Cull every one of them.',
+            'It takes a real ship to deal with the largest fauna, and there is none at {anchor}. Cull them.',
+            'The largest fauna around {anchor} shake the modules when they pass. Leave none of them near.',
+            'Thin the fauna near {anchor} from the top: the largest only, and all of those.',
+            'The old hands at {anchor} say the fauna were never this big. Cull the largest before they grow bigger.',
+            'Large shapes drift past the viewports of {anchor} every watch. Cull the largest fauna around it.'),
+        mission_brief_deliver: narration(
+            'Cargo is waiting to go to {anchor}. Carry it there.',
+            'Crates for {anchor}, sealed and tagged. Carry them there.',
+            'Spare parts are wanted at {anchor}. Take them across.',
+            'A fabricator core is bound for {anchor}. It is heavy and dull and they need it. Carry it there.',
+            'Medical stores for {anchor}. No hurry beyond the usual one. Deliver them.',
+            'The freighter that served {anchor} stopped coming. Its cargo is still on the dock. Carry it there.',
+            'Letters, seed stock and a crate of coffee, all for {anchor}. Deliver the lot.',
+            'Someone has to carry the mail to {anchor}. This time it is you.',
+            'Hull plate for {anchor}, cut to order. Carry it there and they can patch what needs patching.',
+            'A hold full of ration packs is promised to {anchor}. Deliver it.',
+            'Coolant, filters, and a list of things they asked for at {anchor}. Take it all there.',
+            'A plain haul: cargo from this dock to {anchor}. Deliver it and the job is done.',
+            'They trade what they can spare here for what is needed at {anchor}. Your hold makes the trade. Carry it there.',
+            'Fuel cells for {anchor}, stacked and strapped down. Deliver them.',
+            'A sealed crate, no questions, addressed to {anchor}. Carry it there.',
+            'Hydroponics stock for {anchor}: seedlings, nutrient, a pump. Deliver it and something will grow.',
+            'The dockmaster has cargo for {anchor} and no ship to send but yours. Carry it there.',
+            'Tools and welding wire for the repair crews at {anchor}. Deliver them.',
+            'A family is moving their whole life to {anchor}, in eleven crates. Carry the crates there.',
+            'The lanes to {anchor} are long and somebody still has to fly them. Take this cargo there.'),
+        mission_brief_courier: narration(
+            'Urgent cargo is waiting to go to {anchor}. It will not keep.',
+            'A reactor part for {anchor}, needed before their reserve runs down. Fly it there fast.',
+            'Medicine for {anchor}, and it spoils. Deliver it without delay.',
+            'A sealed dispatch for {anchor}. It is worth more the sooner it arrives, and nothing once it is late.',
+            'They are counting hours at {anchor}. Carry this there before the count runs out.',
+            'A cold case, still frosted, bound for {anchor}. It will not stay cold for long. Deliver it fast.',
+            'Urgent, the manifest says, three times over. The cargo goes to {anchor} and the clock is short.',
+            'Someone at {anchor} is waiting on this crate and cannot wait long. Fly it there by the straightest lane.',
+            'A rush job to {anchor}: good pay, little time. Deliver it before the time is gone.',
+            'The air scrubbers at {anchor} are failing. The replacements are on this dock. Hurry them across.',
+            'Live cultures for the hydroponics at {anchor}. They will not last the long way round.',
+            'A courier run to {anchor}. The pay is better because the time is worse.',
+            'This has to reach {anchor} quickly or not at all. Take it and go.',
+            'A coded message for {anchor}, and the code changes soon. Deliver it while it can still be read.',
+            'No time to plot a careful course: the cargo for {anchor} is needed now. Deliver it fast.',
+            'Surgical stores for {anchor}, where the surgeon is already waiting. Do not linger.',
+            'A short clock and a long lane to {anchor}. Carry this there before the clock runs out.',
+            'The seal on this crate holds for a while and no longer. It must be at {anchor} before it gives.',
+            'They asked for this at {anchor} days ago and it has only now come in. Make up the lost time.',
+            'Fast work for a fast ship: urgent cargo to {anchor}, on a tight clock.'),
         mission_card_title: label('{mission} · level {level}'),
         mission_card_tight: label('tight'),
         mission_card_here: label('At this base'),
@@ -964,6 +1065,27 @@ const TEXT = (() => {
         mission_reward_standing: label('Reputation {points}, level {level}'),
         mission_reward_level_rise: label('Reputation level rose to {level}.'),
         title_mission_lapsed: label('Mission lapsed'),
+        mission_lapse_prose: narration(
+            'The time allowed has run out. The job goes to someone else, or to no one.',
+            'Word comes over the traffic channel: the contract has lapsed.',
+            'Too late. They stopped waiting for you some hours ago.',
+            'The clock ran down while you were elsewhere. The offer is closed.',
+            'A short message, politely worded: your services are no longer required.',
+            'The deadline passed quietly. Nobody called to say so.',
+            'They gave it as long as they could. It was not long enough.',
+            'The contract is struck from the board. Your name stays on it a little longer.',
+            'Time, in the end, was the thing you ran short of.',
+            'The lanes were longer than the clock. The mission has lapsed.',
+            'Someone at the dock crosses a line off a list and sighs.',
+            'No reward this time. The sector does not wait, even for you.',
+            'The job is closed, unfinished. People will remember that for a while.',
+            'You meant to get to it. The clock did not care what you meant.',
+            'The mission board updates without you. Lapsed, it says.',
+            'They will manage without you, somehow. They would rather not have had to.',
+            'A promise made at the dock, and not kept in time.',
+            'The last hour went by like all the others, and the mission went with it.',
+            'Out of time. There will be other work, and a little less trust to go with it.',
+            'The call came, you answered, and then the time ran out.'),
         mission_lapse_body: narration('Time ran out on {mission}. It cost {reputation} reputation.'),
         log_harvest_one: log('Supply Drop: 1 pod inbound!'),
         log_harvest_many: log('Supply Drop: {n} pods inbound!'),
@@ -1103,20 +1225,23 @@ const TEXT_RENDER = {
     speech: s => textParagraphs(textBold(s), p => `<p>"${p}"</p>`),
 };
 
+function textEntry(key) {
+    const entry = TEXT[key];
+    if (!entry) throw new Error(`text: no entry "${key}"`);
+    return entry;
+}
+
 // The vars a line needs, read off source by placeholder name (every variant of
 // an entry uses the same placeholders, so the first variant names them all).
 function textVarsFrom(key, source) {
-    const entry = TEXT[key];
-    if (!entry) throw new Error(`text: no entry "${key}"`);
     const vars = {};
-    for (const m of entry.variants[0].matchAll(TEXT_PLACEHOLDER)) vars[m[1]] = source[m[1]];
+    for (const m of textEntry(key).variants[0].matchAll(TEXT_PLACEHOLDER)) vars[m[1]] = source[m[1]];
     return vars;
 }
 
-function say(key, vars) {
-    const entry = TEXT[key];
-    if (!entry) throw new Error(`text: no entry "${key}"`);
-    const template = TEXT_RENDER[entry.kind](Rando.choice(entry.variants));
+// One variant of an entry, styled by its kind, its placeholders filled from vars.
+function fillText(key, kind, variant, vars) {
+    const template = TEXT_RENDER[kind](variant);
     const used = new Set();
     const out = template.replace(TEXT_PLACEHOLDER, (m, name) => {
         if (vars[name] === undefined) throw new Error(`text: "${key}" needs {${name}}`);
@@ -1127,6 +1252,21 @@ function say(key, vars) {
         if (!used.has(name)) throw new Error(`text: "${key}" has no {${name}}`);
     }
     return out;
+}
+
+function say(key, vars) {
+    const entry = textEntry(key);
+    return fillText(key, entry.kind, Rando.choice(entry.variants), vars);
+}
+
+// say() with the variant chosen by the caller: `index` is any whole number
+// from 0 up (a hash of what the line is about), wrapped to the entry's variants.
+// For flavor shown where the page redraws, so the same thing reads the same
+// each time and nothing is saved.
+function sayVariant(key, index, vars) {
+    if (!Number.isInteger(index) || index < 0) throw new Error(`text: "${key}" variant index ${index}`);
+    const entry = textEntry(key);
+    return fillText(key, entry.kind, entry.variants[index % entry.variants.length], vars);
 }
 
 // A line chosen by count: keys.many when n > 1, keys.one when n === 1, else

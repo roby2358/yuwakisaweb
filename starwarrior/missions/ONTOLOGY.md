@@ -98,7 +98,7 @@ No `progress` is needed yet: all five goals are conditions on the world or on wh
 |---|---|
 | id | |
 | goalKey | Text key of the mission panel's goal line. It takes `{base}`, the anchor base named as in the brief, and whatever the template's `goalFacts` gives (Clear: `{n}`, how many are left; Haul: nothing). Courier shares Deliver's. |
-| nameKey, briefKey | Text keys in `text.js`. Both built. The brief takes `{anchor}`, the anchor base named ("this starbase", "the outpost to the north-east"); each has one placeholder variant until the flavor text is written. |
+| nameKey, briefKey | Text keys in `text.js`. Both built. The brief takes `{anchor}`, the anchor base named ("this starbase", "the outpost to the north-east"); each has 20 variants, shared by starbase and outpost offers. |
 | template | 'clear' \| 'haul'. Dispatches identify, setup and goal. |
 | sources | POI types that may offer it. |
 | params | Clear: `filter` (an entry of `CLEAR_FILTERS`: `shattered`, `enemies`, `peakFauna`), `radius`, `anchors` (the POI types it may be anchored on). Haul: none. |
@@ -421,7 +421,7 @@ datacore drop rule and its invariants).
 - Starbase and outpost dialogs gain a Missions button. (built: it opens `showMissionsDialog(poi, notice)` in index.js)
 - The mission panel is a fourth side panel in `index.html` (`mission-panel`, HUD button `btn-mission`, key J), filled by `updateMissionPanel` in index.js. (built)
 - `checkMission()` is called from the end of player actions and from turn advance; slot expiry and the timeout check run on turn advance. (built: every player action in index.js runs through `playerAct(action)`, which checks the goal after it; `advanceTurn` calls `missions.expireSlots()`, `checkMission()` and `checkTimeout()`, in that order, right after the turn number rises; index.js reaches the last two through `checkMissionGoal()` and `checkMissionTimeout()`, which owe the reward and lapse dialogs for what they return)
-- Every player-facing line is a `TEXT` entry. Mission briefs are flavor and carry 20 variants each; labels and log lines carry one. (built, but for the briefs, which have one placeholder variant each)
+- Every player-facing line is a `TEXT` entry. Mission briefs are flavor and carry 20 variants each; labels and log lines carry one. (built: the five briefs and the lapse dialog's line of prose, `mission_lapse_prose`, carry 20; the reward dialog has no prose) An offer card's brief is `sayVariant(briefKey, missionWordingIndex(offer), ...)` (index.js): the variant is fixed by a hash of the offer's anchor POI id, level and mission, so a card reads the same each time the list is drawn and nothing is saved.
 
 ---
 
@@ -522,7 +522,7 @@ cost, with Keep it and Abandon. Abandoning costs no MP. [P]
 |---|---|
 | Mission marker | A ring on the anchor hex on the map and on the world map while the mission is active. Drawn from mission data; nothing random at draw time |
 | Reward panel | A dialog on completion: the gains, the reputation, a level rise if any |
-| Lapse notice | A dialog when the timeout passes: the mission and the reputation lost |
+| Lapse notice | A dialog when the timeout passes: a line of prose, the mission and the reputation lost |
 | Withdrawn offer | A line in the offer panel when accept finds nothing left to do |
 | Log lines | Accepted, completed, abandoned, lapsed |
 

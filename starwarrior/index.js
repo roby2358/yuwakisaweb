@@ -3032,6 +3032,11 @@ function missionRewardsHtml(offer) {
     return say('mission_card_rewards', { credits: rewards.credits, reputation: rewards.reputation, sp: rewards.sp, chance: Math.round(rewards.xenotechChance * 100) }) + windfall;
 }
 
+// Which of a brief's variants an offer reads as: fixed by the offer's own
+// fields, so the card says the same thing each time the list is drawn.
+const missionWordingIndex = offer =>
+    hexHash(offer.anchorPoiId, offer.level, Object.keys(MISSION_DEFS).indexOf(offer.missionId));
+
 // One offer of the base `poi` as a card; `index` is its place among the base's offers.
 function missionCardHtml(poi, offer, index) {
     const def = MISSION_DEFS[offer.missionId];
@@ -3042,7 +3047,7 @@ function missionCardHtml(poi, offer, index) {
     const reason = [...whys].map(key => missionRefusalText(key, offer)).join(' ');
     return `<div class="mission-card">
         <div>${missionTitleHtml(offer)}</div>
-        <div class="mc-brief">${say(def.briefKey, { anchor: anchor.name })}</div>
+        <div class="mc-brief">${sayVariant(def.briefKey, missionWordingIndex(offer), { anchor: anchor.name })}</div>
         <div class="mc-facts">${anchor.where} · ${say('mission_card_timeout', { turns: missionTimeout(missionCtx, offer, poi) })}</div>
         <div class="mc-rewards">${missionRewardsHtml(offer)}</div>
         <div class="mc-abandon">${say('mission_card_abandon', { reputation: missionAbandonCost(offer) })}</div>
@@ -3162,10 +3167,10 @@ function missionRewardNotice(reward, levelBefore) {
     return { title: say('title_mission_complete', {}), body: `<div class="mission-card mission-result">${lines.join('')}</div>` };
 }
 
-// The lapse dialog: the mission and the reputation it cost.
+// The lapse dialog: a line of prose, then the mission and the reputation it cost.
 function missionLapseNotice(lapse) {
     return { title: say('title_mission_lapsed', {}),
-        body: say('mission_lapse_body', { mission: missionTitleText(lapse.mission), reputation: lapse.reputationLost }) };
+        body: say('mission_lapse_prose', {}) + say('mission_lapse_body', { mission: missionTitleText(lapse.mission), reputation: lapse.reputationLost }) };
 }
 
 // The goal check every player action and turn advance runs: a met goal pays

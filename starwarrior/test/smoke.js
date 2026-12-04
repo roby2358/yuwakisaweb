@@ -793,6 +793,12 @@ async function playSeed(seed) {
             for (const part of shown) expect(text.includes(part), 'an offer card lacks "' + part + '": ' + text.replace(/\s+/g, ' '));
             expect(card.querySelector('button[data-accept]'), 'an offer card has no Accept button');
         });
+        // A brief has 20 wordings; an offer keeps its own when the list is drawn again.
+        const briefs = () => $('dialog-body').querySelectorAll('.mc-brief').map(b => b.textContent);
+        const before = briefs();
+        expect(before.length === cards.length && before.every(Boolean), 'an offer card has no brief');
+        g('showMissionsDialog')(poi, '');
+        expect(briefs().join('|') === before.join('|'), 'drawing the offer list again reworded a brief: ' + before.join('|') + ' -> ' + briefs().join('|'));
         return offers;
     }
     const offerBases = [G.POI.STARBASE, G.POI.OUTPOST].map(nearestPoi);

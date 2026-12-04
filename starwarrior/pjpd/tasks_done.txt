@@ -216,3 +216,23 @@ Do:
 - All wording through say() and new TEXT entries.
 
 Done when: node test/text.js, node test/scripts.js and node test/glyphs.js pass; node test/smoke.js opens the panel with and without a mission, abandons one through the button and its confirmation, completes one and closes the reward dialog, and lets one lapse and closes the notice, with no missing element id or text key; the main ONTOLOGY.md commands and events tables list the panel, the marker and the two dialogs.
+----
+Priority:   51
+Status: Done
+ID: missiontext-nvxi
+Created: 2026-12-04T08:16:38Z
+Updated: 2026-12-04T10:05:14Z
+
+Mission flavor text: 20 variants for each mission brief, and a review of every mission line for the game's voice.
+
+Reference: missions/ONTOLOGY.md is the implementation reference for the mission system (missions/MISSIONS.md is background only). Follow CLAUDE.md: plain script includes, all randomness through Rando, every player-facing line through say() and the TEXT table, no save migration. By the project's text convention (CLAUDE.md), functional entries keep one variant and flavor entries carry 20, every variant with the same placeholders. The mission panels were built with single-variant placeholder briefs.
+
+Do:
+- For each of the five missions (Clean, Relieve, Cull, Deliver, Courier) write 20 variants of its brief in text.js, each naming the anchor base through the same placeholders the key already uses. Starbase and outpost offers may share a brief or have one each; pick what reads best and keep it consistent.
+- Give the reward dialog and the lapse notice 20 variants each as well, if they carry a line of prose; their labels and numbers stay single.
+- Read through every other mission TEXT entry (labels, log lines, disabled-button reasons) and make them match the tone and vocabulary of the existing starbase, outpost and shop text. Space vocabulary only: outpost, starbase, fauna, chaos, shattered space.
+- No vampire-themed imagery. Harm-coded verbs belong only on harmful things.
+
+Done when: node test/text.js passes (it checks variant counts' placeholders and every literal say() key) and each mission brief key has 20 variants.
+
+Added after the panels were built: a brief is shown on an offer card, and the card list can redraw (a withdrawn offer, re-opening the panel). With 20 variants, say() would pick a different wording on each redraw. Keep an offer's wording stable: choose the variant from the offer's own fields (for example a hash of mission id, anchor POI id and level) so the same offer always reads the same and nothing new is saved. Do this through one small helper next to say() in text.js that returns a chosen variant by index, not by reaching into TEXT from index.js. The same applies to any 20-variant prose shown in the mission panel, which redraws on every render; the reward and lapse dialogs are shown once and may use say() as it is.
