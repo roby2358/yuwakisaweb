@@ -222,7 +222,7 @@ delete MISSION_TEMPLATES.probing;
 // ---- toJSON / fromJSON round trip (through JSON text, as a save does) ----
 missions.addReputation(50);
 missions.active = { missionId: 'clean', level: 2, rewardLevel: 4, anchor: { q: 3, r: 4 }, anchorPoiId: bases[0].id,
-    needsSetup: false, sourcePoiId: bases[0].id, acceptedTurn: 7, timeoutTurn: 60 };
+    needsSetup: false, sourcePoiId: bases[0].id, timeoutTurn: 60 };
 allSlots()[1].state = SLOT_STATE.OFFER;
 allSlots()[1].offer = { missionId: 'relieve', level: 1, rewardLevel: 1, anchor: { q: 1, r: 2 }, anchorPoiId: bases[0].id, needsSetup: true };
 const saved = JSON.stringify(missions.toJSON());
@@ -725,7 +725,7 @@ for (const base of [starbase, outpost]) {
     refused(slot, 'why_mission_not_docked', 'docked at another base');
     dock(starbase);
     // A mission is already active.
-    m.active = { ...missionAt(deliver, outpost, 2), sourcePoiId: starbase.id, acceptedTurn: 1, timeoutTurn: 100000 };
+    m.active = { ...missionAt(deliver, outpost, 2), sourcePoiId: starbase.id, timeoutTurn: 100000 };
     refused(slot, 'why_mission_active', 'already active');
     m.active = null;
     // A level above the ship's: locked until reputation rises.
@@ -741,7 +741,7 @@ for (const base of [starbase, outpost]) {
     const accepted = m.accept(starbase, slot);
     assert.equal(accepted.accepted, true);
     assert.equal(m.active, accepted.mission);
-    assert.deepEqual(plain(m.active), plain({ ...offer, sourcePoiId: starbase.id, acceptedTurn: life.turn, timeoutTurn: life.turn + 50 }));
+    assert.deepEqual(plain(m.active), plain({ ...offer, sourcePoiId: starbase.id, timeoutTurn: life.turn + 50 }));
     assert.equal(around(starbase, CLEAN_RADIUS).filter(isShattered).length, MISSION_CURVES.cleanHexes(0), 'clean setup on accept');
     assert.ok(em.enemies.length >= 1, 'clean setup left no chaos');
     assertFreshlyRolled(slot, life.turn, 'an accepted slot');
@@ -769,7 +769,7 @@ for (const base of [starbase, outpost]) {
     for (const [def, expected] of [[deliver, 10 * Math.ceil(life.pathCost(starbase, outpost) / PLAYER_MP) + 50],
         [courier, 2 * Math.ceil(life.pathCost(starbase, outpost) / PLAYER_MP) + 5]]) {
         const hauled = m.accept(starbase, standingOffer(m, starbase, 0, def, outpost, 9, 9, false)).mission;
-        assert.equal(hauled.timeoutTurn - hauled.acceptedTurn, expected, def.id + ' timeout on accept');
+        assert.equal(hauled.timeoutTurn - life.turn, expected, def.id + ' timeout on accept');
         assert.equal(hauled.sourcePoiId, starbase.id);
         m.active = null;
     }
@@ -806,7 +806,7 @@ const TIGHT_CREDITS = 1.5;
             collected: life.victory.creditsCollected - before.collected, items: ship.inventory.length - before.items };
     };
     const activeHaul = (def, level, rewardLevel) => {
-        m.active = { ...missionAt(def, outpost, level), rewardLevel, needsSetup: false, sourcePoiId: starbase.id, acceptedTurn: life.turn, timeoutTurn: life.turn + 1000 };
+        m.active = { ...missionAt(def, outpost, level), rewardLevel, needsSetup: false, sourcePoiId: starbase.id, timeoutTurn: life.turn + 1000 };
         return m.active;
     };
     // Every row of the table, a real level of 2 throughout: the reward level alone sets the pay.
@@ -926,7 +926,7 @@ const TIGHT_CREDITS = 1.5;
     assert.equal(m.reputationLevel(), -1);
     em.enemies.length = 0;
     for (const end of [() => m.abandon(), () => { life.turn = m.active.timeoutTurn; return m.checkTimeout(); }]) {
-        m.active = { ...missionAt(relieve, starbase, MISSION_LEVEL_MAX), sourcePoiId: starbase.id, acceptedTurn: life.turn, timeoutTurn: life.turn + 5 };
+        m.active = { ...missionAt(relieve, starbase, MISSION_LEVEL_MAX), sourcePoiId: starbase.id, timeoutTurn: life.turn + 5 };
         assert.equal(end().reputationLost, 0);
         assert.equal(m.reputation, -1, 'reputation passed below the floor');
         assert.equal(m.active, null);

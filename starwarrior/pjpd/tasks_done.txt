@@ -135,6 +135,16 @@ Done when: node test/missions.js covers, against a generated world, identify fin
 ----
 Priority:   64
 Status: Done
+ID: acceptedturn-2arw
+Created: 2026-12-04T15:14:08Z
+Updated: 2026-12-04T15:28:25Z
+
+Remove the unused acceptedTurn field. Missions.accept (missions/missions.js) writes acceptedTurn onto the active mission; nothing reads it (the timeout uses its own field). Remove it from accept, from any toJSON / fromJSON handling, from tests that mention it, and from missions/ONTOLOGY.md and the root ONTOLOGY.md where the Mission entity lists it. This changes the save shape: bump SAVE_VERSION in index.js by 1 (no migration) and update the save record in the docs that carry one.
+
+Done when: rg acceptedTurn finds nothing in the project outside pjpd/ and DECISIONS.md history. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
+----
+Priority:   64
+Status: Done
 ID: haultemplate-pduz
 Created: 2026-12-04T08:16:38Z
 Updated: 2026-12-04T09:09:01Z

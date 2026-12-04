@@ -439,7 +439,7 @@ class Missions {
             return { accepted: false, why: 'why_mission_withdrawn' };
         }
 
-        const mission = { ...offer, ...found, sourcePoiId: poi.id, acceptedTurn: ctx.turn };
+        const mission = { ...offer, ...found, sourcePoiId: poi.id };
         if (mission.needsSetup) template.setup(ctx, mission);
         const turns = missionTimeout(ctx, mission, poi);
         mission.timeoutTurn = ctx.turn + turns;

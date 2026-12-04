@@ -88,7 +88,7 @@ An Offer plus (needsSetup as accept found it):
 | Field | Type | Notes |
 |---|---|---|
 | sourcePoiId | poi id | Where it was accepted. |
-| acceptedTurn, timeoutTurn | int | |
+| timeoutTurn | int | |
 
 No `progress` is needed yet: all five goals are conditions on the world or on where the ship is.
 
@@ -312,7 +312,7 @@ found = identify again for this mission, level and anchor
   target gone and setup has no room → withdraw the offer (slot rolled), say so, stop
   target gone, setup has room → needsSetup = true
 if needsSetup: setup
-active = offer + { sourcePoiId, acceptedTurn = turn, timeoutTurn = turn + timeout(mission) }
+active = offer + { sourcePoiId, timeoutTurn = turn + timeout(mission) }
 roll(slot)
 ```
 In code: `Missions.accept(poi, slot)` returns `{ accepted: true, mission }` or

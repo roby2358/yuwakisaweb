@@ -1340,7 +1340,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | DRAG_THRESHOLD | 4 | px | index.js |
 | LOG_FADE_MS | 4500 | ms | index.js |
 | TURN_METRICS_CAP | 1000 | turns | index.js |
-| SAVE_VERSION | 8 | | index.js |
+| SAVE_VERSION | 9 | | index.js |
 | Victory.WEIGHTS | per counter | points | victory.js |
 
 ---

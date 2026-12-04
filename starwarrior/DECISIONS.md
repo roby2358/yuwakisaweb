@@ -993,6 +993,14 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — The active mission no longer carries acceptedTurn
+
+`Missions.accept` wrote `acceptedTurn` onto the active mission and nothing read it: the
+timeout is `timeoutTurn`, set on accept. The field is removed from `accept`, from the
+missions built by hand in `test/missions.js` and `test/smoke.js`, and from the Mission
+entity in `missions/ONTOLOGY.md` and `missions/MISSIONS.md` (the main ONTOLOGY never
+listed it). A saved active mission no longer has it, so SAVE_VERSION went from 8 to 9.
+
 ### 2026-12-04 — The shroud and star glare hide the ship, not settlements and derelicts
 
 MonsterAI and DerelictWardenAI computed one aggro value (own range, less the threat

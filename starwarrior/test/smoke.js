@@ -887,7 +887,7 @@ async function playSeed(seed) {
     const farBase = G.world.pois.find(p => p.type === G.POI.STARBASE);
     const haulTo = (anchor, timeoutTurn) => g('missions').active = { missionId: 'deliver', level: 0, rewardLevel: 0,
         anchor: { q: anchor.q, r: anchor.r }, anchorPoiId: farBase.id, needsSetup: false,
-        sourcePoiId: farBase.id, acceptedTurn: G.turn, timeoutTurn };
+        sourcePoiId: farBase.id, timeoutTurn };
     // The mission panel with a mission, the marker, and Abandon through its button and confirmation.
     const plain = html => html.replace(/<[^>]+>/g, '');      // prose as textContent gives it
     const panelText = () => $('mission-active').textContent.replace(/\s+/g, ' ');
@@ -900,7 +900,7 @@ async function playSeed(seed) {
         const beside = freeHexBeside(base);
         const enemy = G.em.spawn(pointblankFauna[0], beside.q, beside.r, beside.q, beside.r);
         g('missions').active = { missionId: 'relieve', level: 0, rewardLevel: 2, anchor: { q: base.q, r: base.r }, anchorPoiId: base.id,
-            needsSetup: false, sourcePoiId: source.id, acceptedTurn: G.turn, timeoutTurn: G.turn + 60 };
+            needsSetup: false, sourcePoiId: source.id, timeoutTurn: G.turn + 60 };
         expect(markersIn('drawScene()') === 1 && markersIn('renderWorldMap()') === 1, 'the anchor of an active mission is not marked once on the map and once on the world map');
         press('btn-mission');
         const left = g('enemiesAround(missionCtx, missions.active.anchor, RELIEVE_RADIUS).length');

@@ -284,7 +284,7 @@ Mission                 the active mission, made from an accepted Offer
   templateId, level
   anchor (q, r)         what reach and "within range of" are measured from
   target                what identify found or setup made (a POI id, an enemy id, an area)
-  acceptedTurn, timeoutTurn
+  timeoutTurn
   progress              pickups collected, hexes visited, kills counted
   mandatory
   rewardLevel           the level its rewards are paid at: its own, or higher on a windfall
