@@ -1,3 +1,83 @@
+Priority:   64
+Status: ToDo
+ID: acceptedturn-2arw
+Created: 2026-12-04T15:14:08Z
+Updated: 2026-12-04T15:14:08Z
+
+Remove the unused acceptedTurn field. Missions.accept (missions/missions.js) writes acceptedTurn onto the active mission; nothing reads it (the timeout uses its own field). Remove it from accept, from any toJSON / fromJSON handling, from tests that mention it, and from missions/ONTOLOGY.md and the root ONTOLOGY.md where the Mission entity lists it. This changes the save shape: bump SAVE_VERSION in index.js by 1 (no migration) and update the save record in the docs that carry one.
+
+Done when: rg acceptedTurn finds nothing in the project outside pjpd/ and DECISIONS.md history. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
+----
+Priority:   63
+Status: ToDo
+ID: tightparams-ttjz
+Created: 2026-12-04T15:14:08Z
+Updated: 2026-12-04T15:14:08Z
+
+Tidy: replace the boolean tight on mission definitions with parameters, so nothing branches on it. Today MISSION_DEFS entries carry tight: true/false and three places test it: missionTimeout (TIGHT_TRAVEL_FACTOR * travel + TIGHT_BASE versus the normal factors), missionRewards (TIGHT_CREDITS_FACTOR versus 1) and missionTitleHtml in index.js (the "tight" tag on the card).
+
+Settled design: each def carries the values themselves. A timeout entry { travelFactor, base } and a creditsFactor, set from the existing named constants (the normal pair and 1 for Clean, Relieve, Cull and Deliver; the tight pair and TIGHT_CREDITS_FACTOR for Courier), and a tagKey: the text key of the card tag ('mission_card_tight' for Courier, null for the rest). missionTimeout and missionRewards read the def's values with no conditional; the card shows the tag when tagKey is set. Remove the tight field. Behaviour, numbers and what the player sees are unchanged, and the save shape is unchanged (defs are not saved), so do not bump SAVE_VERSION.
+
+Update missions/ONTOLOGY.md where MissionDef lists tight, and CLAUDE.md if it names the field.
+
+Done when: rg "\.tight" finds nothing in missions/missions.js or index.js, and test/missions.js still shows Courier's timeout and credits differing from Deliver's by the same amounts as before. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
+----
+Priority:   62
+Status: ToDo
+ID: briefvariety-96h6
+Created: 2026-12-04T15:14:08Z
+Updated: 2026-12-04T15:14:08Z
+
+An offer's brief wording should vary from offer to offer. Today missionWordingIndex(offer) in index.js picks the brief's variant from a hash of the mission, level and anchor, so every level 0 Clean at the same base reads identically and a player at a home base sees few of the 20 variants.
+
+Settled design: the offer carries its own wording. When an offer is worked out (Missions.workOutOffer in missions/missions.js) it draws wording, an integer, once through Rando, and keeps it for the life of the offer; the accepted mission keeps it too (it already copies the offer's fields). The offer card, and the mission panel if it shows the brief, pass offer.wording to sayVariant. Remove missionWordingIndex and its hash. A card still reads the same on every redraw, and two successive offers of the same mission at the same base usually read differently. The offer is saved, so this changes the save shape: bump SAVE_VERSION in index.js by 1 (no migration).
+
+Update missions/ONTOLOGY.md (Offer and Mission entities, the wording rule), the root ONTOLOGY.md / CLAUDE.md where they name missionWordingIndex, and DECISIONS.md where the earlier wording record says nothing new is saved.
+
+Done when: test/missions.js checks that an offer has an integer wording that survives a save round trip and is carried onto the accepted mission, and that offers worked out many times for the same mission, level and anchor do not all share one wording; rg missionWordingIndex finds nothing outside DECISIONS.md history. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
+----
+Priority:   61
+Status: ToDo
+ID: nowindfall-5vwy
+Created: 2026-12-04T15:14:08Z
+Updated: 2026-12-04T15:14:08Z
+
+Do not tell the player an offer is a windfall. Today the offer card adds a "Windfall" marker when offer.rewardLevel > offer.level (missionRewardsHtml or nearby in index.js, text key mission_card_windfall, CSS class mc-windfall). The player should work it out from the rewards being larger than the level usually pays.
+
+Settled design: remove the marker from the offer card and from anywhere else the player can read it (check the mission panel, the reward dialog and the log). Remove the text key and the CSS rule. The windfall itself is unchanged: the reward level is still boosted and the card still shows the boosted amounts. No save change.
+
+Update missions/ONTOLOGY.md and the root documents where they say the card marks a windfall, and add a short record to DECISIONS.md.
+
+Done when: rg -i windfall finds nothing in index.js, index.css or text.js; test/smoke.js or test/missions.js still exercises an offer whose rewardLevel is above its level. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
+----
+Priority:   60
+Status: ToDo
+ID: xenoroll-hyai
+Created: 2026-12-04T15:14:09Z
+Updated: 2026-12-04T15:14:09Z
+
+Decide the xenotech reward when the offer is made, and show the result, not the odds. Today the card reads "... {chance}% xenotech chance" and Missions.complete rolls Rando.bool(xenotechChance) at completion.
+
+Settled design: when an offer is worked out (Missions.workOutOffer), roll once: xenotech = Rando.bool(MISSION_CURVES.rewardXenotechChance(reward level)), using the reward level (so a windfall raises the odds, as now). The offer keeps xenotech (true / false) and the accepted mission keeps it. missionRewards returns xenotech (the boolean) in place of xenotechChance. The card's rewards line shows credits, reputation and SP, and adds that a xenotech item is included only when xenotech is true; when false it says nothing about xenotech. The mission panel shows the same. On completion the ship gets a rolled xenotech item (rollXenotechItem, rolled at completion, not shown beforehand) exactly when mission.xenotech is true. The odds curve and its numbers are unchanged. All wording through text.js (the rewards line with and without the item; no {chance}). The offer is saved, so bump SAVE_VERSION in index.js by 1 (no migration).
+
+Update missions/ONTOLOGY.md (Offer and Mission entities, the rewards rule, the card), the root documents that describe the reward, and DECISIONS.md with a decision entry in that file's style: the user chose to roll at offer time and show the outcome, so a player can see which offers carry an item.
+
+Done when: test/missions.js checks that an offer has a boolean xenotech that survives a save round trip, that completing a mission with xenotech true yields an item and with false yields none, and that over many offers at a level the share with xenotech is near the curve's chance; no text shows a percentage for xenotech. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
+----
+Priority:   59
+Status: ToDo
+ID: docscatchup-yh9h
+Created: 2026-12-04T15:14:09Z
+Updated: 2026-12-04T15:14:09Z
+
+Documents only; no code changes.
+
+1. DECISIONS.md: give stealth gear a numbered decision (the next free D-number), in that file's style, in place of or pointing from its existing record. The user's calls: threat shroud on armor and on devices in tiers 4, 5 and 6, far stronger than the source game; armor and device do not stack, the larger applies; the reduced range floors at 0 with no cap, so a ship can slip past unnoticed even adjacent; star glare adds on top; a Phase Wraith still sees the ship. Also record, as the build's own rules still open to change, that opening fire within ALERT_RADIUS cancels the shroud and that chaos enemies attack only inside their aggro range. Check each statement against config.js, player.js and enemy_ai.js before writing it.
+
+2. missions/MISSIONS.md (the design discussion): revise it so it agrees with what was built, keeping its voice and structure. Known departures: rewards and a lapse show in a dialog owed to the player, not a panel or a hail; Clean's setup scales with level (hexes and chaos budget) instead of a fixed 5 hexes and one chaos unit; Deliver's dropoff is a starbase or outpost only, with no cargo item and no progress record; Cull counts a single matching creature as a target; two offers at one base may not share a mission and an anchor; the HUD has no skill point readout; the field is missionId, not templateId. Also bring it up to date with the current code on: the card no longer marks a windfall, and the xenotech reward is rolled when the offer is made and shown as included or not shown at all. Read missions/missions.js and the mission parts of index.js and fix any other statement about the first version that the code contradicts. Leave the sections about later features (Hunt, Explore, Escort, Intercept, modifiers, hermitage, derelict and Star Central sources, mandatory missions) as plans.
+
+Done when: every statement in missions/MISSIONS.md about the first version matches the code, DECISIONS.md has the numbered stealth decision, and git diff shows only .md files changed. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
+----
 Priority:   48
 Status: ToDo
 ID: missionsmoke-5cjx
@@ -34,3 +114,13 @@ Created: 2026-11-29T22:24:20Z
 Updated: 2026-11-29T22:24:20Z
 
 A level-up dialog that opens during the enemy phase stays on screen while the phase returns to player, so map clicks act underneath it. Fix: keep the phase at dialog until the level-up dialog is closed. Done when: test/smoke.js levels up during an enemy phase and a canvas click is ignored until the dialog closes.
+----
+Priority:   40
+Status: ToDo
+ID: chaosglare-h7vj
+Created: 2026-12-04T15:21:34Z
+Updated: 2026-12-04T15:21:34Z
+
+Tidy: ChaosAI.takeTurn (enemy_ai.js) applies star glare inline (aggro - STAR_STEALTH, and 0 for the teleporting wraith) instead of going through EnemyAI.starModifiedAggro, so the glare rule lives in two places. Fold the chaos case into the shared method (the wraith losing track entirely becomes part of it or of a small table by behavior), keeping behaviour exactly as it is.
+
+Done when: STAR_STEALTH is read in one place in enemy_ai.js, and node test/stealth.js and node test/smoke.js pass unchanged.

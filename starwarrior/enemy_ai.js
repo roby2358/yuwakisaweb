@@ -151,12 +151,23 @@ class EnemyAI {
         return Math.max(0, aggro - STAR_STEALTH);
     }
 
+    // The enemy's own range from its def, before any stealth.
+    ownRange(def) {
+        return def.aggroRange || def.detectRange || 0;
+    }
+
     // The enemy's own range, less the player's threat shroud. At 0 the enemy never
     // notices the ship, even adjacent: the ship is never at distance 0.
     baseAggro(enemy, def, ctx) {
-        const aggro = def.aggroRange || def.detectRange || 0;
+        const aggro = this.ownRange(def);
         if (this.seesThroughStealth(enemy, ctx)) return aggro;
         return Math.max(0, aggro - ctx.player.threatShroud());
+    }
+
+    // How far off a monster heads for a settlement, or a warden back to its derelict.
+    // The enemy's own range: the ship's shroud and star glare hide only the ship.
+    huntRadius(def) {
+        return this.ownRange(def) * SETTLEMENT_HUNT_FACTOR;
     }
 
     enemyCanLongrangeAttack(enemy, def, dist, ctx) {
@@ -270,7 +281,7 @@ class FaunaAI extends EnemyAI {
 
 // ================================================================
 // MonsterAI — fauna with a settlement-hunting drive.
-// Lurks near a settlement (≤2), hunts within aggro*2, else wanders.
+// Lurks near a settlement (≤2), hunts within its hunt radius (own range × 2), else wanders.
 // ================================================================
 
 class MonsterAI extends EnemyAI {
@@ -288,7 +299,7 @@ class MonsterAI extends EnemyAI {
             await this.animateMove(enemy, prevKey, ctx);
             return;
         }
-        if (settle && settle.dist <= aggro * SETTLEMENT_HUNT_FACTOR) {
+        if (settle && settle.dist <= this.huntRadius(def)) {
             em.moveFaunaToward(enemy, settle.poi.q, settle.poi.r, occupied, player.q, player.r, world);
             await this.animateMove(enemy, prevKey, ctx);
             return;
@@ -318,7 +329,7 @@ class DerelictWardenAI extends EnemyAI {
             }
             return;
         }
-        if (derelict && derelict.dist <= aggro * SETTLEMENT_HUNT_FACTOR) {
+        if (derelict && derelict.dist <= this.huntRadius(def)) {
             em.moveFaunaToward(enemy, derelict.poi.q, derelict.poi.r, occupied, player.q, player.r, world);
             await this.animateMove(enemy, prevKey, ctx);
             return;

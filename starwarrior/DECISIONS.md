@@ -993,6 +993,21 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — The shroud and star glare hide the ship, not settlements and derelicts
+
+MonsterAI and DerelictWardenAI computed one aggro value (own range, less the threat
+shroud, less star glare) and used it twice: to notice the ship, and as the radius
+(× SETTLEMENT_HUNT_FACTOR) for heading to a settlement or back to a derelict. With the
+shroud now reaching 6 and a floor of 0, a shrouded ship anywhere on the map stopped most
+monsters marching on settlements and wardens returning to their derelicts; a ship parked
+in a star shrank the radius the same way.
+
+The radius now comes from the enemy's own range. `EnemyAI.ownRange(def)` is the one
+lookup of aggroRange or detectRange; `baseAggro` starts from it and `huntRadius(def)`
+multiplies it by SETTLEMENT_HUNT_FACTOR with no shroud and no glare. Noticing the ship is
+unchanged. No save change. `node test/stealth.js` checks a monster and a warden at their
+hunt radius, and one hex beyond it, against a tier 6 shroud, a ship in a star and both.
+
 ### 2026-12-04 — Stealth gear: threat_shroud in tiers of 4, 5 and 6, on armor and devices
 
 threat_shroud was one device passive lowering enemy aggro range by 2, floor 1. It is now

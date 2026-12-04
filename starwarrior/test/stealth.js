@@ -4,7 +4,9 @@
 // neither moves on nor fires at an adjacent ship; armor and device shrouds do
 // not stack (the larger applies); star glare adds on top, down to 0; a Phase
 // Wraith still finds the ship through the deepest shroud; and a ship that opened
-// fire this turn is plain to every enemy within ALERT_RADIUS. Run: node test/stealth.js
+// fire this turn is plain to every enemy within ALERT_RADIUS. The shroud and the
+// glare hide only the ship: a monster still heads for a settlement, and a warden
+// back to its derelict, from its unreduced hunt radius. Run: node test/stealth.js
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -15,10 +17,10 @@ const { load } = require('./load.js');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
 const { Player, ALL_EQUIPMENT, EQUIP_SLOT, ENEMY_DEFS, ENEMY_TYPE, THREAT_SHROUD_EFFECTS, ARMOR_EFFECTS, PASSIVE_EFFECTS,
-    STAR_STEALTH, ALERT_RADIUS, CREATURE_DETECT_MAX, aiFor, itemSpecialText, rollXenotechItem } = load(
+    STAR_STEALTH, ALERT_RADIUS, CREATURE_DETECT_MAX, SETTLEMENT_HUNT_FACTOR, POI, aiFor, itemSpecialText, rollXenotechItem } = load(
     scripts.slice(0, scripts.indexOf('enemy_ai.js') + 1),
     ['Player', 'ALL_EQUIPMENT', 'EQUIP_SLOT', 'ENEMY_DEFS', 'ENEMY_TYPE', 'THREAT_SHROUD_EFFECTS', 'ARMOR_EFFECTS', 'PASSIVE_EFFECTS',
-        'STAR_STEALTH', 'ALERT_RADIUS', 'CREATURE_DETECT_MAX', 'aiFor', 'itemSpecialText', 'rollXenotechItem']);
+        'STAR_STEALTH', 'ALERT_RADIUS', 'CREATURE_DETECT_MAX', 'SETTLEMENT_HUNT_FACTOR', 'POI', 'aiFor', 'itemSpecialText', 'rollXenotechItem']);
 
 // Array.from: arrays made inside the vm context have another realm's prototype.
 const TIERS = Array.from(THREAT_SHROUD_EFFECTS, e => e.shroudReduction);
@@ -42,7 +44,8 @@ function shrouded(bySlot) {
     return player;
 }
 
-// A stub ctx around one enemy. `out.hits` collects damage dealt to the player.
+// A stub ctx around one enemy. `out.hits` collects damage dealt to the player,
+// `out.headedFor` the hex a fauna-style step was aimed at.
 function stubCtx(player, enemy, def, flags) {
     const out = { hits: [] };
     const em = {
@@ -50,7 +53,7 @@ function stubCtx(player, enemy, def, flags) {
         getDef: () => def,
         moveEnemyToward: () => { out.moved = true; },
         moveEnemyAway: () => { out.moved = true; },
-        moveFaunaToward: () => { out.moved = true; },
+        moveFaunaToward: (e, q, r) => { out.moved = true; out.headedFor = { q, r }; },
         getNextStepToward: () => null,
         wanderEnemy: () => {},
         wanderFauna: () => {},
@@ -137,6 +140,38 @@ function aggroOf(player, type, dist, flags) {
     assert.deepEqual((await faunaTurn(shrouded({ armor: 6 }), QUIET)).hits, [], 'fauna: unnoticed');
     assert.equal((await faunaTurn(shrouded({ armor: 5 }), QUIET)).hits.length, 1, 'fauna: tier 5 leaves aggro 1');
     assert.equal((await faunaTurn(shrouded({ armor: 6 }), { alerted: true, inStar: false })).hits.length, 1, 'fauna: answers fire');
+
+    // The shroud and the glare hide the ship, not the map: a monster heads for a
+    // settlement, and a warden back to its derelict, from the full hunt radius of
+    // its own range, wherever the ship is and whatever it wears.
+    const HOME_RANGE = 6;
+    const HUNT_RADIUS = HOME_RANGE * SETTLEMENT_HUNT_FACTOR;
+    const ENEMY_Q = 40;     // far outside any range of the ship at (0, 0)
+    async function homingTurn(behavior, poiType, poiDist, player, flags) {
+        const def = { name: 'Stub', behavior, detectRange: HOME_RANGE, aggroRange: HOME_RANGE, hp: 5, attack: 1 };
+        const enemy = { q: ENEMY_Q, r: 0, hp: 5, type: 'stub', targetQ: null, targetR: null };
+        const out = stubCtx(player, enemy, def, flags);
+        out.ctx.world.pois = [{ type: poiType, q: ENEMY_Q + poiDist, r: 0 }];
+        await aiFor(behavior).takeTurn(enemy, def, new Set(), out.ctx);
+        return out;
+    }
+    const HIDDEN_SHIPS = [
+        ['no stealth', () => new Player(0, 0), QUIET],
+        ['tier ' + DEEPEST + ' shroud', () => shrouded({ device: DEEPEST }), QUIET],
+        ['in a star', () => new Player(0, 0), { alerted: false, inStar: true }],
+        ['shroud and star', () => shrouded({ armor: DEEPEST }), { alerted: false, inStar: true }],
+    ];
+    const HOMING = [['monster', POI.STARBASE], ['monster', POI.OUTPOST], ['derelict-warden', POI.DERELICT]];
+    for (const [behavior, poiType] of HOMING) {
+        assert.notEqual(aiFor(behavior), aiFor('chase'), behavior + ' has its own AI');
+        for (const [label, makePlayer, flags] of HIDDEN_SHIPS) {
+            const what = behavior + ' / ' + poiType + ', ' + label;
+            const inside = await homingTurn(behavior, poiType, HUNT_RADIUS, makePlayer(), flags);
+            assert.deepEqual(inside.headedFor, { q: ENEMY_Q + HUNT_RADIUS, r: 0 }, what + ': heads for it at the hunt radius');
+            const outside = await homingTurn(behavior, poiType, HUNT_RADIUS + 1, makePlayer(), flags);
+            assert.equal(outside.headedFor, undefined, what + ': not from beyond the hunt radius');
+        }
+    }
 
     // (c) A Phase Wraith still aggroes through the deepest shroud, from farther off
     // than any other enemy notices an unshrouded ship.

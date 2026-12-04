@@ -45,13 +45,6 @@ The idea has two parts:
 
 Open: what decides an offer's comms flag (the source, the template, the mission level, chance); whether an offer seen in comms can be accepted remotely or only shows where to go; where reach is anchored for a Star Central mission (the ship, the nearest starbase); and how optional Star Central missions sit beside its mandatory hails.
 ----
-Score:   45
-ID: shroudmarch-pjvx
-Created: 2026-12-04T10:21:11Z
-Updated: 2026-12-04T10:21:11Z
-
-Stealth also stops monsters marching on bases. MonsterAI and DerelictWardenAI head for a settlement or derelict within their aggro range x SETTLEMENT_HUNT_FACTOR, and that aggro range is the stealth-reduced one. With the threat shroud now at -4 to -6 (floor 0), a shrouded ship (or one sitting in star glare) switches off that march entirely, although the rule is about the monster and the base, not about noticing the ship. Open: whether the march should use the monster's own unreduced range, or whether a stealthy ship calming the sector is a welcome side effect.
-----
 Score:   40
 ID: fishing-ney9
 Created: 2026-12-04T07:51:14Z
@@ -89,3 +82,10 @@ Created: 2026-11-29T22:32:32Z
 Updated: 2026-11-29T22:32:32Z
 
 A few identifiers kept fantasy or old-mechanic names after the port: blink_ring, rift_jewel, chaos_circlet, energy_signet, SMITHS, eatPod, log_food, sage_* text keys, the hex field elevation and HEIGHTMAP_*. Their display names are already space-themed. Open: whether to rename them for consistency (needs a SAVE_VERSION bump for the item specials).
+----
+Score:   45
+ID: shroudmarch-pjvx
+Created: 2026-12-04T10:21:11Z
+Updated: 2026-12-04T15:14:09Z
+
+(Done) Stealth also stops monsters marching on bases. MonsterAI and DerelictWardenAI head for a settlement or derelict within their aggro range x SETTLEMENT_HUNT_FACTOR, and that aggro range is the stealth-reduced one. With the threat shroud now at -4 to -6 (floor 0), a shrouded ship (or one sitting in star glare) switches off that march entirely, although the rule is about the monster and the base, not about noticing the ship. Open: whether the march should use the monster's own unreduced range, or whether a stealthy ship calming the sector is a welcome side effect.

@@ -1169,14 +1169,18 @@ aggro chase → else hunt target → else chance(FAUNA_WANDER_CHANCE) wander
 ```
 aggro chase → else hunt target
 → else nearest settlement within MONSTER_LURK_RADIUS: wander (lurk)
-→ else within aggro × SETTLEMENT_HUNT_FACTOR: step toward it → else wander
+→ else within ownRange × SETTLEMENT_HUNT_FACTOR: step toward it → else wander
 ```
+
+ownRange is the enemy's aggroRange or detectRange as its def gives it (`EnemyAI.ownRange`;
+the radius is `EnemyAI.huntRadius`). The threat shroud and star glare lower only the
+aggro range that notices the ship, never this radius, here or for the warden below.
 
 ### DerelictWardenAI [D]
 ```
 aggro chase
 → else nearest derelict within DERELICT_PATROL_RADIUS: chance(DERELICT_PATROL_CHANCE) patrol around it
-→ else within aggro × SETTLEMENT_HUNT_FACTOR: step toward it
+→ else within ownRange × SETTLEMENT_HUNT_FACTOR: step toward it
 → else chance(GUARDIAN_WANDER_CHANCE) wander
 ```
 
@@ -1326,7 +1330,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | ALARM_RADIUS / HUNT_COLD_RADIUS | 2 / 3 | hexes | config.js; used in enemy_ai.js |
 | FAUNA_WANDER_CHANCE / WANDER_CHANCE / GUARDIAN_WANDER_CHANCE | 0.3 / 0.5 / 0.5 | | config.js; used in enemy_ai.js |
 | MONSTER_LURK_RADIUS / DERELICT_PATROL_RADIUS / DERELICT_PATROL_CHANCE | 2 / 2 / 0.3 | | config.js; used in enemy_ai.js |
-| SETTLEMENT_HUNT_FACTOR | 2 | × aggro | config.js; used in enemy_ai.js |
+| SETTLEMENT_HUNT_FACTOR | 2 | × the enemy's own range (no shroud, no glare) | config.js; used in enemy_ai.js |
 | KITE_FIRE_CHANCE | 0.5 | | config.js; used in enemy_ai.js |
 | KITE_MIN_DIST / KITE_MAX_DIST | 2 / 3 | hexes | config.js; used in ChaosAI.moveEnemyStep |
 | SWARM_ALLIES / SWARM_RADIUS / SWARM_WEIGHTS | 5 / 3 / 20, 10, 5, 5 | | config.js; used in ChaosAI swarm |

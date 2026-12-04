@@ -102,6 +102,20 @@ Done when: a check (in an existing test file or a new one listed in CLAUDE.md an
 ----
 Priority:   66
 Status: Done
+ID: shroudhunt-sdxr
+Created: 2026-12-04T15:14:08Z
+Updated: 2026-12-04T15:22:18Z
+
+Bug: stealth gear and star glare stop monsters marching on settlements. In enemy_ai.js, MonsterAI and DerelictWardenAI compute one aggro value (baseAggro reduced by the player's threat shroud, then by star glare) and use it twice: to notice the ship (tryAggroChase), and as the radius for heading to a settlement or back to a derelict (settle.dist <= aggro * SETTLEMENT_HUNT_FACTOR, derelict.dist <= aggro * SETTLEMENT_HUNT_FACTOR). So a ship with a tier 6 shroud, anywhere on the map, makes most monsters stop hunting settlements and wardens stop returning to their derelict.
+
+Fix: the shroud and star glare apply only to noticing the ship. The settlement / derelict radius uses the enemy's own range from its def (aggroRange || detectRange), with no shroud and no glare. Take that unreduced range from one method on EnemyAI so baseAggro and the hunt radius share it; do not repeat the def lookup. Noticing the ship is unchanged in every way.
+
+Update the root ONTOLOGY.md pseudocode for the monster and warden turns, and DECISIONS.md (a short record in that file's style).
+
+Done when: test/stealth.js has a check that a monster within its unreduced hunt radius of a settlement heads for it while the ship wears a tier 6 shroud and while the ship sits in a star, and the same for a warden and its derelict; the existing stealth checks still pass. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
+----
+Priority:   66
+Status: Done
 ID: clearmission-73mi
 Created: 2026-12-04T08:16:43Z
 Updated: 2026-12-04T09:00:43Z
