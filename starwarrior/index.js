@@ -3020,11 +3020,12 @@ function baseWhereText(from, poi) {
 const missionAnchorText = (from, offer) => baseWhereText(from, missionAnchorPoi(world, offer));
 
 // The parts an offer card and the mission panel share: name and level (marked
-// "tight" on a Courier), and the rewards (marked when a windfall boosted them).
+// with the def's tag, "tight" on a Courier), and the rewards (marked when a windfall boosted them).
 const missionTitleText = offer => say('mission_card_title', { mission: missionName(offer), level: offer.level });
 function missionTitleHtml(offer) {
-    const tight = MISSION_DEFS[offer.missionId].tight ? ` <span class="mc-tight">${say('mission_card_tight', {})}</span>` : '';
-    return `<span class="mc-name">${missionTitleText(offer)}</span>${tight}`;
+    const { tagKey } = MISSION_DEFS[offer.missionId];
+    const tag = tagKey ? ` <span class="mc-tag">${say(tagKey, {})}</span>` : '';
+    return `<span class="mc-name">${missionTitleText(offer)}</span>${tag}`;
 }
 function missionRewardsHtml(offer) {
     const rewards = missionRewards(offer);

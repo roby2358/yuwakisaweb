@@ -49,16 +49,22 @@ const TIMEOUT_BASE = 50;
 const TIGHT_TRAVEL_FACTOR = 2;         // Courier
 const TIGHT_BASE = 5;
 const TIGHT_CREDITS_FACTOR = 1.5;
+// The two timeouts a mission def may carry.
+const NORMAL_TIMEOUT = { travelFactor: TIMEOUT_TRAVEL_FACTOR, base: TIMEOUT_BASE };
+const TIGHT_TIMEOUT = { travelFactor: TIGHT_TRAVEL_FACTOR, base: TIGHT_BASE };
 
 const SLOT_STATE = { NONE: 'none', RANDOM: 'random', OFFER: 'offer' };
 // How long a slot lasts from the moment it enters a state.
 const SLOT_TURNS = { [SLOT_STATE.NONE]: NONE_TURNS, [SLOT_STATE.RANDOM]: RANDOM_TURNS, [SLOT_STATE.OFFER]: OFFER_TURNS };
 
 // ---- Mission data and template dispatch ----
-// MISSION_DEFS: id -> { id, nameKey, briefKey, goalKey, template, sources, params, tight }
+// MISSION_DEFS: id -> { id, nameKey, briefKey, goalKey, template, sources, params,
+//   timeout: { travelFactor, base }, creditsFactor, tagKey }
 // (briefKey: the offer card's brief, which takes {anchor}, the anchor base named;
 // goalKey: the mission panel's goal line, which takes {base}, the same name, and
-// the template's goalFacts).
+// the template's goalFacts; timeout: what missionTimeout multiplies the travel
+// turns by and adds; creditsFactor: what the reward credits are multiplied by;
+// tagKey: the text key of the tag beside the mission's name, null for none).
 // MISSION_TEMPLATES: template name -> {
 //   identify(ctx, def, poi, level): { anchor: {q, r}, anchorPoiId, needsSetup }, or
 //     null when the base `poi` has nothing to offer; changes nothing on the map
@@ -132,8 +138,8 @@ function missionTimeout(ctx, mission, source) {
     const cost = ctx.pathCost(source, mission.anchor);
     if (cost === undefined) throw new Error('no route from base ' + source.id + ' to the anchor of ' + mission.missionId);
     const travel = Math.ceil(cost / PLAYER_MP);
-    if (MISSION_DEFS[mission.missionId].tight) return TIGHT_TRAVEL_FACTOR * travel + TIGHT_BASE;
-    return TIMEOUT_TRAVEL_FACTOR * travel + TIMEOUT_BASE;
+    const { travelFactor, base } = MISSION_DEFS[mission.missionId].timeout;
+    return travelFactor * travel + base;
 }
 
 const BASE_POI_TYPES = [POI.STARBASE, POI.OUTPOST];
@@ -254,11 +260,14 @@ MISSION_TEMPLATES.clear = {
     },
 };
 
-MISSION_DEFS.clean = { id: 'clean', nameKey: 'mission_clean', briefKey: 'mission_brief_clean', goalKey: 'mission_goal_clean', template: 'clear', sources: BASE_POI_TYPES, tight: false,
+MISSION_DEFS.clean = { id: 'clean', nameKey: 'mission_clean', briefKey: 'mission_brief_clean', goalKey: 'mission_goal_clean', template: 'clear', sources: BASE_POI_TYPES,
+    timeout: NORMAL_TIMEOUT, creditsFactor: 1, tagKey: null,
     params: { filter: CLEAR_FILTERS.shattered, radius: CLEAN_RADIUS, anchors: BASE_POI_TYPES } };
-MISSION_DEFS.relieve = { id: 'relieve', nameKey: 'mission_relieve', briefKey: 'mission_brief_relieve', goalKey: 'mission_goal_relieve', template: 'clear', sources: BASE_POI_TYPES, tight: false,
+MISSION_DEFS.relieve = { id: 'relieve', nameKey: 'mission_relieve', briefKey: 'mission_brief_relieve', goalKey: 'mission_goal_relieve', template: 'clear', sources: BASE_POI_TYPES,
+    timeout: NORMAL_TIMEOUT, creditsFactor: 1, tagKey: null,
     params: { filter: CLEAR_FILTERS.enemies, radius: RELIEVE_RADIUS, anchors: BASE_POI_TYPES } };
-MISSION_DEFS.cull = { id: 'cull', nameKey: 'mission_cull', briefKey: 'mission_brief_cull', goalKey: 'mission_goal_cull', template: 'clear', sources: [POI.OUTPOST], tight: false,
+MISSION_DEFS.cull = { id: 'cull', nameKey: 'mission_cull', briefKey: 'mission_brief_cull', goalKey: 'mission_goal_cull', template: 'clear', sources: [POI.OUTPOST],
+    timeout: NORMAL_TIMEOUT, creditsFactor: 1, tagKey: null,
     params: { filter: CLEAR_FILTERS.peakFauna, radius: CULL_RADIUS, anchors: [POI.OUTPOST] } };
 
 // ---- Haul template (missions/ONTOLOGY.md §4 "Haul template") ----
@@ -287,8 +296,10 @@ MISSION_TEMPLATES.haul = {
     goalFacts(ctx, mission) { return {}; },
 };
 
-MISSION_DEFS.deliver = { id: 'deliver', nameKey: 'mission_deliver', briefKey: 'mission_brief_deliver', goalKey: 'mission_goal_deliver', template: 'haul', sources: BASE_POI_TYPES, tight: false, params: {} };
-MISSION_DEFS.courier = { ...MISSION_DEFS.deliver, id: 'courier', nameKey: 'mission_courier', briefKey: 'mission_brief_courier', tight: true };
+MISSION_DEFS.deliver = { id: 'deliver', nameKey: 'mission_deliver', briefKey: 'mission_brief_deliver', goalKey: 'mission_goal_deliver', template: 'haul', sources: BASE_POI_TYPES,
+    timeout: NORMAL_TIMEOUT, creditsFactor: 1, tagKey: null, params: {} };
+MISSION_DEFS.courier = { ...MISSION_DEFS.deliver, id: 'courier', nameKey: 'mission_courier', briefKey: 'mission_brief_courier',
+    timeout: TIGHT_TIMEOUT, creditsFactor: TIGHT_CREDITS_FACTOR, tagKey: 'mission_card_tight' };
 
 const missionName = mission => say(MISSION_DEFS[mission.missionId].nameKey, {});
 
@@ -302,10 +313,10 @@ const missionSourcePoi = (world, mission) => world.poiById(mission.sourcePoiId);
 const missionRefusalText = (why, offer) => say(why, textVarsFrom(why, offer));
 
 // What a mission or an offer pays on completion, at its reward level:
-// { credits, reputation, sp, xenotechChance }. A tight mission pays more credits.
+// { credits, reputation, sp, xenotechChance }. The def's creditsFactor scales the credits.
 function missionRewards(offer) {
     const L = offer.rewardLevel;
-    const creditsFactor = MISSION_DEFS[offer.missionId].tight ? TIGHT_CREDITS_FACTOR : 1;
+    const { creditsFactor } = MISSION_DEFS[offer.missionId];
     return {
         credits: Math.round(MISSION_CURVES.rewardCredits(L) * creditsFactor),
         reputation: MISSION_CURVES.rewardReputation(L),

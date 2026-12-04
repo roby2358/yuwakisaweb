@@ -163,6 +163,20 @@ Done when: node test/missions.js covers identify returning a base within reach a
 ----
 Priority:   63
 Status: Done
+ID: tightparams-ttjz
+Created: 2026-12-04T15:14:08Z
+Updated: 2026-12-04T15:37:08Z
+
+Tidy: replace the boolean tight on mission definitions with parameters, so nothing branches on it. Today MISSION_DEFS entries carry tight: true/false and three places test it: missionTimeout (TIGHT_TRAVEL_FACTOR * travel + TIGHT_BASE versus the normal factors), missionRewards (TIGHT_CREDITS_FACTOR versus 1) and missionTitleHtml in index.js (the "tight" tag on the card).
+
+Settled design: each def carries the values themselves. A timeout entry { travelFactor, base } and a creditsFactor, set from the existing named constants (the normal pair and 1 for Clean, Relieve, Cull and Deliver; the tight pair and TIGHT_CREDITS_FACTOR for Courier), and a tagKey: the text key of the card tag ('mission_card_tight' for Courier, null for the rest). missionTimeout and missionRewards read the def's values with no conditional; the card shows the tag when tagKey is set. Remove the tight field. Behaviour, numbers and what the player sees are unchanged, and the save shape is unchanged (defs are not saved), so do not bump SAVE_VERSION.
+
+Update missions/ONTOLOGY.md where MissionDef lists tight, and CLAUDE.md if it names the field.
+
+Done when: rg "\.tight" finds nothing in missions/missions.js or index.js, and test/missions.js still shows Courier's timeout and credits differing from Deliver's by the same amounts as before. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
+----
+Priority:   63
+Status: Done
 ID: textsweep-jydm
 Created: 2026-12-04T08:38:02Z
 Updated: 2026-12-04T08:43:06Z

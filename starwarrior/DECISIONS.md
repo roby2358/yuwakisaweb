@@ -993,6 +993,20 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — Mission defs carry their timeout, credits factor and tag; tight is gone
+
+Each `MISSION_DEFS` entry had a boolean `tight`, tested in three places: `missionTimeout`,
+`missionRewards` and the card title in index.js. Each def now carries the values
+themselves: `timeout` (`{ travelFactor, base }`, one of the two shared pairs
+`NORMAL_TIMEOUT` and `TIGHT_TIMEOUT`, built from the existing constants), `creditsFactor`
+(1, or `TIGHT_CREDITS_FACTOR`) and `tagKey` (the text key of the tag beside the name,
+`'mission_card_tight'` for Courier and null for the rest). The three readers take the def's
+values with no branch, so a later mission with its own timeout or pay is a def, not a new
+condition. The tag's CSS class `mc-tight` became `mc-tag`. Numbers, wording and what the
+player sees are unchanged, and defs are not saved, so SAVE_VERSION stays. `test/missions.js`
+checks each def's three values and that a set `tagKey` is a real text key, which
+`test/text.js` cannot find since it is not a literal `say()` key.
+
 ### 2026-12-04 — The active mission no longer carries acceptedTurn
 
 `Missions.accept` wrote `acceptedTurn` onto the active mission and nothing read it: the

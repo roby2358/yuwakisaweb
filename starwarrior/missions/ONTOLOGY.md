@@ -102,7 +102,9 @@ No `progress` is needed yet: all five goals are conditions on the world or on wh
 | template | 'clear' \| 'haul'. Dispatches identify, setup and goal. |
 | sources | POI types that may offer it. |
 | params | Clear: `filter` (an entry of `CLEAR_FILTERS`: `shattered`, `enemies`, `peakFauna`), `radius`, `anchors` (the POI types it may be anchored on). Haul: none. |
-| tight | bool. Courier only. |
+| timeout | `{ travelFactor, base }`: the timeout is travelFactor × travel + base. The normal pair (`NORMAL_TIMEOUT`: TIMEOUT_TRAVEL_FACTOR, TIMEOUT_BASE) for all but Courier, which has the tight pair (`TIGHT_TIMEOUT`: TIGHT_TRAVEL_FACTOR, TIGHT_BASE). |
+| creditsFactor | Multiplies the reward credits. 1 for all but Courier (TIGHT_CREDITS_FACTOR). |
+| tagKey | Text key of the tag beside the name on the card and the mission panel, or null for none. `'mission_card_tight'` for Courier, null for the rest. |
 
 ### Derived
 
@@ -330,8 +332,7 @@ throws.
 
 ```
 travel = ceil(pathCost(source → anchor) / PLAYER_MP)        # movement cost of the best route; 0 at the source
-timeout = def.tight ? TIGHT_TRAVEL_FACTOR × travel + TIGHT_BASE
-                    : TIMEOUT_TRAVEL_FACTOR × travel + TIMEOUT_BASE
+timeout = def.timeout.travelFactor × travel + def.timeout.base   # the normal pair, or Courier's tight pair
 ```
 
 `missionTimeout(ctx, mission, source)` returns the turns; accept calls it. `pathCost` is the
@@ -349,7 +350,7 @@ called after every player action (move, shot, skill) and on turn advance, before
 
 ```
 L = active.rewardLevel
-credits    += rewardCredits(L) × (def.tight ? TIGHT_CREDITS_FACTOR : 1)
+credits    += rewardCredits(L) × def.creditsFactor                # 1, or Courier's TIGHT_CREDITS_FACTOR
 reputation += rewardReputation(L)
 sp         += rewardSP(L)
 if chance(rewardXenotechChance(L)): one xenotech item to the inventory
@@ -360,7 +361,7 @@ Rewards are paid where the goal is met; there is no trip back to the source. The
 own settlement reward still fires for restoring terrain or killing a monster near a base,
 so a Clean, Relieve or Cull near a base can pay twice. That is intended.
 In code: `Missions.complete()` returns `{ mission, credits, reputation, sp, item }` for
-the reward dialog to show. The tight credits are rounded to a whole number, and mission credits
+the reward dialog to show. The scaled credits are rounded to a whole number, and mission credits
 count toward the score's credits collected. The item is any xenotech item
 (`rollXenotechItem()`), announced by the game's own found-item log line.
 
@@ -486,7 +487,7 @@ All of these are first guesses. Playtest, then halve or double.
 
 Name and level; the brief, with the anchor base named; distance and direction to the
 anchor; the timeout in turns; the rewards, marked when a windfall has boosted them; the
-reputation an abandon would cost; "tight" on a Courier; on a locked offer, the reputation
+reputation an abandon would cost; the def's tag beside the name ("tight" on a Courier); on a locked offer, the reputation
 level it needs. Never the slot's expiration.
 
 Built. `missionRewards(offer)` gives the card and `complete()` the same rewards, and
@@ -545,7 +546,7 @@ offer panel and a log line.
 
 ## §8 Checks
 
-- `test/missions.js` (Node, DOM-free). Built: slot dealing at new game, rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; the template dispatch; toJSON/fromJSON round trip; for Clean, Relieve and Cull against a generated world, identify (an existing target, a setup plan, nothing where there is no room, the map unchanged), setup (hex count, threat sum, shatter bookkeeping) and goalMet (restored, killed, lured out); for Deliver and Courier, identify (a base within reach and never the source, nothing at levels 0 and 1), goalMet (only on the anchor hex) and the timeout of a normal and a tight mission over a lane of known cost and for an anchor at the source; for the lifecycle, a base's slots resolved (levels, missions by base type, no shared mission and anchor, 'none' where nothing is left to offer, the map unchanged), the accept rules (not docked, already active, a level above the ship's, a withdrawn offer, setup and timeout on accept), completion paying every row of the table at the reward level (tight credits, the xenotech chance), and an abandon and a timeout costing the real level's reputation, never past the floor, with the map unchanged.
+- `test/missions.js` (Node, DOM-free). Built: slot dealing at new game, rolling and expiry; offerLevels at −1, 0, mid and top; which of those can be accepted; reputationLevel against the thresholds and the floor; the curve table above; the windfall distribution over many draws; the template dispatch; each def's timeout, credits factor and tag key (Courier's the tight ones, a set tag key a real text key); toJSON/fromJSON round trip; for Clean, Relieve and Cull against a generated world, identify (an existing target, a setup plan, nothing where there is no room, the map unchanged), setup (hex count, threat sum, shatter bookkeeping) and goalMet (restored, killed, lured out); for Deliver and Courier, identify (a base within reach and never the source, nothing at levels 0 and 1), goalMet (only on the anchor hex) and the timeout of a normal and a tight mission over a lane of known cost and for an anchor at the source; for the lifecycle, a base's slots resolved (levels, missions by base type, no shared mission and anchor, 'none' where nothing is left to offer, the map unchanged), the accept rules (not docked, already active, a level above the ship's, a withdrawn offer, setup and timeout on accept), completion paying every row of the table at the reward level (tight credits, the xenotech chance), and an abandon and a timeout costing the real level's reputation, never past the floor, with the map unchanged.
 - `test/smoke.js`. Built: the save and load comparison includes `missions`; `missionCtx.pathCost` agrees with the ship's move cost; a delivery completed by a real move, a mission lapsing on turn advance, save and load with a mission active, an abandon. The offer panel opened through the Missions button of a starbase and of an outpost: a card per offer with its fields, Accept disabled on a locked offer with the level it needs, an accept that closes the panel and logs, Accept disabled on every card while a mission is active, and a withdrawn offer said on the panel with the list redrawn. The mission panel opened by its button and by J with no mission (it says so, and shows the standing) and with a Relieve active (every line, the count falling as an enemy goes, Abandon disabled outside the player phase, the confirmation declined and then confirmed); the marker drawn once on the map and once on the world map while a mission is active and not after; the reward dialog of a delivery (gains, standing, the level rise, kept when a level-up dialog opens over it, closed by OK); the lapse dialog on turn advance, closed by OK. Unbuilt: the smoke run does not complete a clear mission in play (`test/missions.js` checks the clear goals against a generated world).
 - `test/text.js` covers the new keys through its existing sweep.
 

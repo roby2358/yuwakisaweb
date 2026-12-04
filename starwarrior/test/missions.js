@@ -515,8 +515,10 @@ for (const def of hauls) {
     assert.equal(missionTemplate(def.id), haul);
     assert.deepEqual(plain(def.sources), [POI.STARBASE, POI.OUTPOST]);
 }
-assert.deepEqual([deliver.tight, courier.tight], [false, true], 'Courier is the tight one');
-assert.deepEqual(plain({ ...courier, id: deliver.id, nameKey: deliver.nameKey, briefKey: deliver.briefKey, tight: deliver.tight }), plain(deliver), 'Courier is Deliver but for its name, brief and tight');
+assert.deepEqual(plain([deliver.timeout, deliver.creditsFactor, deliver.tagKey]), [{ travelFactor: 10, base: 50 }, 1, null], 'Deliver has the normal timeout, pay and no tag');
+assert.deepEqual(plain([courier.timeout, courier.creditsFactor, courier.tagKey]), [{ travelFactor: 2, base: 5 }, 1.5, 'mission_card_tight'], 'Courier is the tight one');
+for (const def of [clean, relieve, cull]) assert.deepEqual(plain([def.timeout, def.creditsFactor, def.tagKey]), plain([deliver.timeout, deliver.creditsFactor, deliver.tagKey]), def.id + ' is not tight');
+assert.deepEqual(plain({ ...courier, id: deliver.id, nameKey: deliver.nameKey, briefKey: deliver.briefKey, timeout: deliver.timeout, creditsFactor: deliver.creditsFactor, tagKey: deliver.tagKey }), plain(deliver), 'Courier is Deliver but for its name, brief, timeout, credits factor and tag');
 
 // ---- identify: another base within reach, never the source; nothing at levels 0 and 1 ----
 const dropoffsFrom = (source, level) => bases.filter(base =>
@@ -631,6 +633,8 @@ const makeRandom = slots => slots.forEach(slot => { slot.state = SLOT_STATE.RAND
 
 // Every mission has a name in the text table.
 for (const def of Object.values(MISSION_DEFS)) assert.ok(say(def.nameKey, {}), def.id + ' has no name');
+// A def's tag key is not a literal say() key test/text.js can find: say() throws on a missing one.
+for (const def of Object.values(MISSION_DEFS).filter(d => d.tagKey !== null)) assert.equal(say(def.tagKey, {}), 'tight', def.id + ' tag');
 
 // ---- Resolving a base's slots ----
 // A new ship (reputation level 0) is offered levels 0 and 1, which reach no
