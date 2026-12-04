@@ -100,6 +100,18 @@ Fix: GameWorld keeps a nextPoiId counter; every place that creates a POI takes i
 
 Done when: a check (in an existing test file or a new one listed in CLAUDE.md and README.md) creates POIs, removes one, creates another and finds every id distinct, including after a toJSON/fromJSON round trip; every node test/*.js check passes.
 ----
+Priority:   63
+Status: Done
+ID: textsweep-jydm
+Created: 2026-12-04T08:38:02Z
+Updated: 2026-12-04T08:43:06Z
+
+test/text.js checks that every literal say() key used in index.js, actions.js and enemy_ai.js exists in the TEXT table, but it does not read missions/missions.js. Mission code is about to call say() from that file.
+
+Fix: add missions/missions.js to the list of files test/text.js sweeps for literal say() keys, and update the description of that check in CLAUDE.md (the text.js line in the module graph) and README.md if they name the files.
+
+Done when: node test/text.js passes, and temporarily adding a say('no_such_key', {}) call to missions/missions.js makes it fail (remove the call again afterwards).
+----
 Priority:   60
 Status: Done
 ID: docsync-vxj6

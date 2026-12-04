@@ -2,7 +2,7 @@
 // variants, every variant of an entry uses the same placeholders, the keys are
 // unique, and say() fails fast on a missing key, an unfilled placeholder or an
 // unused var, and that every item special's line fills from the item. Also
-// checks that every say('key') named in index.js / actions.js / enemy_ai.js
+// checks that every say('key') named in index.js / actions.js / enemy_ai.js / missions/missions.js
 // exists, that every key-shaped literal there is a TEXT key, and that every
 // TEXT key is reachable. Run: node test/text.js
 'use strict';
@@ -78,7 +78,8 @@ for (const [key, entry] of Object.entries(TEXT)) {
 assert.equal((say('maw_hungers', {}).match(/<p>/g) || []).length, 2);
 
 // Every literal key the game passes to say() exists.
-for (const file of ['index.js', 'actions.js', 'enemy_ai.js']) {
+const GAME_FILES = ['index.js', 'actions.js', 'enemy_ai.js', 'missions/missions.js'];
+for (const file of GAME_FILES) {
     const code = fs.readFileSync(path.join(ROOT, file), 'utf8');
     for (const m of code.matchAll(/say\(([^()]*?),/g)) {
         for (const k of m[1].matchAll(/(?<!=== ?)'(\w+)'(?! *\+)/g)) assert.ok(k[1] in TEXT, file + ': say() names missing key ' + k[1]);
@@ -91,7 +92,6 @@ for (const file of ['index.js', 'actions.js', 'enemy_ai.js']) {
 // just the ones passed straight to say(). Item specials, item ids and skill ids
 // share some prefixes but are not text; a literal ending in _ is the stem of a
 // dynamic key and must be listed in DYNAMIC_STEMS.
-const GAME_FILES = ['index.js', 'actions.js', 'enemy_ai.js'];
 const DYNAMIC_STEMS = new Set(['stat_']);   // say('stat_' + s) over the four stats (index.js)
 const itemSpecials = new Set([...STANDARD_ITEMS, ...POINTBLANK_EFFECTS, ...LONGRANGE_EFFECTS, ...ARMOR_EFFECTS, ...PASSIVE_EFFECTS]
     .map(i => i.special).filter(Boolean));

@@ -35,18 +35,6 @@ Do:
 
 Done when: node test/missions.js covers identify returning a base within reach and never the source, identify returning nothing at level 0 and 1, goalMet true only on the anchor hex, and the timeout values for a normal and a tight mission over a known route and for an anchor at the source (travel 0). All other node test/*.js checks still pass.
 ----
-Priority:   63
-Status: ToDo
-ID: textsweep-jydm
-Created: 2026-12-04T08:38:02Z
-Updated: 2026-12-04T08:38:02Z
-
-test/text.js checks that every literal say() key used in index.js, actions.js and enemy_ai.js exists in the TEXT table, but it does not read missions/missions.js. Mission code is about to call say() from that file.
-
-Fix: add missions/missions.js to the list of files test/text.js sweeps for literal say() keys, and update the description of that check in CLAUDE.md (the text.js line in the module graph) and README.md if they name the files.
-
-Done when: node test/text.js passes, and temporarily adding a say('no_such_key', {}) call to missions/missions.js makes it fail (remove the call again afterwards).
-----
 Priority:   62
 Status: ToDo
 ID: missionflow-brzc
