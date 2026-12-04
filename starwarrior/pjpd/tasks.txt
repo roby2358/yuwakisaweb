@@ -1,17 +1,3 @@
-Priority:   59
-Status: ToDo
-ID: docscatchup-yh9h
-Created: 2026-12-04T15:14:09Z
-Updated: 2026-12-04T15:14:09Z
-
-Documents only; no code changes.
-
-1. DECISIONS.md: give stealth gear a numbered decision (the next free D-number), in that file's style, in place of or pointing from its existing record. The user's calls: threat shroud on armor and on devices in tiers 4, 5 and 6, far stronger than the source game; armor and device do not stack, the larger applies; the reduced range floors at 0 with no cap, so a ship can slip past unnoticed even adjacent; star glare adds on top; a Phase Wraith still sees the ship. Also record, as the build's own rules still open to change, that opening fire within ALERT_RADIUS cancels the shroud and that chaos enemies attack only inside their aggro range. Check each statement against config.js, player.js and enemy_ai.js before writing it.
-
-2. missions/MISSIONS.md (the design discussion): revise it so it agrees with what was built, keeping its voice and structure. Known departures: rewards and a lapse show in a dialog owed to the player, not a panel or a hail; Clean's setup scales with level (hexes and chaos budget) instead of a fixed 5 hexes and one chaos unit; Deliver's dropoff is a starbase or outpost only, with no cargo item and no progress record; Cull counts a single matching creature as a target; two offers at one base may not share a mission and an anchor; the HUD has no skill point readout; the field is missionId, not templateId. Also bring it up to date with the current code on: the card no longer marks a windfall, and the xenotech reward is rolled when the offer is made and shown as included or not shown at all. Read missions/missions.js and the mission parts of index.js and fix any other statement about the first version that the code contradicts. Leave the sections about later features (Hunt, Explore, Escort, Intercept, modifiers, hermitage, derelict and Star Central sources, mandatory missions) as plans.
-
-Done when: every statement in missions/MISSIONS.md about the first version matches the code, DECISIONS.md has the numbered stealth decision, and git diff shows only .md files changed. Done when also: every check passes: node test/scripts.js, fx, skilllibrary, text, creatures, skillformulas, rend, glyphs, world, missions, stealth, smoke, and node test/smoke.js 2 3.
-----
 Priority:   48
 Status: ToDo
 ID: missionsmoke-5cjx

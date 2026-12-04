@@ -445,6 +445,51 @@ panel on purpose.
     player-damage rule, Numbers) and DYNAMICS (evade lines, skill groups, skill table) were
     updated.
 
+### D-53 Stealth gear: a threat shroud deep enough to pass unnoticed — *Decided*
+A threat shroud lowers every enemy's aggro range against the wearer. It comes in three
+tiers, 4, 5 and 6 hexes (`THREAT_SHROUD_EFFECTS`, at item values 3, 4 and 5), and can roll
+on armor and on devices. Worn on both, the two do not stack: the larger applies
+(`Player.threatShroud()`). The reduced range floors at 0 and nothing caps the reduction,
+so at 0 an enemy never notices the ship, even adjacent: it does not move on the ship,
+raise the alarm or attack. Star glare adds on top, a further STAR_STEALTH (2) for a ship
+on a star hex, with the same floor. A Phase Wraith still sees the ship: its aggro range
+of 30 leaves 24 under the deepest shroud, and only star glare hides the ship from it.
+- **Alternatives:** keep the source game's shroud (one device passive, −2, floor 1); let
+  armor and device add up; a floor of 1, so an adjacent enemy always notices; a cap on
+  the total reduction; a shroud that hides the ship from Phase Wraiths too.
+- **Why:** the user's calls. Stealth is meant to be a build of its own, far stronger than
+  in Warrior, and slipping past almost anything is a way of breaking the game that the
+  design wants. With the larger applying, one shroud is the whole of it and a second adds
+  nothing, so the other slot stays free. The wraith is the one enemy a shroud does not
+  answer.
+- **The build's own rules, still open to change:** two things followed from a range of 0
+  and were settled while building, not by the user.
+  - Opening fire cancels the shroud nearby. While combatAlerted (any attack or skill this
+    turn), an enemy within ALERT_RADIUS (5) uses its full range, with neither shroud nor
+    glare (`EnemyAI.seesThroughStealth`). The rule already cancelled glare; without it a
+    shrouded ship could shoot at long range and never be answered.
+  - Chaos enemies attack only inside their aggro range. ChaosAI used to attack whenever
+    it had a shot, so an unnoticed ship beside a chaos enemy would still have been hit;
+    its attack is now gated on aggro, as the fauna chase always was. Star glare therefore
+    also stops shots from chaos enemies whose reduced range the ship is outside. Return
+    fire to the player's point-blank shot is not an aggro check and still lands.
+- **Evidence:** Measured by: `node test/stealth.js` → the tiers in both pools, the floor
+  of 0, the larger of armor and device, glare on top, an unnoticed adjacent ship not
+  attacked (four chaos types and a fauna), full range for an alerted enemy within ALERT_RADIUS and not
+  one hex beyond, and a wraith finding and striking a ship under the deepest shroud. The
+  tier sizes and item values are not playtested.
+- **History:**
+  - 2026-12-04: decided and built; see the record "Stealth gear: threat_shroud in tiers
+    of 4, 5 and 6, on armor and devices" for the code changes. SAVE_VERSION 7 to 8.
+  - 2026-12-04: the shroud and the glare no longer shrink the radius from which a monster
+    heads for a settlement or a warden for its derelict (`EnemyAI.huntRadius`); see the
+    record of that day.
+  - 2026-12-04: ChaosAI takes star glare through `EnemyAI.starModifiedAggro`, as the
+    other three AI classes do, in place of its own copy. `EnemyAI.starGlare(def)` gives
+    what glare takes off: STAR_STEALTH, and everything from a teleporter, so a Phase
+    Wraith still loses a ship in a star entirely. No rule changed.
+  - 2026-12-04: given this number; it had been a record only.
+
 ### D-13 All randomness goes through Rando — *Decided*
 Every random draw in the files index.html loads goes through a `Rando` method: percent rolls
 use `Rando.bool(p / 100)`, fixed chances `Rando.bool(c)`, continuous values `Rando.float`,
@@ -998,6 +1043,27 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-04 — Stealth gear numbered D-53; MISSIONS.md brought into line with the build
+
+Documents only. Stealth gear was a record and is now also D-53, which separates the user's
+calls (the tiers, armor and devices, the larger applies, a floor of 0 with no cap, glare
+on top, the Phase Wraith exception) from the two rules the build settled, which stay open
+to change (opening fire within ALERT_RADIUS cancels the shroud; chaos enemies attack only
+inside their aggro range).
+
+`missions/MISSIONS.md`, the design discussion, said several things about the first version
+that the build did otherwise. It now says what was built: the reward and a lapse are shown
+in a dialog owed to the player, not a panel or a hail; Clean's setup scales with level;
+Deliver's dropoff is a starbase or outpost, with no cargo item and no progress record; Cull
+is a live check in which one matching creature is a target; two offers at one base may not
+share a mission and an anchor; the card does not mark a windfall, and shows a xenotech
+item as included or not at all; the HUD has no skill point readout; the field is
+`missionId`. Its sections on later missions, channels and modifiers are unchanged, and its
+"Still to decide" lists are kept as they stood.
+
+ONTOLOGY's information limits name `EnemyAI.starModifiedAggro` and `starGlare`, the one
+place star glare is applied since ChaosAI gave up its own copy.
+
 ### 2026-12-04 — The xenotech reward is rolled with the offer and shown, not its odds
 
 The offer card used to read "{chance}% xenotech chance" and the roll was made on completion. Now `workOutOffer` rolls once, `Rando.bool(rewardXenotechChance(rewardLevel))`, and the offer keeps `xenotech` (true / false); the accepted mission carries it. The card and the mission panel end the rewards line with "and a xenotech item" when it is true (`mission_card_rewards_item`) and say nothing of xenotech when it is false. On completion the ship gets a rolled item exactly when the mission carries one; which item is still rolled at completion. The curve and its numbers are unchanged, and a windfall still raises the odds, since the roll uses the reward level.
@@ -1090,6 +1156,8 @@ unchanged. No save change. `node test/stealth.js` checks a monster and a warden 
 hunt radius, and one hex beyond it, against a tier 6 shroud, a ship in a star and both.
 
 ### 2026-12-04 — Stealth gear: threat_shroud in tiers of 4, 5 and 6, on armor and devices
+
+The decision is D-53; this record holds the code changes.
 
 threat_shroud was one device passive lowering enemy aggro range by 2, floor 1. It is now
 `THREAT_SHROUD_EFFECTS`, three rows carrying `shroudReduction` 4 / 5 / 6 at values

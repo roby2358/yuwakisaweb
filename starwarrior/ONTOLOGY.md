@@ -1115,7 +1115,8 @@ monster → MonsterAI, derelict-warden → DerelictWardenAI, anything else → C
   (`player.threatShroud()`: the largest shroudReduction among equipped threat_shroud
   items, 4, 5 or 6; armor and device do not stack), floor 0. Star glare adds on top: the
   player on a star hex lowers it by a further STAR_STEALTH (floor 0), and Phase Wraiths
-  lose aggro entirely.
+  lose aggro entirely. Every AI class applies it through `EnemyAI.starModifiedAggro`;
+  `starGlare(def)` is what it takes off (STAR_STEALTH, or everything from a teleporter).
 - At aggro range 0 an enemy never notices the ship, even adjacent: it does not move on
   the ship, raise the alarm or fire. An enemy that has not noticed the ship does not
   attack it on its turn (ChaosAI's attack is gated on aggro, as the fauna chase is).

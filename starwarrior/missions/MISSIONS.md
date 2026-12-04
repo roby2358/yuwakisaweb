@@ -1,13 +1,13 @@
 # MISSIONS.md
 
-The design discussion for Star Warrior's mission system: every mission type considered, how the pieces fit, and what is still open. `ONTOLOGY.md` in this directory is the implementation reference for the first version; where the two differ, build from that one. The first version (the "First version" section below) is built; everything else here is discussion of missions that do not exist in the game yet, and the "Still to decide" lists are kept as they stood during the design.
+The design discussion for Star Warrior's mission system: every mission type considered, how the pieces fit, and what is still open. `ONTOLOGY.md` in this directory is the implementation reference for the first version; where the two differ, build from that one. The first version (the "First version" section below) is built, and where a later section speaks of it, that section says what was built. Everything else here is discussion of missions that do not exist in the game yet, and the "Still to decide" lists are kept as they stood during the design.
 
 ## First version
 
 Decided on 2026-12-04:
 
 - **Scope.** The Clear and Haul templates (Clean, Relieve, Cull, Deliver, Courier), offers at starbases and outposts, the offer panel and the active mission panel, reputation, and rewards with windfalls. Hermitages, derelict logs, hails and mandatory missions, Bounty, Scout and the other modifiers come after.
-- **Rewards are paid on the spot**, in a panel, when the goal is met.
+- **Rewards are paid on the spot**, when the goal is met, and shown in a dialog. The dialog is owed to the player: it opens as soon as it is the player's turn with no other dialog up, so a mission that ends under another dialog or as the turn advances shows its reward a moment later. A lapse is told the same way.
 - **Mission level and reputation level are one scale**, 0 to 10. A ship is offered missions at its reputation level and one either side, so it sees most of what is around its standing and has a reason to raise it.
 - **The level above is shown but locked.** An offer one level over the ship's reputation cannot be accepted until the ship gets there.
 - **Luring is fair.** Drawing a Relieve's or Cull's enemies out of the area completes it.
@@ -38,8 +38,8 @@ A mission is a template made concrete: a template, a level, an anchor point and 
 
 | Mission | Group | What the player does | Builds on | New machinery |
 |---|---|---|---|---|
-| Deliver | Go somewhere | Carry cargo from one POI to another | POIs, inventory | A cargo item, a destination check |
-| Courier | Go somewhere | Deliver on a short timeout | Deliver, turn counter | Nothing beyond Deliver: a tight value for the timeout every mission has |
+| Deliver | Go somewhere | Carry cargo from one base to another starbase or outpost | Starbases, outposts | A destination check. As built there is no cargo item: the cargo is implied by the active mission |
+| Courier | Go somewhere | Deliver on a short timeout, for more credits | Deliver, turn counter | Nothing beyond Deliver: a tight value for the timeout every mission has, and a factor on the credits |
 | Resupply | Go somewhere | Carry supplies to a cut-off starbase or outpost before its timeout, possibly through enemies on the route | Deliver, starbases, outposts | Nothing beyond Deliver, unless the route is seeded with enemies |
 | Scout | Go somewhere | Reveal a patch of fog, or reach a marked hex and return | Fog, `revealed` | A marked hex or area |
 | Survey | Go somewhere | End a turn on each of several marked hexes (stars, wreckage, fractures) | Terrain, End Turn | Several marked hexes |
@@ -49,10 +49,10 @@ A mission is a template made concrete: a template, a level, an anchor point and 
 | Evacuate | Interact | Reach a threatened outpost, take its people aboard and carry them to a safe base | Outposts, Deliver | Passengers as cargo picked up at one POI and dropped at another |
 | Seal | Interact | Close a particular rift | Rifts, `riftsClosed` | A target rift |
 | Repair | Interact | Carry a part to a marked hex, where it becomes a working platform | Platforms, Deliver | A marked hex that turns into a platform |
-| Clean | Interact | Leave no shattered hexes within range of a point, which usually means dealing with the chaos unit making them | Shattered terrain, Restore, chaos enemies | A check for shattered hexes in an area |
+| Clean | Interact | Leave no shattered hexes within range of a base, which usually means dealing with the chaos units making them | Shattered terrain, Restore, chaos enemies | A check for shattered hexes in an area |
 | Defeat | Fight | Destroy N enemies of a kind | Fauna tiers, chaos types | A kill counter |
 | Bounty | Fight | Destroy one named creature, a tougher variant of a fauna tier | Fauna tiers | A named, marked enemy |
-| Cull | Fight | Thin a specific fauna tier near an outpost | Fauna tiers, outposts | A kill counter tied to an area |
+| Cull | Fight | Leave no fauna of the mission's peak tier or above around an outpost | Fauna tiers, outposts | A check for such fauna in an area. As built it is a live check like Relieve's, not a kill counter |
 | Defend | Fight | Hold a POI for N turns while packs spawn toward it | Pack spawns, POIs | Spawns aimed at a POI, a POI that can fall |
 | Relieve | Fight | Travel to a besieged starbase or outpost and leave no enemies within range of it | Pack spawns, starbases, outposts | A check for enemies in an area |
 | Intercept | Fight | Stop something heading for a starbase before it arrives | Enemy AI, starbases | An enemy with a destination |
@@ -86,14 +86,16 @@ Reach is a ceiling on the target's distance, measured from the giver. A mission 
 | Mission | Reach limits |
 |---|---|
 | Deliver, Courier, Resupply, Repair | Distance from the giver to the destination |
-| Relieve, Evacuate | Distance from the giver to the POI in trouble |
+| Clean, Relieve, Evacuate | Distance from the giver to the POI in trouble |
 | Scout, Survey | Distance to the marked hex or hexes |
 | Collect, Salvage, Rescue | Distance to the thing to be picked up |
 | Seal | Distance to the target rift |
-| Defeat, Bounty, Cull, Intercept | Distance to where the targets are |
+| Defeat, Bounty, Cull, Intercept | Distance to where the targets are (for Cull, the outpost they are around) |
 | Escort | Length of the escorted route |
 | Run silent | Distance from start to finish |
 | Defend, Restricted loadout | Nothing: the fight is at or near the giver, so these need another dial |
+
+In the first version every mission is anchored on a starbase or outpost, and reach at levels 0 and 1 is shorter than the distance between two POIs. So a level 0 or 1 Clean, Relieve or Cull is about the giver itself, and Deliver and Courier are not offered until level 2.
 
 ### Still to decide for scaling
 
@@ -106,7 +108,7 @@ Places that the player can visit and come back to keep standing offers. This rep
 
 ### Slots
 
-Each source has a fixed number of slots, so the number of missions it shows varies between none and that many:
+Each source has a fixed number of slots, so the number of missions it shows varies between none and that many. The first version builds the starbase and outpost rows; the rest are plans:
 
 | Source | Slots | Missions on show |
 |---|---|---|
@@ -126,7 +128,7 @@ A slot is in one of three states, and every state has an expiration turn that th
 |---|---|---|
 | No mission | A placeholder: this slot is empty for now | The slot is rolled again |
 | Random mission | A placeholder: there is a mission here, not yet worked out | The slot is rolled again |
-| Offer | A concrete mission: template, level, target, rewards, windfall | The offer is withdrawn and the slot is rolled again |
+| Offer | A concrete mission: mission, level, target, rewards, windfall, whether a xenotech item comes with it | The offer is withdrawn and the slot is rolled again |
 
 Rolling a slot sets it to "no mission" or "random mission" and gives it a new expiration turn.
 
@@ -136,20 +138,22 @@ A "random mission" becomes an offer the first time the player opens that source'
 - identify runs against the world as it is when the player arrives, not as it was when the slot was rolled;
 - the ship's reputation is read at that moment, so a better-known ship finds better offers waiting.
 
-If identify finds nothing to offer, the slot becomes "no mission".
+If identify finds nothing to offer, the slot becomes "no mission". Two offers at one base may not share a mission and an anchor (a rule the build added), so a base never shows the same job twice; a slot that could only repeat one becomes "no mission" too.
 
-Once a slot holds an offer it is fixed. Template, level, target, rewards and any windfall were rolled once; opening the panel again shows the same offers until they expire, so there is nothing to reroll. Accepting an offer empties its slot, which is rolled again.
+Once a slot holds an offer it is fixed. Mission, level, target, rewards, any windfall, the xenotech item and the wording of its brief were rolled once; opening the panel again shows the same offers until they expire, so there is nothing to reroll. Accepting an offer empties its slot, which is rolled again.
 
 ```
-Slot
-  source                the starbase, outpost or hermitage it belongs to
+Slot                    kept per starbase or outpost, by POI id
   state                 none | random | offer
   expiresTurn           hidden from the player
   offer                 present only in the offer state
 
 Offer
-  templateId, level, rewardLevel
-  anchor, target or setup plan
+  missionId, level, rewardLevel
+  wording               which variant of its brief it reads as
+  xenotech              whether a xenotech item comes with the rewards
+  anchor, anchorPoiId   the point the goal is measured from, and the base there
+  needsSetup            false when identify found a target already on the map
 ```
 
 The slots are saved, along with the active mission.
@@ -173,13 +177,13 @@ An offer can sit in its slot for a while, so what identify found may have change
 
 **Abandoning** a mission leaves its setup in place. The shattered hexes, the chaos unit or the re-opened rift lose their connection to the mission and become an ordinary problem in the sector. Only the mission's markers are removed.
 
-Example, Clean at an outpost: if shattered hexes already lie in reach, the mission is to restore those. If none do, accepting it sprinkles 5 shattered hexes near the outpost and drops a chaos unit among them. (Starbase and outpost hexes themselves never shatter, so the damage is always around the POI, not on it.)
+Example, Clean at an outpost: if shattered hexes already lie around a base in reach (within 3 hexes of it), the mission is to restore those. If none do, accepting it shatters hexes around the outpost and leaves chaos among them, both scaled by the mission's level: 4 hexes plus one per level, and chaos units from the ordinary pool up to half the level's threat budget, at least one. (Starbase and outpost hexes themselves never shatter, so the damage is always around the POI, not on it.)
 
 | Mission | Identify (already on the map) | Set up (on accept) | Skip when |
 |---|---|---|---|
-| Deliver, Courier | Another POI in reach | Hand over the cargo; nothing on the map | No POI in reach |
+| Deliver, Courier | Another starbase or outpost in reach | Nothing: the cargo is implied by the mission, and nothing goes on the map | No other starbase or outpost in reach |
 | Resupply | Another starbase or outpost in reach | Hand over the cargo; optionally put enemies on the route | No starbase or outpost in reach |
-| Relieve | A starbase or outpost in reach with enemies already around it | Spawn a pack around a starbase or outpost in reach | No starbase or outpost in reach |
+| Relieve | A starbase or outpost in reach with enemies already around it | Spawn a pack around a starbase or outpost in reach | No room to spawn around any base in reach |
 | Evacuate | An outpost in reach, and a second base to carry its people to | Put a threat near the outpost | No outpost in reach |
 | Scout | Unrevealed hexes in reach | Nothing to create | Everything in reach is revealed |
 | Survey | Enough hexes of the wanted terrain in reach | Nothing to create | Too few such hexes |
@@ -188,8 +192,9 @@ Example, Clean at an outpost: if shattered hexes already lie in reach, the missi
 | Rescue | A supply pod already down in reach | Land a pod in reach | No free hex for the pod |
 | Seal | An open rift in reach | Re-open a closed rift in reach | No rift in reach, open or closed |
 | Repair | A free hex in reach for the platform | Hand over the part and mark the hex | No free hex in reach |
-| Clean | Shattered hexes in reach | Shatter 5 hexes near the giver and drop a chaos unit | No hexes in reach that can shatter |
-| Defeat, Cull | Enough of the wanted kind in reach | Spawn a pack of that kind in reach | No room to spawn |
+| Clean | Shattered hexes around a starbase or outpost in reach | Shatter 4 + level hexes around a base in reach and spawn chaos to half the threat budget | No hexes around a base in reach that can shatter |
+| Defeat | Enough of the wanted kind in reach | Spawn a pack of that kind in reach | No room to spawn |
+| Cull | An outpost in reach with fauna of the peak tier or above around it; one such creature is enough | Spawn fauna of that kind around an outpost in reach | No room to spawn around any outpost in reach |
 | Bounty | Never: the target is always made for the mission | Spawn the named creature in reach | No room to spawn |
 | Defend | Never | Aim spawns at the giver for N turns | Never |
 | Intercept | Never | Spawn the raider out at reach, heading for the giver | No room to spawn |
@@ -207,9 +212,9 @@ This is also why abandoning needs no cleanup: the mission never owned anything o
 
 **Every mission has a timeout**, counted in turns from acceptance. For most missions it is very long, there to close out a mission the player has forgotten, not to pressure them. Courier, Resupply, Rescue, Evacuate and Intercept are the ones where it is short enough to be the challenge.
 
-Relieve's goal is the same shape as Clean's: "no enemies within range of (q, r)", with the besieged POI as the anchor.
+Relieve's goal is the same shape as Clean's: "no enemies within range of (q, r)", with the besieged POI as the anchor. Cull's is the same again, counting only fauna of the mission's peak tier or above around an outpost. There is no minimum number: a single matching creature is a target, and a Cull with one left is not done.
 
-**Running out the timeout is an abandon.** There is one way for a mission to end unfinished, whether the player drops it or the clock does: the markers go, and whatever is on the map stays as an ordinary problem.
+**Running out the timeout is an abandon.** There is one way for a mission to end unfinished, whether the player drops it or the clock does: the markers go, and whatever is on the map stays as an ordinary problem. The clock running out is told in a lapse dialog, owed to the player like the reward dialog.
 
 ### Still to decide for goals
 
@@ -225,7 +230,7 @@ Relieve's goal is the same shape as Clean's: "no enemies within range of (q, r)"
   - reputation, always
   - credits, always
   - skill points, always
-  - a xenotech item (the game's rare item), sometimes
+  - a xenotech item (the game's rare item), sometimes. Whether it does is rolled when the offer is made, and the offer says so
 - **Skill points keep accumulating past 50.** Today `sp` stops at `MAX_SP` (50). That changes: the player goes on earning skill points without a ceiling, and 50 becomes the limit on how many can be applied to skills. Without this, a skill-point reward would be worth nothing to a late-game ship.
 - **Reputation is one sector-wide number.** Every giver reads and raises the same reputation; there is no per-base or per-faction standing.
 - **Reputation affects which missions are available.** A ship is offered missions at its reputation level and one either side (see Mission templates), so a ship with a higher reputation sees missions a lesser-known ship does not.
@@ -243,8 +248,10 @@ Read from `config.js`, `index.js` and `ONTOLOGY.md`; each needs a decision when 
 | `freeSP() = sp - spent` | Needs to become the smaller of that and `50 - spent`, or Train would let the surplus be applied |
 | `grantConsolation()` gives +1 SP, or 10 XP when SP is maxed | SP is never maxed, so the XP branch is never taken |
 | Datacore drop chance is `4 x t x (1 - t)` with `t = sp / maxSP` | Would go negative once `sp` passes 50. Proposed: measure it over 100 instead (`t = sp / 100`), so the hump peaks at 50 points and datacores stop dropping at 100. Side effect: the early chance is about half of today's at the same `sp` (at 5 points, roughly 5% where it is 9% now) |
-| The HUD and Train show SP against its ceiling | Two numbers now: points owned, and points applied out of 50 |
+| The Character panel and Train show SP against its ceiling (the HUD has no skill point readout) | Two numbers now: points owned, and points applied out of 50 |
 | `Player.toJSON` | No new field if `maxSP` simply changes meaning; a `SAVE_VERSION` bump only if the shape changes |
+
+As built: `freeSP()` is the smaller of the points owned and 50, less the points applied; the consolation is always +1 SP; the datacore chance is measured over 100 points; the Character panel and Train show the points applied out of 50 and the points owned; and the player's `maxSP` field is gone, the limit being the constant `MAX_SP`, with no save version bump.
 
 ### Proposed, not decided
 
@@ -281,7 +288,7 @@ MissionTemplate
   rewards(level)            credits, reputation, skill points, equipment
 
 Mission                 the active mission, made from an accepted Offer
-  templateId, level
+  missionId, level      which mission it is; the template comes from the mission's def
   anchor (q, r)         what reach and "within range of" are measured from
   target                what identify found or setup made (a POI id, an enemy id, an area)
   timeoutTurn
@@ -290,7 +297,24 @@ Mission                 the active mission, made from an accepted Offer
   rewardLevel           the level its rewards are paid at: its own, or higher on a windfall
 ```
 
-Working out an offer for a source is then one step: pick a template the source may offer and a level the ship's reputation allows, run identify, and keep the result unless it is a skip.
+The first version builds this in two tables. `MISSION_DEFS` holds one entry per mission name (its text keys, the POI types that may offer it, its parameters, its timeout pair, its credits factor and its card tag), and `MISSION_TEMPLATES` holds the behaviour each def's template shares: `identify`, `identifyAt` (the same for one given base, which accept uses), `setup`, `goalMet` and `goalFacts` (the live count the mission panel shows). Difficulty and rewards are not per template: one set of level curves serves every mission. There are no `levels`, `canBeMandatory` or `modifiers` fields yet, and every mission exists at every level.
+
+The saved mission is the offer it was made from plus where and until when:
+
+```
+Mission                 as built
+  missionId, level, rewardLevel
+  wording, xenotech     carried over from the offer
+  anchor (q, r)         what reach and "within range of" are measured from
+  anchorPoiId           the base at the anchor: every first-version mission is anchored on one
+  needsSetup            whether accept had to set the target up
+  sourcePoiId           the base it was accepted at
+  timeoutTurn
+```
+
+It has no `progress` and no `mandatory`: all five goals are conditions on the world or on where the ship is.
+
+Working out an offer for a source is then one step: draw a level the ship's reputation allows, then try the missions the source may offer, in random order, and keep the first whose identify is not a skip and which the source is not already offering on the same anchor.
 
 ### Mission level
 
@@ -321,9 +345,9 @@ One curve of this shape for each of the four rewards, each with its own R0 and p
 | Reward | What grows |
 |---|---|
 | Credits | The amount |
-| Reputation | The amount gained; the amount lost on abandon may follow the same curve |
+| Reputation | The amount gained; the amount lost on abandon or timeout is the same curve at the mission's real level |
 | Skill points | The count, probably with a low p so it stays in single figures |
-| Equipment | The chance of a xenotech item, and its quality |
+| Equipment | The chance of a xenotech item. Its quality was meant to grow too; in the first version it is any xenotech item |
 
 ### Windfall rewards
 
@@ -340,7 +364,9 @@ Now and then a mission pays as though it were a higher level than it is. When an
 
 Only the rewards move. Reach, difficulty, timeout and the abandon cost stay those of the real level, so a level 2 errand can pay like a level 7 job. The reward curves are polynomial and simply carry on past level 10, so a boosted level 9 mission pays at level 14 with no ceiling.
 
-The boost is shown on the offer card, since the point is for the player to spot the juicy one and weigh it against the others.
+The offer card shows the boosted amounts, since the point is for the player to spot the juicy one and weigh it against the others. It does not mark them: a "Windfall" mark was built first and taken off, so working out that a job pays more than its level usually does is the player's find. The mission panel, the reward dialog and the log do not name a windfall either.
+
+The xenotech item is rolled with the offer too, at the chance of the reward level, so a windfall makes one more likely. The card shows the outcome and never the odds: its rewards line ends "and a xenotech item" when the offer carries one and says nothing of xenotech when it does not. Which item it is, is rolled on completion.
 
 The boost is rolled once and stays with the offer, so it cannot be fished for by re-opening a panel. It carries over to the accepted mission.
 
@@ -367,7 +393,7 @@ With these constants the best value sits around level 5 and the top levels are f
 
 Five channels: starbases, outposts, hermitages, a derelict's logs, and the Star Central hail. The first four are offers the player may take or leave; the hail is mandatory. The Panels section has the table.
 
-All of them build from the same templates. A template's `channels` says which may carry it.
+All of them build from the same templates. A template's `channels` says which may carry it (in the first version, a def's `sources`: starbase, outpost or both).
 
 ### Still to decide for templates
 
@@ -391,7 +417,7 @@ The 21 mission names come down to **four templates**, two more that need new uni
 | Escort (later) | The escorted token is alive at the destination | Needs an allied unit and AI that targets it | `route`, `ally` |
 | Intercept (later) | The raider is dead before it reaches its destination | Needs an enemy that travels to a POI | `raider`, `destination` |
 
-This sharpens the earlier rule that every goal is a live condition. Clear, a Hunt with named targets and a revealing Explore are pure conditions on the world. Haul, a counted Hunt and a marked-hex Explore have to remember what has been done, so a mission also carries a small `progress` record, fed by three events the game already has: entering a hex, ending a turn, and a kill.
+This sharpens the earlier rule that every goal is a live condition. Clear, a Hunt with named targets and a revealing Explore are pure conditions on the world. Haul, a counted Hunt and a marked-hex Explore have to remember what has been done, so a mission also carries a small `progress` record, fed by three events the game already has: entering a hex, ending a turn, and a kill. The first version needs none of that: Deliver and Courier have no pickup, so their goal is only "the ship is on the dropoff hex", checked after every player action and on turn advance like any other goal.
 
 ### The modifiers
 
@@ -403,23 +429,25 @@ A modifier can sit on any template and raises the reward.
 | Opposed | Setup spends the threat budget on enemies at the site or on the route | Resupply, Salvage, Rescue, Evacuate, Collect |
 | Constrained | A condition that must not be broken on the way: no shot fired, never engaged, point-blank only, or long-range only | Run silent, Restricted loadout |
 
+As built, tight is not a flag on a mission. Courier's def carries its own timeout pair (twice the travel time plus 5 turns), a credits factor of 1.5 and the tag "tight" that its card shows; every other first-version def carries the normal pair, a factor of 1 and no tag.
+
 So Run silent and Restricted loadout are not templates of their own: Run silent is a constrained Deliver, and Restricted loadout is a constrained Bounty or Clear.
 
 ### Each mission as a parameterized template
 
 | Mission | Template | Parameters | Scales with level | Modifiers |
 |---|---|---|---|---|
-| Deliver | Haul | pickup: cargo handed over on accept; dropoff: a POI in reach | reach | none |
-| Courier | Haul | as Deliver | reach | tight |
+| Deliver | Haul | no pickup: the cargo is implied; dropoff: another starbase or outpost in reach | reach | none |
+| Courier | Haul | as Deliver; credits x 1.5 | reach | tight |
 | Resupply | Haul | as Deliver; dropoff is a starbase or outpost | reach, threat budget on the route | tight, opposed |
 | Repair | Haul | pickup: a part handed over on accept; dropoff: a marked hex in reach; onComplete: a working platform there | reach | none |
 | Salvage | Haul | pickup: looting one derelict in reach (set back to unsearched if it was explored); dropoff: the giver | reach, threat budget of the derelict's guard | opposed |
 | Rescue | Haul | pickup: a pod landed in reach; dropoff: the giver | reach, threat budget near the pod | tight, opposed |
 | Evacuate | Haul | pickup: an outpost in reach; dropoff: another base | reach, threat budget at the outpost | tight, opposed |
 | Collect | Haul | pickups: N items scattered in reach; dropoff: the giver | reach, N, threat budget spread over the items | opposed |
-| Clean | Clear | filter: shattered hexes; anchor: near the giver or a base in reach | reach, hexes shattered, chaos budget | none |
-| Relieve | Clear | filter: any enemy; anchor: a starbase or outpost in reach | reach, threat budget, peak tier | none |
-| Cull | Clear | filter: fauna of the mission's peak tier or above; anchor: an outpost in reach | reach, threat budget, peak tier | none |
+| Clean | Clear | filter: shattered hexes; radius 3; anchor: a starbase or outpost in reach, the giver included | reach, hexes shattered, chaos budget | none |
+| Relieve | Clear | filter: any enemy; radius 3; anchor: a starbase or outpost in reach, the giver included | reach, threat budget, peak tier | none |
+| Cull | Clear | filter: fauna of the mission's peak tier or above, one being enough; radius 5; anchor: an outpost in reach, the giver included; offered by outposts only | reach, threat budget, peak tier | none |
 | Seal | Clear | filter: an open rift; radius 0; anchor: the rift | reach | none |
 | Defend | Clear | filter: any enemy; anchor: the giver; waves: several, a few turns apart | waves, threat budget per wave, peak tier | none |
 | Bounty | Hunt | targets: one elite (a fauna of the peak tier with extra hull) and its escorts | reach, threat budget, peak tier | none |
@@ -460,8 +488,8 @@ Levels now run from 0, so the reward curves use `n = level + 1`.
 - **Credits** `10 x n ^ 1.5`. For scale: the best standard weapon costs 70, sealing a rift pays 50 to 100, a platform costs 1000.
 - **Reputation** `n ^ 2`, gained on completion and lost on abandon or timeout.
 - **Skill points** `round(sqrt(n))`.
-- **Xenotech chance** `4% x n`. For scale: a chaos kill drops one 10% of the time, and a sealed rift always gives one.
-- **Timeout** is set from the real route, not from level: with `travel` the turns the path costs at `PLAYER_MP` a turn, a normal timeout is `10 x travel + 50` and a tight one `2 x travel + 5`.
+- **Xenotech chance** `4% x n`, with n from the reward level. It is rolled once, when the offer is made, and the offer then either carries an item or does not. For scale: a chaos kill drops one 10% of the time, and a sealed rift always gives one.
+- **Timeout** is set from the real route, not from level: with `travel` the turns the path from the giver to the anchor costs at `PLAYER_MP` a turn, a normal timeout is `10 x travel + 50` and a tight one `2 x travel + 5`.
 
 ### What reading the rules turned up
 
@@ -469,7 +497,7 @@ Levels now run from 0, so the reward curves use `n = level + 1`.
 - **There are no dormant beacons or platforms.** A beacon is removed when picked up, and a platform is either under construction or working. Repair is therefore redefined: carry a part to a marked hex, where it becomes a working platform (which goes on to destroy chaos within 5 hexes). It leaves the sector better defended, a lasting reward on top of the payment.
 - **Sealing a rift is a chance, not a certainty.** The guardian must be dead, and each Restore in range then seals 40% of the time. A Seal mission inherits that.
 - **Re-opening a rift is the heaviest setup there is.** A rift is a chaos spawn source with its own guardian, and the Maw cannot be sealed while any rift is open. An abandoned Seal mission that re-opened one has moved the player further from winning. That may be exactly the right weight for it, or a reason to let only high-level missions do it.
-- **The game already pays for some of this.** Restoring terrain or killing a monster within 3 hexes of a starbase or outpost brings an offer of credits (the settlement reward). Clean, Cull and Relieve near a base would pay twice unless one of the two gives way.
+- **The game already pays for some of this.** Restoring terrain or killing a monster within 3 hexes of a starbase or outpost brings an offer of credits (the settlement reward). Clean, Cull and Relieve near a base would pay twice unless one of the two gives way. (Decided since: neither gives way, and such a mission may pay twice.)
 
 ### Still to decide for the catalogue
 
@@ -500,28 +528,29 @@ One panel, the same wherever a mission is offered. It is a dialog like the shop 
 Each offer shows what the player needs to decide:
 
 - the mission's name and level
-- what to do, in a sentence, with the target named (which outpost, what creature)
+- what to do, in a sentence, with the target named (which outpost, what creature); in the first version, the base it is about, by its kind and its direction from the giver
 - how far the target is and in which direction
 - the timeout, in turns
-- the rewards: credits, reputation, skill points, and the xenotech chance if any, marked when a windfall has boosted them
+- the rewards: credits, reputation and skill points, at the boosted amounts when a windfall has raised them, with no mark to say so, and "and a xenotech item" when the offer carries one (never a chance)
 - what abandoning it would cost in reputation
-- its modifiers (tight, opposed, constrained)
+- its modifiers (tight, opposed, constrained); in the first version, the tag "tight" beside a Courier's name
+- on an offer above the ship's reputation level, the level it needs
 
 Choosing an offer accepts it: setup runs, the mission becomes the active one, and its markers appear on the map. A hail shows the same card with a single button.
 
-If a mission is already active, the offers are still listed, so the player can see what a place has, but Accept is disabled and the panel says why.
+If a mission is already active, the offers are still listed, so the player can see what a place has, but Accept is disabled and each card says why. An offer whose target has gone by the time it is accepted, with no room to set one up, is withdrawn, and the panel says so.
 
 ### The active mission panel
 
-A fourth slide-in panel on the right, beside Character, Skills and Inventory, with its own HUD button and key (M is the world map; J for journal is free). It shows:
+A fourth slide-in panel on the right, beside Character, Skills and Inventory, with its own HUD button and key: J, for journal (M is the world map). It shows:
 
 - the mission's name, level and where it came from
-- the goal, with live progress: shattered hexes left in the area, enemies left, pickups collected, hexes surveyed
+- the goal, with live progress: shattered hexes left in the area, enemies left, and later pickups collected and hexes surveyed. A delivery has nothing to count and names its dropoff
 - where to go next, as a distance and direction, and a marker on the map and the world map
 - turns left before the timeout
 - the rewards waiting
 - an Abandon button, which states the reputation cost and asks once to confirm
-- the ship's reputation, which otherwise has nowhere to be read
+- the ship's reputation, which otherwise has nowhere to be read: the points, the level they make and the points the next level needs
 
 With no mission active it says so and still shows the reputation.
 
@@ -529,7 +558,7 @@ With no mission active it says so and still shows the reputation.
 
 - **Hails.** Star Central cannot hand over a mandatory mission while another is active, so a hail waits until the ship is free, and its mission is built at that moment. A player could then hold a long, easy mission as a shield against the price of fame. Whether that is a fair trick or a hole is open; a hail that replaces the current mission, at no reputation cost, would close it.
 - **Derelict logs.** A derelict mission is rare: about a 5% chance each time a derelict is looted, rolled then. It is a windfall on top of the loot, not something to go looking for. It is built on the fly and not kept, so one found while another mission is active cannot be taken and is gone when the dialog closes.
-- **Completion.** A mission ends where its goal is met, which is often far from where it was offered. The simplest rule is that the reward is paid at that moment, announced over the hailing channel, so the ship is free for its next mission without a trip back. Haul missions end at their dropoff anyway.
+- **Completion.** A mission ends where its goal is met, which is often far from where it was offered. The rule built is the simplest one: the reward is paid at that moment, so the ship is free for its next mission without a trip back. It is shown in a reward dialog, not announced over the hailing channel, which does not exist yet. The dialog is owed to the player: it opens once it is the player's turn and no other dialog is up, so a delivery that lands on a base's own menu shows its reward when that menu closes, and a goal met as the turn advances shows it as the next turn starts. A lapse has a dialog of the same kind. Haul missions end at their dropoff anyway.
 
 ### Still to decide for panels
 
@@ -543,9 +572,11 @@ With no mission active it says so and still shows the reputation.
 By template, since each one built makes a batch of missions available:
 
 1. **Clear**: Clean, Relieve, Cull, Seal, Defend. It needs an area check and the budgeted spawn the derelict search already does.
-2. **Haul**: Deliver, Courier, Resupply, Repair, Salvage. It needs the progress record and the hex-entry hook.
+2. **Haul**: Deliver, Courier, Resupply, Repair, Salvage. It needs the progress record and the hex-entry hook (Deliver and Courier turned out to need neither).
 3. **Hunt**, named targets only: Bounty.
 4. **Explore**, revealing only: Scout.
+
+Built so far: Clean, Relieve and Cull from Clear, and Deliver and Courier from Haul.
 
 That is twelve missions from four templates and two modifiers (tight, opposed). After that: the counted and marked variants (Defeat, Survey), the rest of Haul (Collect, Rescue, Evacuate), and the constrained modifier (Run silent, Restricted loadout). Escort and Intercept come last, since they need new unit behaviour.
 
