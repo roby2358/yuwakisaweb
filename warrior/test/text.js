@@ -61,6 +61,14 @@ for (const key of briefKeys) {
         assert.ok(!/(^|[.:?!] )\{anchor\}/.test(v), key + ': {anchor} opens a sentence: ' + v);
     });
 }
+// The lapse dialog's prose is flavor too: 20 distinct variants, no placeholders.
+assert.equal(TEXT.quest_lapse_prose.variants.length, FLAVOR_VARIANTS, 'quest_lapse_prose: ' + TEXT.quest_lapse_prose.variants.length + ' variants');
+assert.equal(new Set(TEXT.quest_lapse_prose.variants).size, FLAVOR_VARIANTS, 'quest_lapse_prose: a variant is repeated');
+assert.ok(say('quest_lapse_body', { quest: 'Cull · level 2', renown: 4 }).includes('Time ran out on Cull · level 2. It cost 4 renown.'));
+assert.equal(say('quest_reward_gains', { gold: 10, renown: 1, sp: 2 }), '+10g, +1 renown, +2 SP');
+assert.equal(say('quest_reward_renown', { points: 7, level: 2 }), 'Renown 7, level 2');
+assert.equal(say('quest_reward_item', { item: 'Ember Ring' }), 'Magic item: Ember Ring');
+assert.equal(say('quest_reward_level_rise', { level: 3 }), 'Your renown rose to level 3.');
 assert.throws(() => sayVariant('no_such_key', 0, {}), /no entry/);
 assert.throws(() => sayVariant('quest_brief_cleanse', 0, {}), /needs \{anchor\}/);
 assert.throws(() => sayVariant('quest_brief_cleanse', 0, { anchor: 'X', extra: 1 }), /has no \{extra\}/);

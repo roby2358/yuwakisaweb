@@ -290,6 +290,15 @@ Incorporate questing into the final score.
 
 Victory tallies gold, breaches sealed and the rest, and the quest system (docs/ONTOLOGY.md) adds renown and completed quests that the score does not read. Open: what counts (quests completed, renown points, renown level, highest quest level finished), how much each is worth beside sealing a breach, whether abandoned or lapsed quests subtract, and whether quest gold already counted in gold collected is enough by itself. Claude's first suggestion was a quests-completed counter with renown left out.
 ----
+Score:   50
+ID: dialogphase-8s9w
+Created: 2026-12-05T01:19:53Z
+Updated: 2026-12-05T01:19:53Z
+
+Closing a dialog always hands the phase back to the player.
+
+closeDialog() in index.js sets the phase to 'player' whatever it was. A dialog opened during the enemy phase (a level-up from a counter kill, the Unraveler dialogs) therefore returns control early, and since quest notices open whenever it is the player phase with no dialog up, a reward or lapse dialog could now open in the middle of the enemy phase. Open: whether showDialog should remember the phase it interrupted and restore it, whether enemy-phase dialogs should be deferred to the next player phase like quest notices are, and whether the enemy loop already tolerates the early hand-back.
+----
 Score:   40
 ID: text-static-7wcz
 Created: 2026-11-26T18:08:41Z

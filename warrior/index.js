@@ -115,6 +115,8 @@ let showingWorldMap = false;
 let combatAlerted = false;  // set when player attacks; nearby enemies ignore forest stealth
 let skillLibrary = new SkillLibrary();  // authority for skill discovery/partition this run
 let quests = null;          // Quests instance: renown, offer slots, the active quest
+const questNotices = [];        // owed reward and lapse dialogs, { title, body }, oldest first; not saved
+let shownQuestNotice = null;    // the owed notice on display in the dialog, if any (always the oldest)
 
 // Turn timing metrics (session-only, rolling window of last 1000 turns).
 const TURN_METRICS_CAP = 1000;
@@ -1389,6 +1391,7 @@ async function gameLoop() {
     while (!gameOver && gameGeneration === gen) {
         changePhase('player');
         startPlayerTurn();
+        showQuestNotice();        // one owed from the turn advance: a lapse, a goal met there
 
         await new Promise(r => { endTurnResolve = r; });
 
@@ -1459,6 +1462,7 @@ function loadGame() {
     attackable = null;
     targeting = null;
     threatOverlay = null;
+    clearQuestNotices();
 
     // Restore equipment registry (runtime-generated magic items must be re-registered)
     resetEquipment();
@@ -1508,6 +1512,7 @@ function initGame() {
     attackable = null;
     targeting = null;
     threatOverlay = null;
+    clearQuestNotices();
 
     resetEquipment();
     world = new GameWorld();
@@ -2473,14 +2478,21 @@ function toggleCollapse() {
 // DIALOGS
 // ================================================================
 
-// Takes the dialog down and hands the turn back to the player.
+function dialogIsOpen() { return !document.getElementById('dialog-overlay').classList.contains('hidden'); }
+
+// Takes the dialog down and hands the turn back to the player. A quest notice
+// that was on display has now been read; the next one owed is shown.
 function closeDialog() {
     document.getElementById('dialog-overlay').classList.add('hidden');
     changePhase('player');
+    if (shownQuestNotice) questNotices.shift();
+    shownQuestNotice = null;
+    showQuestNotice();
 }
 
 function showDialog(title, bodyHtml, buttons) {
     changePhase('dialog');
+    shownQuestNotice = null;      // whatever was on display is covered; a covered notice stays owed
     const overlay = document.getElementById('dialog-overlay');
     document.getElementById('dialog-box').classList.remove('dialog-wide');
     document.getElementById('dialog-title').textContent = title;
@@ -2665,11 +2677,16 @@ function settlementWhereText(from, poi) {
 // A refusal's line; the locked one names the renown level the offer needs.
 const questRefusalText = (key, offer) => say(key, textVarsFrom(key, { level: offer.level }));
 
+// Name and level, as an offer card, the journal and the lapse dialog give them.
+function questTitleText(offer) {
+    return say('quest_card_title', { quest: questName(offer), level: offer.level });
+}
+
 // Name and level, with the def's tag beside it ("tight" on a Courier).
 function questTitleHtml(offer) {
     const { tagKey } = QUEST_DEFS[offer.questId];
     const tag = tagKey ? ` <span class="qc-tag">${say(tagKey, {})}</span>` : '';
-    return `<span class="qc-name">${say('quest_card_title', { quest: questName(offer), level: offer.level })}</span>${tag}`;
+    return `<span class="qc-name">${questTitleText(offer)}</span>${tag}`;
 }
 
 // What the offer pays, from the function complete() pays by: the amounts at
@@ -2771,6 +2788,50 @@ function confirmAbandonQuest() {
         say('quest_abandon_confirm', { quest: questName(quest), renown: questAbandonCost(quest) }),
         [{ label: say('btn_keep_quest', {}) },
          { label: say('btn_abandon', {}), cls: 'btn-primary', action: abandonQuest }]);
+}
+
+// ---- Quest notices: the reward dialog and the lapse dialog (docs/ONTOLOGY.md §7 Events) ----
+// A quest can end where its dialog cannot show at once: with another dialog
+// up (a delivery lands on the settlement's own menu) or outside the player
+// phase (the timeout passes on turn advance). So a notice is owed: it waits
+// until the player phase has no dialog showing, and stays owed until it is
+// closed while on display, so a dialog that opens over it (a level-up) does
+// not lose it. Notices are not saved. The list is with the game state above.
+
+function clearQuestNotices() {
+    questNotices.length = 0;
+    shownQuestNotice = null;
+}
+
+function oweQuestNotice(notice) {
+    questNotices.push(notice);
+    showQuestNotice();
+}
+
+function showQuestNotice() {
+    if (questNotices.length === 0 || !isPlayerTurn() || dialogIsOpen()) return;
+    const notice = questNotices[0];
+    showDialog(notice.title, notice.body, [{ label: say('btn_ok', {}), cls: 'btn-primary' }]);
+    shownQuestNotice = notice;
+}
+
+// The reward dialog: the gains, the renown they leave, and a level rise if there was one.
+function questRewardNotice(reward, levelBefore) {
+    const level = quests.renownLevel();
+    const lines = [
+        `<div>${questTitleHtml(reward.quest)}</div>`,
+        `<div class="qc-rewards">${say('quest_reward_gains', { gold: reward.gold, renown: reward.renown, sp: reward.sp })}</div>`,
+        reward.item ? `<div class="qc-rewards">${say('quest_reward_item', { item: reward.item.name })}</div>` : '',
+        `<div class="qc-facts">${say('quest_reward_renown', { points: quests.renown, level })}</div>`,
+        level > levelBefore ? `<div class="qc-rise">${say('quest_reward_level_rise', { level })}</div>` : '',
+    ];
+    return { title: say('title_quest_complete', {}), body: `<div class="quest-card quest-result">${lines.join('')}</div>` };
+}
+
+// The lapse dialog: a line of prose, then the quest and the renown it cost.
+function questLapseNotice(lapse) {
+    return { title: say('title_quest_lapsed', {}),
+        body: say('quest_lapse_prose', {}) + say('quest_lapse_body', { quest: questTitleText(lapse.quest), renown: lapse.renownLost }) };
 }
 
 // Sanctuary skill: rest in place in one cast — heal half HP/AE, roll the usual
@@ -3469,20 +3530,25 @@ function acceptQuest(poi, slot) {
 }
 
 // After every player action and on turn advance: a met goal pays the active
-// quest where the warrior stands. Returns what was paid, or null.
+// quest where the warrior stands and owes the reward dialog. Returns what was
+// paid, or null.
 function checkQuestGoal() {
+    const levelBefore = quests.renownLevel();
     const reward = quests.checkQuest();
     if (!reward) return null;
     logCombat(say('log_quest_completed', { quest: questName(reward.quest), gold: reward.gold, renown: reward.renown, sp: reward.sp }), 'log-gold');
     if (reward.item) logCombat(say('found_magic_item', { item: reward.item.name }), 'log-gold');
+    oweQuestNotice(questRewardNotice(reward, levelBefore));
     return reward;
 }
 
-// On turn advance, after the goal check: a quest out of time lapses. Returns
-// { quest, renownLost }, or null.
+// On turn advance, after the goal check: a quest out of time lapses and owes
+// the lapse dialog. Returns { quest, renownLost }, or null.
 function checkQuestTimeout() {
     const lapse = quests.checkTimeout();
-    if (lapse) logCombat(say('log_quest_lapsed', { quest: questName(lapse.quest), renown: lapse.renownLost }), 'log-info');
+    if (!lapse) return null;
+    logCombat(say('log_quest_lapsed', { quest: questName(lapse.quest), renown: lapse.renownLost }), 'log-info');
+    oweQuestNotice(questLapseNotice(lapse));
     return lapse;
 }
 

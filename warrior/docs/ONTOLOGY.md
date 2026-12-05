@@ -16,11 +16,8 @@ and the windfall draw, saved with the game, the Clear template with its three qu
 marked **Built** where they are stated (§1 Quests, Slot and QuestDef, §3 Levels, Quest catalogue and Slot lifecycle,
 §4 New game, Rolling and expiring slots, Opening the offer panel, Working out an offer, Windfall, Clear template, Haul template,
 Accept, Timeout, Checking the goal, Complete, Abandon and timeout, Curves, the §6 constants in
-`config.js`, and §7 openQuests, acceptOffer, questJournal, abandonQuest, "What an offer card shows", "What the journal shows" and the quest marker). Every other rule here is [D, unbuilt] or [P]: the reward
-and lapse dialogs are not there yet, so a completed or lapsed quest is told by its log line alone. For the unbuilt parts the file and function names are where
-the build is expected to put things, taken from Star Warrior's `missions/missions.js`,
-which this system is a fantasy-themed copy of. Where code exists, the code wins where the
-two disagree.
+`config.js`, and §7 openQuests, acceptOffer, questJournal, abandonQuest, "What an offer card shows", "What the journal shows", the quest marker, and the reward and lapse dialogs with the owed quest notices behind them). Nothing in this file is unbuilt.
+The system is a fantasy-themed copy of Star Warrior's `missions/missions.js`. The code wins where it and this file disagree.
 
 `MISSIONS.md` beside this file is the design discussion: every quest type considered, the
 reasoning, and what comes after the first version. Where the two differ, build from this
@@ -42,8 +39,8 @@ G-3 (which offer to take, and whether the trip is worth the turns).
 
 ### In the first version [D]
 
-The rules behind every line here are built, and so are the offer panel, the journal and the
-marker; the reward and lapse dialogs are [D, unbuilt].
+The rules behind every line here are built, and so are the offer panel, the journal, the
+marker and the reward and lapse dialogs.
 
 - Two templates, five quests: **Clear** (Cleanse, Relieve, Cull) and **Haul** (Deliver, Courier).
 - Standing offers at havens and villages, read only at the settlement.
@@ -210,7 +207,7 @@ roll: state = chance(SLOT_RANDOM_CHANCE) ? random : none; new expiresTurn
 
 ### Quest lifecycle [D]
 
-Built in the `Quests` class (`accept`, `checkQuest`, `abandon`, `checkTimeout`), with the abandon confirm in index.js; the reward and lapse dialogs are not.
+Built in the `Quests` class (`accept`, `checkQuest`, `abandon`, `checkTimeout`), with the abandon confirm and the reward and lapse dialogs in index.js (§7 Events).
 
 ```
 offer ──accept (at its source, no active quest)──▶ active
@@ -417,6 +414,7 @@ Built: `Quests.checkQuest()` returns what `complete()` paid, or null. In index.j
 `checkQuestGoal()` calls it and writes the completed log line; every player action (move,
 attack, skill) goes through `playerAct(action)`, which checks the goal once the action is
 done, and `advanceTurn` calls `expireSlots`, `checkQuestGoal`, then `checkQuestTimeout`.
+`checkQuestGoal()` reads the renown level before the check, so the reward dialog can tell a rise.
 
 ### Complete [D]
 
@@ -433,10 +431,11 @@ Rewards are paid where the goal is met. The settlement reward still fires for re
 terrain or killing a monster near a settlement, so a Cleanse, Relieve or Cull can pay
 twice; that is intended. Quest gold counts toward the score's gold. [P]
 
-Built, but for the reward dialog: `Quests.complete()` pays and returns
+Built: `Quests.complete()` pays and returns
 `{ quest, gold, renown, sp, item }` (`item` null unless the quest carries a magic item, which
 `rollMagicItem()` makes here). `questRewards(offer)` (`{ gold, renown, sp, magicItem }`) is
-what it pays and what an offer card shows.
+what it pays and what an offer card shows. `checkQuestGoal()` in index.js owes the reward dialog
+(`questRewardNotice(reward, levelBefore)`; §7 Events).
 
 ### Abandon and timeout [D]
 
@@ -448,11 +447,12 @@ Abandon (journal button, confirmed once), or turn ≥ active.timeoutTurn on turn
 ```
 Whatever setup put on the map stays. Abandoning costs no MP. [P]
 
-Built, but for the lapse dialog: `Quests.abandon()` (throws with no
+Built: `Quests.abandon()` (throws with no
 active quest) and `Quests.checkTimeout()` (null unless the time has come) return
 `{ quest, renownLost }`, the points actually lost, which the floor may make fewer than
 `questAbandonCost(offer)`, the cost an offer card shows. `abandonQuest()` and
-`checkQuestTimeout()` in index.js call them and write the abandoned and lapsed log lines. The journal's
+`checkQuestTimeout()` in index.js call them and write the abandoned and lapsed log lines; `checkQuestTimeout()` also owes the lapse dialog
+(`questLapseNotice(lapse)`; §7 Events), and a confirmed abandon owes none. The journal's
 Abandon button opens the confirm (`confirmAbandonQuest`: Keep it / Abandon), whose Abandon calls `abandonQuest()`.
 
 ### Curves [T]
@@ -609,14 +609,25 @@ level's full cost; the abandoned log line gives the points actually lost, which 
 | Event | Shown |
 |---|---|
 | Quest marker | A ring on the anchor hex on the map and the world map while the quest is active, drawn from quest data. Built: `drawQuestMarker` in index.js (two concentric rings; its colour and sizes are the `QUEST_MARKER_` drawing constants beside it), called by `drawScene` and `renderWorldMap` whenever `quests.active` is set, under the tokens, whether the hex has been seen or not. It is drawn from the active quest alone, so it goes when the quest completes, is abandoned or lapses |
-| Reward dialog | On completion: the gains, the renown, a level rise if any |
-| Lapse dialog | When the timeout passes: a line of prose (20 variants), the quest and the renown lost |
+| Reward dialog | On completion: the gains, the renown, a level rise if any. Built: `questRewardNotice(reward, levelBefore)` in index.js: the quest's name and level, the gold, renown and SP paid, the magic item by name if one came, the renown points and level now, and a line for the new level when it is above the level before the goal check |
+| Lapse dialog | When the timeout passes: a line of prose (20 variants), the quest and the renown lost. Built: `questLapseNotice(lapse)` in index.js: `quest_lapse_prose`, then the quest's name and level and the points actually lost |
 | Withdrawn offer | A line in the offer panel, and a log line. Built |
 | Log lines | Accepted, completed, abandoned, lapsed, withdrawn. Built (the `log_quest_` entries of `text.js`, written by index.js) |
 
 The reward and lapse dialogs are owed to the player: each opens as soon as it is the
 player phase with no dialog up, and comes back if another dialog opens over it. They are
-not saved. [P]
+not saved. An abandon the player confirmed owes none. [P]
+
+Built: index.js keeps `questNotices` (`{ title, body }`, oldest first) and `shownQuestNotice`, the one on
+display. `oweQuestNotice(notice)` adds one and tries to show it; `showQuestNotice()` opens the oldest through
+`showDialog` with an OK button when `isPlayerTurn()` and no dialog is up (`dialogIsOpen()`). It is tried at once
+when a notice is owed (after a player action), in `closeDialog()` (a delivery lands on the settlement's own menu, so
+its reward shows when that menu closes) and in `gameLoop` as each player phase starts (one owed from turn advance).
+`showDialog` clears `shownQuestNotice`, so a dialog opened over a notice leaves it owed; `closeDialog()` drops
+the notice that was on display, then shows the next. `initGame` and `loadGame` empty the list
+(`clearQuestNotices()`). No notice is owed when the game is saved, at the end of the player turn: the turn cannot end with a dialog up, and
+a notice waits only behind a dialog. One owed from the turn advance comes after that save, so a reloaded game, which
+resumes before that advance, completes or lapses the quest again and owes the notice again.
 
 Every player-facing line is a `TEXT` entry: briefs and the lapse prose are flavor with 20
 variants, labels and log lines carry one.
@@ -634,7 +645,7 @@ generated world, the map unchanged by identify; the accept rules; completion pay
 reward level's row; abandon and timeout costing the real level's renown, never past the
 floor; `renownNextLevel` at the floor, mid-scale and the top. `test/text.js` sweeps `quests.js` with the other game files, so the text keys `QUEST_DEFS` holds must exist and the `quest_` entries must be reachable;
 it also checks `sayVariant` (the variant asked for, the index wrapped, the same fail-fast as `say`), that each brief has 20 distinct variants
-none of which opens a sentence with the anchor, and the offer card's anchor, "At this haven", reward and locked lines, and the journal's source, turns-left, next-level, goal and abandon-confirm lines. The screen code of the offer panel, the journal and the marker (index.js) has no check.
+none of which opens a sentence with the anchor, and the offer card's anchor, "At this haven", reward and locked lines, the journal's source, turns-left, next-level, goal and abandon-confirm lines, and the reward and lapse dialogs' lines (the lapse prose's 20 distinct variants). The screen code of the offer panel, the journal, the marker and the quest notices (index.js) has no check.
 
 ---
 

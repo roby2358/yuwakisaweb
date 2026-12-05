@@ -641,6 +641,32 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — The quest reward and lapse dialogs were built: owed quest notices
+
+The seventh piece of the quest system and its last screen (docs/ONTOLOGY.md, Events, with
+Complete and Abandon and timeout). Until now a completed or lapsed quest was told by its
+log line alone. index.js keeps `questNotices`, the dialogs still owed (`{ title, body }`,
+oldest first), and `shownQuestNotice`, the one on display. `checkQuestGoal` owes a reward
+dialog (`questRewardNotice`: the quest's name and level, the gold, renown and SP paid, the
+magic item by name, the renown points and level now, and a line when the level rose, told
+from the level read before the goal check) and `checkQuestTimeout` a lapse dialog
+(`questLapseNotice`: a line of prose, then the quest and the points actually lost); a
+confirmed abandon owes none. `showQuestNotice` opens the oldest through `showDialog` with
+an OK button when `isPlayerTurn()` and no dialog is up (`dialogIsOpen`, new). It is tried
+when a notice is owed, in `closeDialog` and in `gameLoop` as each player phase starts, so
+a delivery that lands on a settlement's own menu shows its reward when the menu, or the
+shop or offer panel opened from it, closes. `showDialog` clears `shownQuestNotice`, so a
+dialog opened over a notice leaves it owed, and `closeDialog` drops only the notice that
+was on display. `initGame` and `loadGame` empty the list. text.js gained the two titles,
+the reward dialog's four labels (`quest_reward_`), `quest_lapse_prose` (20 variants) and
+`quest_lapse_body`; index.css the `quest-result` card and its level-rise line. Calls the
+design left unsaid, all proposed: the reward dialog also names the quest and the magic
+item; the lapse dialog gives the points actually lost after the floor, as the log line
+does; a turn that ends at 0 MP waits for the notice to be closed. Star Warrior's version
+was the model, re-themed. `node test/text.js` checks the dialogs' lines and the lapse
+prose's 20 distinct variants; the screen code has no check. Notices are not saved, the
+save shape did not change, and SAVE_VERSION stays at 10.
+
 ### 2026-12-05 — The quest journal and the quest marker were built: the fourth side panel, Abandon and the ring on the anchor
 
 The sixth piece of the quest system (docs/ONTOLOGY.md, the questJournal and abandonQuest

@@ -300,6 +300,22 @@ Done when: node test/scripts.js and node test/fx.js pass; the SkillLibrary metho
 ----
 Priority:   60
 Status: Done
+ID: questnotices-6356
+Created: 2026-12-05T00:14:44Z
+Updated: 2026-12-05T01:20:05Z
+
+Add the reward and lapse dialogs for quests.
+
+Goal: completing a quest or letting it lapse is told to the player in a dialog, not only the log.
+
+Settled design (docs/ONTOLOGY.md, Events): index.js keeps a list of owed quest notices. Completing a quest owes a reward dialog (the gains, the renown, the new renown level if it rose); a timeout owes a lapse dialog (a line of prose with 20 variants, the quest and the renown lost). A notice opens through showDialog as soon as it is the player phase with no dialog up: at once after a player action, when the dialog over it closes (a delivery lands on the settlement's own menu), or as the next player phase starts for one owed from turn advance. It stays owed until closed while on display, so a dialog that opens over it brings it back. Notices are not saved. An abandon the player confirmed needs no dialog.
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); a delivery completed by walking onto a haven shows its reward after the haven menu closes.
+----
+Priority:   60
+Status: Done
 ID: shopequip-ewf7
 Created: 2026-11-27T19:34:16Z
 Updated: 2026-11-27T19:35:50Z

@@ -1,19 +1,3 @@
-Priority:   60
-Status: ToDo
-ID: questnotices-6356
-Created: 2026-12-05T00:14:44Z
-Updated: 2026-12-05T00:14:44Z
-
-Add the reward and lapse dialogs for quests.
-
-Goal: completing a quest or letting it lapse is told to the player in a dialog, not only the log.
-
-Settled design (docs/ONTOLOGY.md, Events): index.js keeps a list of owed quest notices. Completing a quest owes a reward dialog (the gains, the renown, the new renown level if it rose); a timeout owes a lapse dialog (a line of prose with 20 variants, the quest and the renown lost). A notice opens through showDialog as soon as it is the player phase with no dialog up: at once after a player action, when the dialog over it closes (a delivery lands on the settlement's own menu), or as the next player phase starts for one owed from turn advance. It stays owed until closed while on display, so a dialog that opens over it brings it back. Notices are not saved. An abandon the player confirmed needs no dialog.
-
-Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
-
-Done when: every test in test/ passes (for f in test/*.js; do node $f; done); a delivery completed by walking onto a haven shows its reward after the haven menu closes.
-----
 Priority:   50
 Status: ToDo
 ID: failfastai-ywjt
@@ -83,3 +67,45 @@ Goal: the brainstorm doc lists recoil rows where config has channel, and its pas
 Settled design: config.js wins. Rewrite the doc's effect tables from the pools (names, sizes, values, text); change no code.
 
 Done when: every effect row in the doc's tables matches a row in config.js's pools and no pool row is missing.
+----
+Priority:   50
+Status: ToDo
+ID: questroute-skbe
+Created: 2026-12-05T01:19:53Z
+Updated: 2026-12-05T01:19:53Z
+
+A quest offer whose route has gone is withdrawn, not a thrown error.
+
+Goal: questTimeout (quests.js) throws when no walking route joins the source and the anchor. An offer is only made for a walkable anchor, but the warrior's movement cost can change afterwards (gear such as Strider), so drawing that offer's card or accepting it could throw.
+
+Settled design: where the route is gone, the offer is treated as its target being gone with no room for one: the offers list withdraws it (the slot is rolled) before the card is drawn, and accept returns the withdrawn refusal. questTimeout itself keeps throwing for a caller that passes an unroutable pair. Cover it in test/quests.js. Update docs/ONTOLOGY.md (Accept, Timeout).
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done).
+----
+Priority:   50
+Status: ToDo
+ID: goldhelper-rs29
+Created: 2026-12-05T01:19:53Z
+Updated: 2026-12-05T01:19:53Z
+
+Pay gold through one routine.
+
+Goal: adding gold to the player and to the score's gold collected is the same two lines in about eight places across index.js, actions.js and quests.js.
+
+Settled design: one function that adds an amount to player.gold and victory.goldCollected, reachable from actions, enemy AI and quests through their ctx objects; every site that pays gold and counts it toward the score calls it. Sites that pay gold without counting it (if any) stay as they are. No behaviour change, no save change.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); the paired additions appear once.
+----
+Priority:   50
+Status: ToDo
+ID: questdoctidy-g8x3
+Created: 2026-12-05T01:19:53Z
+Updated: 2026-12-05T01:19:53Z
+
+Trim the build markers out of docs/ONTOLOGY.md now the quest system's first version is built.
+
+Goal: the quest ontology was written before the code and gathered a long "Built so far" paragraph and a "Built:" note under each rule while the build went on. Everything in the first version is now built, so they are noise.
+
+Settled design: the header says the first version is built and the code wins; the per-rule "Built" markers and the long list go, keeping each rule's "In code:" pointers to function names. Tags stay ([D], [P], [T]). The "Not in the first version" list stays. No code changes; the main ONTOLOGY.md and CLAUDE.md lines that call it unbuilt or partly built are brought in line.
+
+Done when: docs/ONTOLOGY.md has no "unbuilt" or "Built so far" wording for first-version rules and still names the code for each rule.
