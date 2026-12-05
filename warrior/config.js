@@ -423,6 +423,43 @@ const SWARM_ALLIES = 5;
 const SWARM_RADIUS = 3;
 const SWARM_WEIGHTS = [20, 10, 5, 5];  // by nearness: nearest settlement first
 
+// Quests (docs/ONTOLOGY.md §6; all first guesses)
+const QUEST_LEVEL_MAX = 10;          // lowest is 0
+const RENOWN_FLOOR = -1;             // points; reads as renown level -1
+const SLOTS_BY_POI = { [POI.HAVEN]: 3, [POI.VILLAGE]: 2 };
+const SLOT_RANDOM_CHANCE = 0.5;      // a rolled slot is 'random', else 'none'
+const OFFER_TURNS = [45, 75];        // how long a slot keeps its state; ranges, so slots drift apart
+const RANDOM_TURNS = [45, 75];
+const NONE_TURNS = [15, 25];
+const WORDING_RANGE = 1000;          // an offer's wording is 0..this-1, wrapped to the brief's variants
+// The boost a windfall adds to an offer's reward level; weights are percentages.
+const WINDFALL_BOOSTS = [
+    { item: 0, weight: 62 },
+    { item: 1, weight: 20 },
+    { item: 2, weight: 10 },
+    { item: 3, weight: 5 },
+    { item: 4, weight: 2 },
+    { item: 5, weight: 1 },
+];
+const POI_SPAN = POI_MIN_DIST + 1;   // hexes of reach per level, from level 2
+const MAP_REACH_LEVEL = 9;           // from here reach is unlimited
+const CLEANSE_RADIUS = 3;            // matches SHATTER_RADIUS and SETTLEMENT_REWARD_RADIUS
+const RELIEVE_RADIUS = 3;
+const CULL_RADIUS = 5;
+const CLEANSE_HEX_BASE = 4;
+const CLEANSE_CHAOS_SHARE = 0.5;     // of the threat budget
+const THREAT_BASE = 6;               // summed attack at level 0
+const THREAT_GROWTH = 1.4;           // per level
+const GOLD_BASE = 10;
+const GOLD_POWER = 1.5;
+const ITEM_CHANCE_PER_LEVEL = 0.04;
+const QUESTS_PER_LEVEL = 3;          // sets RENOWN_FOR_LEVEL
+const TIMEOUT_TRAVEL_FACTOR = 10;
+const TIMEOUT_BASE = 50;
+const TIGHT_TRAVEL_FACTOR = 2;       // Courier
+const TIGHT_BASE = 5;
+const TIGHT_GOLD_FACTOR = 1.5;
+
 // ---- Equipment ----
 const EQUIP_SLOT = { WEAPON: 'weapon', ARMOR: 'armor', ARTIFACT: 'artifact' };
 

@@ -90,6 +90,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 | em | EnemyManager | Enemy list and enemy defs for this run. |
 | victory | Victory | Score counters. |
 | skillLibrary | SkillLibrary | Per-run skill deal (held out, taken). |
+| quests | Quests | Renown, each haven's and village's quest offer slots, the active quest (`quests.js`). Its entities, rules and numbers are in `docs/ONTOLOGY.md`. |
 | turn | int | Starts at 1; +1 in advanceTurn. |
 | phase | 'player' \| 'enemy' \| 'dialog' | Gates input. Canvas clicks act only in 'player'. |
 | gameOver, gameWon | bool | Set by endGame. |
@@ -285,8 +286,9 @@ with its label (`Victory.LABELS`) and points.
 ### Save record (localStorage key SAVE_KEY)
 
 `{ version: SAVE_VERSION, turn, victory, player, world, enemies, equipment
-(ALL_EQUIPMENT), playerSprite, enemySprites, skillLibrary }`. Every persistent class has
-`toJSON()` / static `fromJSON()`.
+(ALL_EQUIPMENT), playerSprite, enemySprites, skillLibrary, quests }`. Every persistent class has
+`toJSON()` / static `fromJSON()`. `quests` is `{ renown, slots, active }`, described in
+`docs/ONTOLOGY.md` (the quest system's implementation reference).
 
 ---
 
@@ -620,7 +622,8 @@ respawnGuardians(); spawnChaos(); spawnWildlife(); tickGarrisons(); advanceTurn(
 ### Advance turn and engagement [D]
 *Serves:* G-3.
 ```
-turn++; mp = maxMP()
+turn++; quests.expireSlots()        # docs/ONTOLOGY.md "Rolling and expiring slots"
+mp = maxMP()
 if any enemy adjacent and no disengage: mp = max(1, floor(mp / ENGAGED_MP_DIVISOR))
 clear movedThisTurn, hexesMovedThisTurn, phaseStep/sprint flags; dodgeSkillBonus = 0
 every enemy: stunRolledThisTurn = false
@@ -1041,6 +1044,7 @@ stop old loop; reset state and ALL_EQUIPMENT; world.generate()
 start = farthest settlement from the Maw not on hills
 new SkillLibrary; placeCoreScrolls(start); STORY_SCROLL_SKILLS empty story scrolls
 player = new Player(start); deal(storyScrolls, huts, learned); drop unfilled scrolls
+new Quests; dealSlots()             # docs/ONTOLOGY.md "New game"
 refreshVision; computeMawDistances; creature tiers; spawnInitial; spawnInitialCreatures
 assign sprites; deleteSave(); gameLoop()
 ```
@@ -1170,6 +1174,7 @@ literal or formula written in place in the function it cites.
 Content-table numbers (each skill's tiers and costs, each item's stats, each fixed enemy's
 stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pools and
 `ENEMY_DEFS`. Decisions about these numbers, as they are written up, live in DECISIONS.md.
+The quest system's numbers (config.js, under "Quests") are listed in `docs/ONTOLOGY.md` §6, not here.
 
 | Name | Value | Unit | Code |
 |---|---|---|---|
@@ -1284,7 +1289,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | DRAG_THRESHOLD | 4 | px | index.js |
 | LOG_FADE_MS | 4500 | ms | index.js |
 | TURN_METRICS_CAP | 1000 | turns | index.js |
-| SAVE_VERSION | 8 | | index.js |
+| SAVE_VERSION | 9 | | index.js |
 | Victory.WEIGHTS | per counter | points | victory.js |
 
 ---

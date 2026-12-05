@@ -92,6 +92,22 @@ Settled design:
 
 Done when: every test in test/ passes (for f in test/*.js; do node $f; done); the Unraveler's spawnChance and its own per-turn roll appear nowhere in the code or docs except DECISIONS.md history; the Maw and the original Unraveler are in the spawn draw, the reformed Unraveler is not, and only the Unraveler is exempt from the might cap.
 ----
+Priority:   85
+Status: Done
+ID: questcore-edhb
+Created: 2026-12-05T00:14:43Z
+Updated: 2026-12-05T00:31:56Z
+
+Add quests.js: the Quests class, slots, levels, curves and windfall, saved with the game.
+
+Goal: the state and arithmetic of the quest system, with no templates or screen yet.
+
+Settled design (docs/ONTOLOGY.md sections 1, 2, 3 Levels and Slot lifecycle, 4 New game, Rolling and expiring slots, Windfall, Curves, and 6 Numbers): a new quests.js loaded before index.js, with a script tag in index.html; class Quests { renown, slots, active } with addRenown, renownLevel, slotsAt, offerLevels, canAccept, roll/expireSlots, toJSON and static fromJSON(data, questCtx); QUEST_CURVES (reach, threatBudget, peakTier, cleanseHexes, rewardGold, rewardRenown, rewardSP, rewardItemChance, RENOWN_FOR_LEVEL); windfallBoost; the constants of the Numbers table in config.js. index.js builds a questCtx (the ctx injection pattern), creates Quests at new game with every haven and village dealt its slots, adds quests to the save record and restores it on load, and calls expireSlots on turn advance right after the turn number rises. Bump SAVE_VERSION by 1. Add test/quests.js (Node, DOM-free): slot dealing, rolling and expiry; offerLevels at -1, 0, mid and top and which can be accepted; renownLevel against the thresholds and floor; the curve table in docs/ONTOLOGY.md; the windfall distribution over many draws; the save round trip. List it in CLAUDE.md, add quests.js to its module graph, and add a pointer to docs/ONTOLOGY.md in the main ONTOLOGY.md (GameState, Save record).
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done), test/quests.js included; a new game saves and loads with quests in the record.
+----
 Priority:   70
 Status: Done
 ID: recall-ctr-3yj3

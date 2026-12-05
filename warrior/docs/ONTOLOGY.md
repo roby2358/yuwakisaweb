@@ -5,18 +5,23 @@ main `ONTOLOGY.md` in the project root and uses its tags: **[D]** decided by the
 **[P]** proposed by Claude pending review, **[T]** tunable number (value only in the Numbers
 table).
 
-**Only the skill point rules and the shared shatter and spawn-to-threat routines are built**
-(the "Built" lists under "Changes to the main game"). Every other rule here is [D, unbuilt] or [P]; the file and function
-names are where the build is expected to put things, taken from Star Warrior's
-`missions/missions.js`, which this system is a fantasy-themed copy of. Once code exists,
-the code wins where the two disagree.
+**Built so far:** the skill point rules and the shared shatter and spawn-to-threat routines
+(the "Built" lists under "Changes to the main game"), and the quest system's state and
+arithmetic in `quests.js`: the `Quests` class with its slots, renown and levels, the curves
+and the windfall draw, saved with the game and checked by `node test/quests.js`. Those are
+marked **Built** where they are stated (§1 Quests and Slot, §3 Levels and Slot lifecycle,
+§4 New game, Rolling and expiring slots, Windfall, Curves, and the §6 constants in
+`config.js`). Every other rule here is [D, unbuilt] or [P]: no quest templates, offers,
+accept, rewards or screen yet. For the unbuilt parts the file and function names are where
+the build is expected to put things, taken from Star Warrior's `missions/missions.js`,
+which this system is a fantasy-themed copy of. Where code exists, the code wins where the
+two disagree.
 
 `MISSIONS.md` beside this file is the design discussion: every quest type considered, the
 reasoning, and what comes after the first version. Where the two differ, build from this
 file. The player reads "quest" and "renown"; the code is expected to say `Quests`.
 
-Building the rest adds `quests` to the save record, so it bumps SAVE_VERSION and old saves
-show "New Version". The designer has no game in progress, so nothing waits on that.
+The save record carries `quests` (the main `ONTOLOGY.md`, Save record).
 
 ---
 
@@ -52,7 +57,7 @@ from the source. They are described in `MISSIONS.md`.
 
 ### Quests (persistent class; `quests.js`, loaded before `index.js`)
 
-*Serves:* G-7 (one named home for quest state).
+*Serves:* G-7 (one named home for quest state). Built.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -63,9 +68,15 @@ from the source. They are described in `MISSIONS.md`.
 `toJSON()` / static `fromJSON(data, questCtx)`; the save record carries `quests` as
 `{ renown, slots, active }`, `slots` written as a list of `[poi id, Slot[]]` pairs. Renown
 changes only through `addRenown(points)`, which holds it at RENOWN_FLOOR. Like actions and
-enemy AI, the class reaches the game through an injected `questCtx` built in index.js.
+enemy AI, the class reaches the game through an injected `questCtx` built in index.js
+(so far it exposes the live `world` and `turn`). `dealSlots()` deals the new game's slots,
+`slotsAt(poi)` reads a settlement's, `rollSlot(slot)` and `expireSlots()` are the rolling
+rules of §4, and `offerLevels()` / `canAccept(level)` apply §3 Levels at the current renown
+level.
 
 ### Slot
+
+Built (the states are `SLOT_STATE` in `quests.js`); nothing puts a slot in state 'offer' yet.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -135,6 +146,8 @@ No `progress`: all five goals are conditions on the world or on where the warrio
 
 ### Levels [D]
 
+Built: `offerLevels(R)` and `offerAcceptable(level, R)` in `quests.js`.
+
 Quest level and renown level are one scale, 0 to QUEST_LEVEL_MAX. Renown level can also
 read −1.
 
@@ -166,6 +179,9 @@ Cleanse counts shattered hexes only; distressed hexes are not a target. [P]
 
 ### Slot lifecycle [D]
 
+Built: the two "expires" arrows out of the placeholders and the one out of an offer, and
+roll. The panel, accept and withdraw arrows are unbuilt.
+
 ```
 none   ──expires──▶ roll
 random ──expires──▶ roll
@@ -191,12 +207,16 @@ active ──turn ≥ timeoutTurn──▶ abandoned (the same, with the lapse d
 
 ### New game [D]
 
+Built (`initGame`: `new Quests(questCtx)`, `dealSlots()`).
+
 ```
 renown = 0; active = null
 each haven and village: SLOTS_BY_POI[type] slots, each rolled
 ```
 
 ### Rolling and expiring slots [D]
+
+Built (`Quests.rollSlot`, `expireSlots`; `advanceTurn` calls `expireSlots` right after `turn++`).
 
 ```
 roll(slot):
@@ -235,9 +255,9 @@ workOutOffer(poi):
 
 ### Windfall [D]
 
-*Serves:* "Windfall".
+*Serves:* "Windfall". The draw is built (`windfallBoost()`); nothing calls it yet.
 ```
-windfallBoost(): one weighted draw from WINDFALL_BOOSTS, else 0
+windfallBoost(): one weighted draw from WINDFALL_BOOSTS, whose +0 entry carries the rest of the weight
 ```
 Only the rewards use rewardLevel. Reach, difficulty, timeout and the abandon cost use
 level. The amounts shown are the boosted ones.
@@ -365,6 +385,9 @@ Whatever setup put on the map stays. Abandoning costs no MP. [P]
 
 ### Curves [T]
 
+Built: `QUEST_CURVES` in `quests.js`. Unlimited reach is `Infinity`; the top wildlife tier
+is `NUM_CREATURE_TIERS − 1`.
+
 ```
 n = level + 1
 reach(level)        = BASE_VISION at levels 0 and 1; level × POI_SPAN from 2; unlimited from MAP_REACH_LEVEL
@@ -394,10 +417,13 @@ Built (the shared routines quest setup calls, described under the Clear template
 - `GameWorld.canShatter(hex)` / `shatterHex(hex)` in world.js, called by `ChaosAI.tryTerrainShatter`.
 - `EnemyManager.freeHexesAround(world, q, r, radius, playerPos)` / `spawnToThreat(pickType, hexes, budget)` in enemies.js, called by `spawnRuinCreatures`.
 
+Built (the quest state): `quests` joins the game state and the save record, `initGame` deals
+the slots, `advanceTurn` expires them, and the main `ONTOLOGY.md` points to this file
+(GameState, Save record).
+
 Unbuilt [D, unbuilt]:
 
 - Haven and village dialogs gain a Quests button; a fourth side panel (the journal, key J) joins `SIDE_PANELS`.
-- The main `ONTOLOGY.md` gets a pointer to this file.
 
 ---
 
@@ -412,7 +438,8 @@ AI, with their spawn hex as home.
 
 Star Warrior's first guesses, kept where Warrior's scales match (map size, POI spacing,
 sight, MP, tier attacks, the price of the best mundane weapon). Playtest, then halve or
-double.
+double. Every constant here is defined in `config.js` (under "Quests"); only those the built
+rules read are used so far.
 
 | Name | Value | Unit | Notes |
 |---|---|---|---|
@@ -422,7 +449,7 @@ double.
 | SLOT_RANDOM_CHANCE | 0.5 | | A rolled slot is 'random', else 'none'. |
 | OFFER_TURNS / RANDOM_TURNS / NONE_TURNS | 45-75 / 45-75 / 15-25 | turns | Ranges, so slots drift apart. |
 | WORDING_RANGE | 1000 | | Wrapped to the brief's 20 variants. |
-| WINDFALL_BOOSTS | +1 20%, +2 10%, +3 5%, +4 2%, +5 1% | | Else +0. |
+| WINDFALL_BOOSTS | +0 62%, +1 20%, +2 10%, +3 5%, +4 2%, +5 1% | | A weighted table; the weights are percentages. |
 | POI_SPAN | 11 | hexes | POI_MIN_DIST + 1. |
 | MAP_REACH_LEVEL | 9 | level | From here reach is unlimited. |
 | CLEANSE_RADIUS / RELIEVE_RADIUS / CULL_RADIUS | 3 / 3 / 5 | hexes | Cleanse's matches SHATTER_RADIUS and SETTLEMENT_REWARD_RADIUS. |
@@ -504,8 +531,9 @@ variants, labels and log lines carry one.
 ## §8 Checks
 
 Warrior has no CRITERIA.md; its checks are the Node scripts in `test/`. Tests are optional
-for this project, so this is what a `test/quests.js` would cover if written, not a
-requirement: slot dealing, rolling and expiry; offerLevels and which can be accepted;
+for this project. `test/quests.js` covers the first six items of this list (up to the save
+round trip); the rest is what it would cover as the rules are built, not a requirement:
+slot dealing, rolling and expiry; offerLevels and which can be accepted;
 renownLevel against the thresholds and the floor; the curve table above; the windfall
 distribution; the save round trip; identify, setup and goalMet of each quest against a
 generated world, the map unchanged by identify; the accept rules; completion paying the

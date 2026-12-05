@@ -641,6 +641,24 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — The quest system's state and arithmetic were built (quests.js); save version 9
+
+The first piece of the quest system proper (docs/ONTOLOGY.md): a new `quests.js`, loaded
+after `enemy_ai.js` and before `index.js`, holds the `Quests` class (`renown`, `slots`,
+`active`; `dealSlots`, `slotsAt`, `rollSlot`, `expireSlots`, `addRenown`, `renownLevel`,
+`offerLevels`, `canAccept`, `toJSON` / `fromJSON(data, questCtx)`), the slot states
+(`SLOT_STATE`), `QUEST_CURVES`, `offerLevels(R)`, `offerAcceptable(level, R)` and
+`windfallBoost()`. config.js gained every constant of that file's Numbers table, the ones
+only the unbuilt rules read included. index.js builds `questCtx` (the live `world` and
+`turn`), `initGame` creates the instance and deals every haven's and village's slots,
+`advanceTurn` calls `expireSlots` right after the turn number rises, and the save record
+carries `quests`, so SAVE_VERSION went from 8 to 9 and older saves show "New Version".
+`node test/quests.js` checks the slots, the levels, the curve table, the windfall
+distribution and the save round trip. Nothing the player can see changed: no template
+works out an offer, so no slot enters the offer state, nothing calls `windfallBoost` or
+`addRenown`, and `active` stays null. WINDFALL_BOOSTS is written as a full weighted table
+with its +0 entry, since `Rando.weighted` draws from the listed entries only.
+
 ### 2026-12-05 — Shattering and spawn-to-a-threat-sum became shared routines
 
 Quest setup has to shatter hexes as chaos enemies do and spawn enemies to a threat sum as a

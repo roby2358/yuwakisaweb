@@ -114,6 +114,7 @@ let threatOverlay = null;   // Map<string, number> or null — threat heatmap fo
 let showingWorldMap = false;
 let combatAlerted = false;  // set when player attacks; nearby enemies ignore forest stealth
 let skillLibrary = new SkillLibrary();  // authority for skill discovery/partition this run
+let quests = null;          // Quests instance: renown, offer slots, the active quest
 
 // Turn timing metrics (session-only, rolling window of last 1000 turns).
 const TURN_METRICS_CAP = 1000;
@@ -186,6 +187,12 @@ const actionCtx = {
     // module-state setters
     setCombatAlerted: (v) => { combatAlerted = v; },
     setThreatOverlay: (v) => { threatOverlay = v; },
+};
+
+// ---- Quest context: what quests.js sees of the game ----
+const questCtx = {
+    get world() { return world; },
+    get turn() { return turn; },
 };
 
 // ---- Enemy AI context: see enemy_ai.js header for the contract ----
@@ -1340,6 +1347,7 @@ async function runEnemyPhase() {
 
 function advanceTurn() {
     turn++;
+    quests.expireSlots();
     player.mp = player.maxMP();
     if (player.isEngaged(em.enemies) && !player.equipped('disengage')) {
         player.mp = Math.max(1, Math.floor(player.mp / ENGAGED_MP_DIVISOR));
@@ -1389,7 +1397,7 @@ function animDelay(ms) { return new Promise(r => setTimeout(r, ms)); }
 const SAVE_KEY = 'warrior_save';
 // Bump by 1 whenever a change breaks old saves (a field added to or renamed in any
 // toJSON/fromJSON, a changed save shape); leave it for non-breaking changes.
-const SAVE_VERSION = 8;
+const SAVE_VERSION = 9;
 
 function saveGame() {
     const data = {
@@ -1400,7 +1408,8 @@ function saveGame() {
         enemies: em.toJSON(),
         equipment: ALL_EQUIPMENT,
         playerSprite, enemySprites,
-        skillLibrary: skillLibrary.toJSON()
+        skillLibrary: skillLibrary.toJSON(),
+        quests: quests.toJSON()
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
 }
@@ -1447,6 +1456,7 @@ function loadGame() {
     player = Player.fromJSON(data.player);
     em = EnemyManager.fromJSON(data.enemies);
     skillLibrary = SkillLibrary.fromJSON(data.skillLibrary);
+    quests = Quests.fromJSON(data.quests, questCtx);
 
     playerSprite = data.playerSprite;
     enemySprites = data.enemySprites;
@@ -1529,6 +1539,10 @@ function initGame() {
     // A scroll is never blank: should fewer optional skills appear than there
     // are story scrolls (not expected), the unfilled ones are removed.
     for (const scroll of storyScrolls) if (scroll.skill === null) world.removePoi(scroll);
+
+    // Every haven and village is dealt its quest offer slots.
+    quests = new Quests(questCtx);
+    quests.dealSlots();
 
     refreshVision();
     computeMawDistances(world);

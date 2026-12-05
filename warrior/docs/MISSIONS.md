@@ -1,6 +1,6 @@
 # MISSIONS.md
 
-The design discussion for Warrior's quest system: every quest type considered, how the pieces fit, and what is still open. It is Star Warrior's mission system (`../starwarrior/missions/`) brought over with a fantasy theme. `ONTOLOGY.md` in this directory is the implementation reference for the first version; where the two differ, build from that one. Only the skill point change is built; the rest is not.
+The design discussion for Warrior's quest system: every quest type considered, how the pieces fit, and what is still open. It is Star Warrior's mission system (`../starwarrior/missions/`) brought over with a fantasy theme. `ONTOLOGY.md` in this directory is the implementation reference for the first version; where the two differ, build from that one. Built so far: the skill point change, the shared shatter and spawn-to-threat routines, and the quest state and arithmetic in `quests.js` (renown, slots, levels, curves, the windfall draw, saved with the game). No quest templates, offers, rewards or screens yet; that file's intro says where each built rule is.
 
 In the game the player reads "quest" and "renown". This file keeps its name because the mechanism is the mission system's.
 

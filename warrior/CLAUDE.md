@@ -10,7 +10,7 @@ Warrior is a single-player tactical hex RPG. Canvas rendering, plain `<script>` 
 
 No build or install step, and no server: double-click `index.html` (it must run from `file://`).
 
-Checks (Node, DOM-free): `node test/scripts.js` (the script includes load as one shared scope, no duplicate top-level names), `node test/fx.js`, `node test/skilllibrary.js` (skill-group dealing), `node test/text.js` (the text table's shape and fail-fast helper), `node test/creatures.js` (each wildlife tier's melee/ranged pair and the ranged spawn share), `node test/skillformulas.js` (the shared skill formulas and the previews cover the same skills), `node test/rend.js` (Dimensional Rend's HP cost never leaves the player below 1 HP and scales a short-paid strike) and `node test/skillpoints.js` (skill points owned pass MAX_SP, free SP stops at MAX_SP applied, the save carries no per-player limit).
+Checks (Node, DOM-free): `node test/scripts.js` (the script includes load as one shared scope, no duplicate top-level names), `node test/fx.js`, `node test/skilllibrary.js` (skill-group dealing), `node test/text.js` (the text table's shape and fail-fast helper), `node test/creatures.js` (each wildlife tier's melee/ranged pair and the ranged spawn share), `node test/skillformulas.js` (the shared skill formulas and the previews cover the same skills), `node test/rend.js` (Dimensional Rend's HP cost never leaves the player below 1 HP and scales a short-paid strike), `node test/skillpoints.js` (skill points owned pass MAX_SP, free SP stops at MAX_SP applied, the save carries no per-player limit) and `node test/quests.js` (quest slots dealt, rolled and expired, offer levels, renown levels, the curve table, the windfall distribution, the save round trip).
 
 ### Plain scripts, not modules
 
@@ -31,6 +31,7 @@ index.js (orchestrator: rendering, input, UI, save/load, combat math, dialogs)
   ├─ text.js         (TEXT table of every player-facing line + say(key, vars): picks a variant via Rando, styles by kind, fills {placeholders}, throws on a missing key, an unfilled placeholder or an unused var; `itemSpecialText(item)` fills an item special's stat line from the item's own fields; checked by `node test/text.js`, which also checks every literal `say()` key in index.js, actions.js and enemy_ai.js)
   ├─ actions.js      (player Action classes + MP/aether cost helpers; `SKILL_FORMULAS`, one damage/heal formula per skill, called by its `execute*` handler via `SkillAction.baseAmount()` and by the skill previews (`skillSummary` in index.js, whose `SKILL_POWER` holds only factors text); checked by `node test/skillformulas.js`; see below)
   ├─ enemy_ai.js     (enemy AI classes, maw-distance math, runEnemyAiPhase; `EnemyAI.doEnemyMelee` is the one place an enemy melees the player on its turn, then runs the player's `MELEE_REPLIES` (counter_mastery, then riposte), each one strike through `runMeleeReply`; see below)
+  ├─ quests.js       (Quests class: renown, the quest offer slots of every haven and village, the active quest; `QUEST_CURVES`, `offerLevels`, `windfallBoost`; state and arithmetic only so far, no templates or screen; receives `questCtx`; reference `docs/ONTOLOGY.md`; checked by `node test/quests.js`)
   ├─ victory.js      (Victory class: score tracking and final breakdown)
   ├─ sound.js        (Sound class: WebAudio-synth combat sfx)
   ├─ sprite_sheet.js (SpriteSheet class: fixed-grid PNG sheet with tinting)
@@ -57,6 +58,8 @@ receive everything they need through a plain dependency-injected context object 
 - `enemyAiCtx` (index.js ~202) — passed to `runEnemyAiPhase(enemyAiCtx)` (index.js wraps it as `runEnemyPhase()`). `enemy_ai.js` defines
   `EnemyAI` → `WildlifeAI`/`MonsterAI`/`RuinsGuardianAI`/`ChaosAI`, dispatched by `aiFor(behavior)`.
 
+- `questCtx` (index.js, beside the other two) — passed to `new Quests(questCtx)` and `Quests.fromJSON(data, questCtx)`; exposes the live `world` and `turn`.
+
 `say()` and the `TEXT` table are stateless and load before both files, so actions and AI call `say()` directly rather than through `ctx`.
 
 When you add a callback or piece of state that actions/AI need, wire it into the relevant
@@ -68,6 +71,7 @@ When you add a callback or piece of state that actions/AI need, wire it into the
 - `player`: `Player` instance — `{q, r, stats, hp, aether, xp, level, gold, equipment, skills, inventory, statPoints, ...}`
 - `em`: `EnemyManager` — owns `enemies` array, `creatureDefs`, `nextId`
 - `victory`: `Victory` — score counters
+- `quests`: `Quests` — renown, quest offer slots per haven/village, the active quest
 - `sound`: `Sound` — singleton, constructed at load
 - `phase`: `'player' | 'enemy' | 'dialog'` — gates input (canvas clicks ignored unless `'player'`)
 - `selected`, `reachable` (Map<hexKey, cost>), `attackable` (Set<hexKey>) — recomputed on selection
@@ -76,7 +80,7 @@ When you add a callback or piece of state that actions/AI need, wire it into the
 - `combatAlerted`, `threatOverlay`, `showingWorldMap` — combat/overlay UI flags
 - `hoveredHex`, `panX/Y`, `panning`, `dragCandidate`, `panStartX/Y`, `panOrigX/Y` — UI/input state (left-drag past `DRAG_THRESHOLD` pans; clicks act on mouseup via `handleClick`)
 - `endTurnResolve` — promise resolver used by the async enemy phase
-- `actionCtx`, `enemyAiCtx` — the injection objects described above
+- `actionCtx`, `enemyAiCtx`, `questCtx` — the injection objects described above
 
 Maw-proximity BFS (`mawDistances`/`mawMaxDist`) lives in `enemy_ai.js`, not index.js;
 recompute it via `computeMawDistances(world)` and read it via `mawProximityBonus`/`mawDistancePeak`.
@@ -115,7 +119,7 @@ Canvas clicks are ignored when `phase !== 'player'`.
 
 - `localStorage` key: `warrior_save`
 - Every save carries `version: SAVE_VERSION` (an integer next to `SAVE_KEY` in index.js). Bump it by 1 whenever a change breaks old saves (a field added to or renamed in any `toJSON`/`fromJSON`, a changed save shape); leave it alone for non-breaking changes. `saveIsCurrent()` gates Continue: a save with another version, or none, shows a disabled "New Version" button on the intro and is never loaded (no migration; New Game overwrites it)
-- Snapshot composes `victory.toJSON()`, `player.toJSON()`, `world.toJSON()`, `em.toJSON()`, plus `turn`
+- Snapshot composes `victory.toJSON()`, `player.toJSON()`, `world.toJSON()`, `em.toJSON()`, `skillLibrary.toJSON()`, `quests.toJSON()`, plus `turn`, the equipment registry and the sprite picks
 - `fromJSON` restores instances; `gameGeneration++` invalidates any in-flight async enemy loop
 
 ## Conventions
@@ -137,7 +141,7 @@ Canvas clicks are ignored when `phase !== 'player'`.
 - `ONTOLOGY.md` — Implementation reference: purpose and goals, entities, invariants, rules as pseudocode, numbers, commands and events, open questions (Q-n); tagged [D]/[P]/[T]. Code wins where they disagree
 - `DECISIONS.md` — Decisions with their reasoning, alternatives and dated history; records of other changes. Not needed to implement the game
 - `DYNAMICS.md` — Game design philosophy, key drivers, strategy analysis
-- `docs/` — `ASPIRATIONS.md`, `RUST_WASM.md` (forward-looking notes); `MISSIONS.md` (the quest system's design discussion) and `ONTOLOGY.md` (its first version's implementation reference; unbuilt except the skill point change)
+- `docs/` — `ASPIRATIONS.md`, `RUST_WASM.md` (forward-looking notes); `MISSIONS.md` (the quest system's design discussion) and `ONTOLOGY.md` (its first version's implementation reference; its intro says what is built)
 - `md/` — design brainstorms: `MAGIC_ITEMS.md`, `PRIME_GOALS.md`, `QUEST_BRAINSTORM.md`
 
 ## Repo Layout Gotcha
