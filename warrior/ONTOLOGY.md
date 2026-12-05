@@ -1289,7 +1289,7 @@ The quest system's numbers (config.js, under "Quests") are listed in `docs/ONTOL
 | KITE_FIRE_CHANCE | 0.5 | | config.js; used in enemy_ai.js |
 | KITE_MIN_DIST / KITE_MAX_DIST | 2 / 3 | hexes | config.js; used in ChaosAI.moveEnemyStep |
 | SWARM_ALLIES / SWARM_RADIUS / SWARM_WEIGHTS | 5 / 3 / 20, 10, 5, 5 | | config.js; used in ChaosAI swarm |
-| enemy animation delays | 80 move / 100 teleport / 150 attack | ms | enemy_ai.js (`ctx.animDelay` calls) |
+| enemy animation delays | 80 move / 100 teleport / 150 attack | ms | enemy_ai.js (`gctx.animDelay` calls) |
 | SLIDE_MS / FLOAT_MS | 90 / 420 | ms | fx.js |
 | HIT_FLASH_MS | 100 | ms | index.js |
 | DRAG_THRESHOLD | 4 | px | index.js |
@@ -1380,7 +1380,7 @@ action is done (`docs/ONTOLOGY.md`, "Checking the goal").
 
 - `actions.js` and `enemy_ai.js` never reach into `index.js` state; everything they need
   comes through `actionCtx` / `enemyAiCtx`. New state or callbacks they need are added to
-  the ctx. `quests.js` does the same through `questCtx`, and writes no log line and opens
+  the gctx. `quests.js` does the same through `questCtx`, and writes no log line and opens
   no dialog: its methods return what happened and `index.js` says it.
 - `say()` and `TEXT` are stateless and are called directly. Every player-facing line is a
   `TEXT` entry; a missing key, unfilled placeholder or unused var throws. `sayVariant(key,

@@ -132,7 +132,7 @@ their names, briefs, goal lines and the "tight" tag are the `quest_` entries of 
 | nameKey, briefKey, goalKey | Text keys in `text.js`. The brief takes `{anchor}` (the anchor settlement named: "this haven", "the village to the north-east") and carries 20 variants. The goal line takes `{base}` and what the template's `goalFacts` gives (Clear: `{n}` left; Haul: nothing; Fetch: `{n}` pickups left, or for a Rescue the enemies within RESCUE_RADIUS of the party). The line shown is the template's `goalKey(quest)`: the def's goalKey, or for a fetch quest with every pickup taken its `params.returnKey`. A fetch brief's `{anchor}` is the giver. |
 | template | 'clear' \| 'haul' \| 'fetch'. Dispatches identify, setup and goal through `QUEST_TEMPLATES`. |
 | sources | POI types that may offer it. |
-| params | Clear: `filter` (an entry of `CLEAR_FILTERS`: `shattered`, `enemies`, `peakWildlife`), `radius`, `anchors` (POI types it may be anchored on). Haul: none. Fetch: `pickupCount(level)` (Fetch: 1; Gather: `QUEST_CURVES.gatherCount`), `guardShares`, `guardMinDistance` (the guard is spawned no nearer a pickup than this: 0 for Fetch and Gather, 1 for Rescue, whose party's hex stays free), `clearRadius` (a pickup is taken only with no enemy within it; 0 for Fetch and Gather, RESCUE_RADIUS for Rescue), `goalCount(ctx, quest)` (the goal line's `{n}` while a pickup is left), `figures(quest)` (the hexes the map draws a figure on: none, or a Rescue's party not yet taken), `returnKey` (the goal line once everything is taken), `takenKey` (the log line of a pickup taken), `blockedKey` (the log line of a pickup stepped on with an enemy within the clear radius; null for Fetch and Gather, where that cannot happen). |
+| params | Clear: `filter` (an entry of `CLEAR_FILTERS`: `shattered`, `enemies`, `peakWildlife`), `radius`, `anchors` (POI types it may be anchored on). Haul: none. Fetch: `pickupCount(level)` (Fetch: 1; Gather: `QUEST_CURVES.gatherCount`), `guardShares`, `guardMinDistance` (the guard is spawned no nearer a pickup than this: 0 for Fetch and Gather, 1 for Rescue, whose party's hex stays free), `clearRadius` (a pickup is taken only with no enemy within it; 0 for Fetch and Gather, RESCUE_RADIUS for Rescue), `goalCount(gctx, quest)` (the goal line's `{n}` while a pickup is left), `figures(quest)` (the hexes the map draws a figure on: none, or a Rescue's party not yet taken), `returnKey` (the goal line once everything is taken), `takenKey` (the log line of a pickup taken), `blockedKey` (the log line of a pickup stepped on with an enemy within the clear radius; null for Fetch and Gather, where that cannot happen). |
 | timeout | `{ travelFactor, base }`: the normal pair (TIMEOUT_TRAVEL_FACTOR, TIMEOUT_BASE), or Courier's tight pair (TIGHT_TRAVEL_FACTOR, TIGHT_BASE). |
 | goldFactor | Multiplies the reward gold. 1 for all but Courier (TIGHT_GOLD_FACTOR). |
 | countKey | Text key of the words that open the offer card's distance line with the count of the hexes the quest leads out to (`{n}`), or null for a card that names no count. Gather: `quest_card_gather_count`; null for the rest. |
@@ -299,9 +299,9 @@ level. The amounts shown are the boosted ones.
 
 *Serves:* G-4, "Defiance against entropy".
 
-Built: `QUEST_TEMPLATES.clear` in `quests.js`, with `identify(ctx, def, poi, level)`,
-`identifyAt(ctx, def, offer)` (the same for a standing offer's own settlement and no other, which accept
-uses), `setup(ctx, quest)`, `goalMet(ctx, quest)` and `goalFacts(ctx, quest)` (`{ n }`,
+Built: `QUEST_TEMPLATES.clear` in `quests.js`, with `identify(gctx, def, poi, level)`,
+`identifyAt(gctx, def, offer)` (the same for a standing offer's own settlement and no other, which accept
+uses), `setup(gctx, quest)`, `goalMet(gctx, quest)` and `goalFacts(gctx, quest)` (`{ n }`,
 how many matches are left). Each def's `params.filter` is an entry of `CLEAR_FILTERS`
 (`shattered`, `enemies`, `peakWildlife`), which gives `matches`, `hasRoom` and `setup`.
 `Quests` calls it: `identify` from `workOutOffer`, `identifyAt` and `setup` from `accept`, `goalMet` from `checkQuest`.
@@ -415,18 +415,18 @@ Built: `QUEST_TEMPLATES.fetch`, `QUEST_DEFS.fetch`, `QUEST_DEFS.gather` and `QUE
 between its three quests from the def's params: `pickupCount(level)` (Fetch: 1; Gather: `QUEST_CURVES.gatherCount`), `guardShares` (FETCH_GUARD_SHARES for those two, RESCUE_GUARD_SHARES for Rescue), `guardMinDistance`,
 `clearRadius` (0: stepping on the hex is enough, since no enemy shares the warrior's hex), `goalCount`, `figures`, `returnKey`, `takenKey` and `blockedKey`.
 
-- `identify(ctx, def, poi, level)`: one search from the giver (`pathCosts`); a pickup hex is passable, holds no POI
+- `identify(gctx, def, poi, level)`: one search from the giver (`pathCosts`); a pickup hex is passable, holds no POI
   and no prize (gold deposit, skill gem, magic item), has a walking route from the giver, and lies in the band above
   (level 0 and 1: 5 to 10 hexes; unlimited reach: from 49.5 hexes out). It returns the giver as anchor, `pickups`,
   `guard` and `needsSetup = guard > 0`.
-- `identifyAt(ctx, def, offer)`: every pickup of the offer must still be such a hex (the distance is not looked at
+- `identifyAt(gctx, def, offer)`: every pickup of the offer must still be such a hex (the distance is not looked at
   again), else null and accept withdraws the offer. Its result carries `taken`, all false, and `blockedTurn`, null,
   which is how accept adds them to the quest.
-- `setup(ctx, quest)`: for each pickup, `spawnToThreat` with wildlife weights around the peak tier
+- `setup(gctx, quest)`: for each pickup, `spawnToThreat` with wildlife weights around the peak tier
   (`spawnTierWeights`) on the free hexes within FETCH_GUARD_RADIUS of it, never a haven or village hex, to
   threatBudget(level) × guard / pickups, on those of the hexes at least the def's `guardMinDistance` from the pickup. So a
   Fetch's or a Gather's pickup hex may itself hold a guard, and a Rescue's never does at setup. Accept calls it only when the guard is above 0.
-- `advance(ctx, quest)`: the warrior on a pickup hex not yet taken, with no enemy within the def's clear radius,
+- `advance(gctx, quest)`: the warrior on a pickup hex not yet taken, with no enemy within the def's clear radius,
   takes it; it returns one log line (`{ key: def.params.takenKey, vars }`) per pickup taken. With an enemy within
   the clear radius the pickup stays, and the def's `blockedKey` line is returned instead unless `quest.blockedTurn`
   is already this turn, which it then becomes. `Quests.advance()`
@@ -480,7 +480,7 @@ fails (`why_quest_not_here`, `why_quest_active`, `why_quest_locked`, which takes
 `Quests.accept(poi, slot)` returns `{ accepted: true, quest, turns }` (turns: the timeout
 from now, measured after setup) or `{ accepted: false, why, offer }`, `why` being one of
 those keys or `why_quest_withdrawn`; it throws on a slot that is not the settlement's or
-not in state 'offer'. The target is identified again through the template's `identifyAt(ctx, def, offer)`,
+not in state 'offer'. The target is identified again through the template's `identifyAt(gctx, def, offer)`,
 on the offer's own anchor (and, for a fetch quest, its own pickups); what that returns is laid over the offer, so a template can add fields to the quest there (`taken`). `acceptQuest(poi, slot)` in index.js calls it and writes the
 accepted or the withdrawn log line; the panel's Accept button calls that, closes on an
 accepted quest, and on a refusal draws itself again with the refusal's line above the list.
@@ -497,7 +497,7 @@ timeout = def.timeout.travelFactor × travel + def.timeout.base
 warrior can walk. A source and anchor with no walking route between them (water or
 mountains crossed only by a skill) are not paired by identify. [P]
 
-Built: `questTimeout(ctx, quest, source)` in `quests.js`, and `questCtx.pathCosts(from)`
+Built: `questTimeout(gctx, quest, source)` in `quests.js`, and `questCtx.pathCosts(from)`
 in index.js (one `bfsHexes` search over the whole map with `playerMoveCost`: a map of hex
 key to path cost, 0 at the source, no entry where there is no route, in which case
 `questTimeout` throws); the destinations and the legs are the template's `destinations(offer)` and `tripLegs`. The Clear and Haul templates' identify take their settlements from

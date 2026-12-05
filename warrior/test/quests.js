@@ -86,7 +86,7 @@ do {
     haven = mostOpen(POI.HAVEN);
     village = mostOpen(POI.VILLAGE);
 } while (haven && village && !(standsAlone(haven) && standsAlone(village)));
-const ctx = { world, turn: 1 };
+const gctx = { world, turn: 1 };
 
 // ---- New game: 3 slots per haven, 2 per village, each a placeholder ----
 const TURN_RANGE = { [SLOT_STATE.RANDOM]: RANDOM_TURNS, [SLOT_STATE.NONE]: NONE_TURNS, [SLOT_STATE.OFFER]: OFFER_TURNS };
@@ -98,7 +98,7 @@ function assertFreshlyRolled(slot, turn, what) {
     assert.ok(!('offer' in slot), what + ': a rolled slot holds an offer');
 }
 
-const quests = new Quests(ctx);
+const quests = new Quests(gctx);
 assert.equal(quests.renown, 0);
 assert.equal(quests.active, null);
 quests.dealSlots();
@@ -127,28 +127,28 @@ assert.ok(Math.abs(randoms / ROLLS - SLOT_RANDOM_CHANCE) < 0.02, 'random share '
 const allSlots = () => quests.allSlots();
 const lastExpiry = Math.max(...allSlots().map(s => s.expiresTurn));
 let rerolled = 0;
-for (ctx.turn = 2; ctx.turn <= lastExpiry; ctx.turn++) {
+for (gctx.turn = 2; gctx.turn <= lastExpiry; gctx.turn++) {
     const before = allSlots().map(s => ({ slot: s, state: s.state, expiresTurn: s.expiresTurn }));
     quests.expireSlots();
     for (const was of before) {
-        if (was.expiresTurn > ctx.turn) {
+        if (was.expiresTurn > gctx.turn) {
             assert.equal(was.slot.expiresTurn, was.expiresTurn, 'a slot was rolled before its time');
             assert.equal(was.slot.state, was.state, 'a slot changed state before its time');
             continue;
         }
-        assert.equal(was.expiresTurn, ctx.turn, 'a slot outlived its expiresTurn');
-        assertFreshlyRolled(was.slot, ctx.turn, 'expiry');
+        assert.equal(was.expiresTurn, gctx.turn, 'a slot outlived its expiresTurn');
+        assertFreshlyRolled(was.slot, gctx.turn, 'expiry');
         rerolled++;
     }
-    for (const slot of allSlots()) assert.ok(slot.expiresTurn > ctx.turn, 'an expired slot was left standing');
+    for (const slot of allSlots()) assert.ok(slot.expiresTurn > gctx.turn, 'an expired slot was left standing');
 }
 assert.ok(rerolled >= allSlots().length, 'every slot expired at least once');
 for (const poi of settlements) assert.equal(quests.slotsAt(poi).length, SLOTS_BY_POI[poi.type], 'slot count after expiry');
 // A slot holding an offer expires like any other.
 const offered = allSlots()[0];
-Object.assign(offered, { state: SLOT_STATE.OFFER, expiresTurn: ctx.turn, offer: { questId: 'cleanse' } });
+Object.assign(offered, { state: SLOT_STATE.OFFER, expiresTurn: gctx.turn, offer: { questId: 'cleanse' } });
 quests.expireSlots();
-assertFreshlyRolled(offered, ctx.turn, 'an expired offer');
+assertFreshlyRolled(offered, gctx.turn, 'an expired offer');
 
 // ---- offerLevels, and which of those levels can be accepted ----
 assert.equal(QUEST_LEVEL_MAX, 10);
@@ -202,7 +202,7 @@ assert.equal(QUEST_CURVES.peakTier(QUEST_LEVEL_MAX + 5), NUM_CREATURE_TIERS - 1)
 assert.equal(QUEST_CURVES.rewardRenown(QUEST_LEVEL_MAX + 5), 256);
 
 // ---- renownLevel against the thresholds and the floor ----
-const ren = new Quests(ctx);
+const ren = new Quests(gctx);
 const levelAt = points => { ren.renown = points; return ren.renownLevel(); };
 for (const [level, , , , , threshold] of CURVE_TABLE) {
     assert.equal(levelAt(threshold), level, 'level at its threshold, ' + threshold + ' points');
@@ -260,7 +260,7 @@ Object.assign(quests.slotsAt(first)[1], { state: SLOT_STATE.OFFER,
 const record = quests.toJSON();
 assert.deepEqual(Object.keys(record), ['renown', 'slots', 'active'], 'the save record of quests');
 const saved = JSON.stringify(record);
-const restored = Quests.fromJSON(JSON.parse(saved), ctx);
+const restored = Quests.fromJSON(JSON.parse(saved), gctx);
 assert.ok(restored instanceof Quests);
 assert.equal(restored.renown, 50);
 assert.equal(restored.renownLevel(), quests.renownLevel());
@@ -270,9 +270,9 @@ assert.equal(restored.slots.size, quests.slots.size);
 for (const poi of settlements) assert.deepEqual(plain(restored.slotsAt(poi)), plain(quests.slotsAt(poi)), 'slots of poi ' + poi.id);
 assert.equal(JSON.stringify(restored.toJSON()), saved, 'saving the loaded quests writes the same record');
 // The restored instance works on: its slots still expire.
-ctx.turn = Math.max(...restored.allSlots().map(s => s.expiresTurn));
+gctx.turn = Math.max(...restored.allSlots().map(s => s.expiresTurn));
 restored.expireSlots();
-for (const slot of restored.allSlots()) assert.ok(slot.expiresTurn > ctx.turn, 'a restored slot did not expire');
+for (const slot of restored.allSlots()) assert.ok(slot.expiresTurn > gctx.turn, 'a restored slot did not expire');
 
 // POI ids come from world.nextPoiId and are never reused, so a slot keyed on one
 // keeps meaning the same settlement after another POI is removed.
@@ -384,7 +384,7 @@ function assertShatterBookkeeping(what) {
     }
 }
 // The game's own restore routine (Restore, Salvage), on these hexes.
-const restore = hexes => SkillAction.prototype.restoreShatteredHexes.call({ ctx: game }, hexes);
+const restore = hexes => SkillAction.prototype.restoreShatteredHexes.call({ gctx: game }, hexes);
 // Runs fn with every hex around the settlement, but the one under the warrior,
 // turned to mountain: nothing there can shatter and nothing can be spawned
 // there. (A settlement's own hex is passable, so with the warrior elsewhere it

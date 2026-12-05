@@ -43,7 +43,7 @@ index.js (orchestrator: rendering, input, UI, save/load, combat math, dialogs)
 - `origitems.js` is an archive of hand-crafted magical items, retired from play and not loaded
 - All persistent classes implement `toJSON()` / static `fromJSON(data)` for save/load
 
-### Action / AI Extraction (the `ctx` injection pattern)
+### Action / AI Extraction (the `gctx` injection pattern)
 
 `index.js` still owns all module-level game state and combat math, but the **player-action**
 and **enemy-AI** logic live in separate files that are loaded before `index.js` and don't reach into its state. They
@@ -60,10 +60,10 @@ receive everything they need through a plain dependency-injected context object 
 
 - `questCtx` (index.js, beside the other two) — passed to `new Quests(questCtx)` and `Quests.fromJSON(data, questCtx)`; exposes the live `world`, `em`, `player`, `victory` and `turn`, and `pathCosts(from)` (one search: hex key to the warrior's movement cost over the best walking route from `from`, enemies ignored; no entry where there is none).
 
-`say()` and the `TEXT` table are stateless and load before both files, so actions and AI call `say()` directly rather than through `ctx`.
+`say()` and the `TEXT` table are stateless and load before both files, so actions and AI call `say()` directly rather than through `gctx`.
 
 When you add a callback or piece of state that actions/AI need, wire it into the relevant
-`ctx` object — don't reach back into `index.js` from those modules.
+`gctx` object — don't reach back into `index.js` from those modules.
 
 ### Game State (index.js module-level variables)
 

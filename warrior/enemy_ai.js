@@ -5,7 +5,7 @@
 // Adding a new class of enemy means writing a new AI subclass and adding
 // one entry to BEHAVIOR_AI — no changes to runEnemyAiPhase needed.
 //
-// The ctx passed to runEnemyAiPhase must supply (mirrors actions.js pattern):
+// The gctx passed to runEnemyAiPhase must supply (mirrors actions.js pattern):
 //   state (live getters):    player, world, em, victory, sound
 //   predicates (functions):  combatAlerted, isGameOver, playerInForest, playerTerrain
 //   combat math (functions): enemyMeleeAttack, enemyRangedAttack, enemyDefense,
@@ -102,98 +102,98 @@ const MELEE_REPLIES = [
 // One reply strike: roll weapon + Might, let the reply set its strength, take
 // off the enemy's defense (never below 1 damage) and kill the enemy at 0 HP.
 // `item` is the equipped item that carries the reply's special.
-function runMeleeReply(reply, item, enemy, def, ctx) {
-    const { player } = ctx;
+function runMeleeReply(reply, item, enemy, def, gctx) {
+    const { player } = gctx;
     const pWep = player.weapon();
     const rolled = Rando.bellCurve((pWep ? pWep.damage : 1) + player.stats.might);
-    const actualDmg = Math.max(1, reply.strength(rolled, item) - ctx.enemyDefense(enemy, def));
+    const actualDmg = Math.max(1, reply.strength(rolled, item) - gctx.enemyDefense(enemy, def));
     enemy.hp -= actualDmg;
-    ctx.logCombat(reply.logLine(actualDmg), 'log-dmg');
-    ctx.sound.hitEnemy();
-    if (enemy.hp <= 0) ctx.killEnemy(enemy, {});
+    gctx.logCombat(reply.logLine(actualDmg), 'log-dmg');
+    gctx.sound.hitEnemy();
+    if (enemy.hp <= 0) gctx.killEnemy(enemy, {});
 }
 
 // ================================================================
 // EnemyAI base — shared helpers for all per-enemy turn handlers.
-// Subclasses override takeTurn(enemy, def, occupied, ctx).
+// Subclasses override takeTurn(enemy, def, occupied, gctx).
 // ================================================================
 
 class EnemyAI {
-    async takeTurn(enemy, def, occupied, ctx) {
+    async takeTurn(enemy, def, occupied, gctx) {
         throw new Error('EnemyAI.takeTurn() not implemented');
     }
 
-    enemyIsVisible(enemy, prevKey, ctx) {
-        const world = ctx.world;
+    enemyIsVisible(enemy, prevKey, gctx) {
+        const world = gctx.world;
         const fogVisible = world.visible.has(prevKey) || world.visible.has(hexKey(enemy.q, enemy.r));
         // Only animate moves the player can actually see on screen — fog-visible
         // but off-screen units (e.g. revealed by the chaos compass) shouldn't
         // each cost an animation frame.
-        return fogVisible && ctx.onScreen(enemy.q, enemy.r);
+        return fogVisible && gctx.onScreen(enemy.q, enemy.r);
     }
 
-    async animateMove(enemy, prevKey, ctx) {
-        if (!this.enemyIsVisible(enemy, prevKey, ctx)) return;
-        await ctx.animDelay(80);
-        ctx.render();
+    async animateMove(enemy, prevKey, gctx) {
+        if (!this.enemyIsVisible(enemy, prevKey, gctx)) return;
+        await gctx.animDelay(80);
+        gctx.render();
     }
 
     // Forest stealth: drop aggro range by FOREST_STEALTH unless the player has
     // already alerted combat (and is within ALERT_RADIUS).
-    forestModifiedAggro(enemy, aggro, ctx) {
-        if (!ctx.playerInForest()) return aggro;
-        const dist = hexDistance(enemy.q, enemy.r, ctx.player.q, ctx.player.r);
-        if (ctx.combatAlerted() && dist <= ALERT_RADIUS) return aggro;
+    forestModifiedAggro(enemy, aggro, gctx) {
+        if (!gctx.playerInForest()) return aggro;
+        const dist = hexDistance(enemy.q, enemy.r, gctx.player.q, gctx.player.r);
+        if (gctx.combatAlerted() && dist <= ALERT_RADIUS) return aggro;
         return Math.max(1, aggro - FOREST_STEALTH);
     }
 
-    baseAggro(def, ctx) {
+    baseAggro(def, gctx) {
         let aggro = def.aggroRange || def.detectRange || 0;
-        if (ctx.player.equipped('threat_shroud')) aggro = Math.max(1, aggro - THREAT_SHROUD_REDUCTION);
+        if (gctx.player.equipped('threat_shroud')) aggro = Math.max(1, aggro - THREAT_SHROUD_REDUCTION);
         return aggro;
     }
 
-    enemyCanRangedAttack(enemy, def, dist, ctx) {
+    enemyCanRangedAttack(enemy, def, dist, gctx) {
         return enemyIsRanged(def) && dist > 1 && dist <= def.range
-            && ctx.world.hasLOS(enemy, ctx.player);
+            && gctx.world.hasLOS(enemy, gctx.player);
     }
 
-    doEnemyRanged(enemy, def, ctx) {
-        ctx.dealDamageToPlayer(ctx.enemyRangedAttack(enemy, def), say('src_enemy_ranged', { name: def.name }), { attacker: enemy, isRanged: true });
+    doEnemyRanged(enemy, def, gctx) {
+        gctx.dealDamageToPlayer(gctx.enemyRangedAttack(enemy, def), say('src_enemy_ranged', { name: def.name }), { attacker: enemy, isRanged: true });
     }
 
     // The one place an enemy's melee attack lands on the player during the enemy
     // phase: the hit, then each reply the player's gear grants (MELEE_REPLIES).
     // A reply needs both sides standing, so the chain stops once either falls.
-    doEnemyMelee(enemy, def, ctx) {
-        const { player } = ctx;
-        ctx.dealDamageToPlayer(ctx.enemyMeleeAttack(enemy, def), def.name, { attacker: enemy });
+    doEnemyMelee(enemy, def, gctx) {
+        const { player } = gctx;
+        gctx.dealDamageToPlayer(gctx.enemyMeleeAttack(enemy, def), def.name, { attacker: enemy });
         for (const reply of MELEE_REPLIES) {
             if (player.hp <= 0 || enemy.hp <= 0) return;
             const item = player.equipped(reply.special);
-            if (item) runMeleeReply(reply, item, enemy, def, ctx);
+            if (item) runMeleeReply(reply, item, enemy, def, gctx);
         }
     }
 
     // Standard "see player → chase and melee" used by wildlife/monster/guardian.
     // A ranged creature with a clear shot holds its ground and fires instead.
     // Returns true if the enemy spent its turn aggro-chasing.
-    async tryAggroChase(enemy, def, aggro, occupied, ctx) {
-        const { player, em, world } = ctx;
+    async tryAggroChase(enemy, def, aggro, occupied, gctx) {
+        const { player, em, world } = gctx;
         const dist = hexDistance(enemy.q, enemy.r, player.q, player.r);
         if (dist > aggro) return false;
-        this.soundAlarm(enemy, ctx);
-        if (this.enemyCanRangedAttack(enemy, def, dist, ctx)) {
-            this.doEnemyRanged(enemy, def, ctx);
-            await ctx.animDelay(150); ctx.render();
+        this.soundAlarm(enemy, gctx);
+        if (this.enemyCanRangedAttack(enemy, def, dist, gctx)) {
+            this.doEnemyRanged(enemy, def, gctx);
+            await gctx.animDelay(150); gctx.render();
             return true;
         }
         const prevKey = hexKey(enemy.q, enemy.r);
         em.moveWildlifeToward(enemy, player.q, player.r, occupied, player.q, player.r, world);
-        if (this.enemyIsVisible(enemy, prevKey, ctx)) { await ctx.animDelay(80); ctx.render(); }
+        if (this.enemyIsVisible(enemy, prevKey, gctx)) { await gctx.animDelay(80); gctx.render(); }
         if (hexDistance(enemy.q, enemy.r, player.q, player.r) === 1) {
-            this.doEnemyMelee(enemy, def, ctx);
-            await ctx.animDelay(150); ctx.render();
+            this.doEnemyMelee(enemy, def, gctx);
+            await gctx.animDelay(150); gctx.render();
         }
         return true;
     }
@@ -202,8 +202,8 @@ class EnemyAI {
     // every enemy within ALARM_RADIUS (single hop) to the same hex. Roused enemies hunt
     // the last-known spot even outside their own aggro range. Guardians ignore
     // the target (they never call tryHuntTarget) but can still raise it.
-    soundAlarm(enemy, ctx) {
-        const { player, em } = ctx;
+    soundAlarm(enemy, gctx) {
+        const { player, em } = gctx;
         enemy.targetQ = player.q;
         enemy.targetR = player.r;
         for (const other of em.enemies) {
@@ -217,9 +217,9 @@ class EnemyAI {
     // Hunt a target hex set by an alarm (or a swarm). March toward it via A*;
     // once within HUNT_COLD_RADIUS the trail goes cold and the target clears, so the enemy
     // reverts to its idle behavior. Returns true if it acted.
-    tryHuntTarget(enemy, occupied, ctx) {
+    tryHuntTarget(enemy, occupied, gctx) {
         if (enemy.targetQ == null) return false;
-        const { em, world } = ctx;
+        const { em, world } = gctx;
         if (hexDistance(enemy.q, enemy.r, enemy.targetQ, enemy.targetR) <= HUNT_COLD_RADIUS) {
             enemy.targetQ = null;
             enemy.targetR = null;
@@ -229,10 +229,10 @@ class EnemyAI {
         return true;
     }
 
-    nearestPoiOfType(q, r, types, ctx) {
+    nearestPoiOfType(q, r, types, gctx) {
         const set = new Set(types);
         let best = null;
-        for (const poi of ctx.world.pois) {
+        for (const poi of gctx.world.pois) {
             if (!set.has(poi.type)) continue;
             const d = hexDistance(q, r, poi.q, poi.r);
             if (!best || d < best.dist) best = { poi, dist: d };
@@ -240,8 +240,8 @@ class EnemyAI {
         return best;
     }
 
-    nearestSettlement(q, r, ctx) {
-        return this.nearestPoiOfType(q, r, [POI.HAVEN, POI.VILLAGE], ctx);
+    nearestSettlement(q, r, gctx) {
+        return this.nearestPoiOfType(q, r, [POI.HAVEN, POI.VILLAGE], gctx);
     }
 }
 
@@ -250,13 +250,13 @@ class EnemyAI {
 // ================================================================
 
 class WildlifeAI extends EnemyAI {
-    async takeTurn(enemy, def, occupied, ctx) {
-        const aggro = this.forestModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
-        if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
+    async takeTurn(enemy, def, occupied, gctx) {
+        const aggro = this.forestModifiedAggro(enemy, this.baseAggro(def, gctx), gctx);
+        if (await this.tryAggroChase(enemy, def, aggro, occupied, gctx)) return;
         const prevKey = hexKey(enemy.q, enemy.r);
-        if (this.tryHuntTarget(enemy, occupied, ctx)) { await this.animateMove(enemy, prevKey, ctx); return; }
+        if (this.tryHuntTarget(enemy, occupied, gctx)) { await this.animateMove(enemy, prevKey, gctx); return; }
         if (Rando.bool(WILDLIFE_WANDER_CHANCE)) {
-            const { em, player, world } = ctx;
+            const { em, player, world } = gctx;
             em.wanderWildlife(enemy, occupied, player.q, player.r, world);
         }
     }
@@ -268,27 +268,27 @@ class WildlifeAI extends EnemyAI {
 // ================================================================
 
 class MonsterAI extends EnemyAI {
-    async takeTurn(enemy, def, occupied, ctx) {
-        const aggro = this.forestModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
-        if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
+    async takeTurn(enemy, def, occupied, gctx) {
+        const aggro = this.forestModifiedAggro(enemy, this.baseAggro(def, gctx), gctx);
+        if (await this.tryAggroChase(enemy, def, aggro, occupied, gctx)) return;
 
-        const { player, em, world } = ctx;
+        const { player, em, world } = gctx;
         const prevKey = hexKey(enemy.q, enemy.r);
-        if (this.tryHuntTarget(enemy, occupied, ctx)) { await this.animateMove(enemy, prevKey, ctx); return; }
-        const settle = this.nearestSettlement(enemy.q, enemy.r, ctx);
+        if (this.tryHuntTarget(enemy, occupied, gctx)) { await this.animateMove(enemy, prevKey, gctx); return; }
+        const settle = this.nearestSettlement(enemy.q, enemy.r, gctx);
 
         if (settle && settle.dist <= MONSTER_LURK_RADIUS) {
             em.wanderWildlife(enemy, occupied, player.q, player.r, world);
-            await this.animateMove(enemy, prevKey, ctx);
+            await this.animateMove(enemy, prevKey, gctx);
             return;
         }
         if (settle && settle.dist <= aggro * SETTLEMENT_HUNT_FACTOR) {
             em.moveWildlifeToward(enemy, settle.poi.q, settle.poi.r, occupied, player.q, player.r, world);
-            await this.animateMove(enemy, prevKey, ctx);
+            await this.animateMove(enemy, prevKey, gctx);
             return;
         }
         em.wanderWildlife(enemy, occupied, player.q, player.r, world);
-        await this.animateMove(enemy, prevKey, ctx);
+        await this.animateMove(enemy, prevKey, gctx);
     }
 }
 
@@ -297,34 +297,34 @@ class MonsterAI extends EnemyAI {
 // ================================================================
 
 class RuinsGuardianAI extends EnemyAI {
-    async takeTurn(enemy, def, occupied, ctx) {
-        const aggro = this.forestModifiedAggro(enemy, this.baseAggro(def, ctx), ctx);
-        if (await this.tryAggroChase(enemy, def, aggro, occupied, ctx)) return;
+    async takeTurn(enemy, def, occupied, gctx) {
+        const aggro = this.forestModifiedAggro(enemy, this.baseAggro(def, gctx), gctx);
+        if (await this.tryAggroChase(enemy, def, aggro, occupied, gctx)) return;
 
-        const { player, em, world } = ctx;
+        const { player, em, world } = gctx;
         const prevKey = hexKey(enemy.q, enemy.r);
-        const ruin = this.nearestPoiOfType(enemy.q, enemy.r, [POI.RUIN], ctx);
+        const ruin = this.nearestPoiOfType(enemy.q, enemy.r, [POI.RUIN], gctx);
 
         if (ruin && ruin.dist <= RUIN_PATROL_RADIUS) {
             if (Rando.bool(RUIN_PATROL_CHANCE)) {
-                this.patrolAroundPoi(enemy, occupied, ruin.poi, ctx);
-                await this.animateMove(enemy, prevKey, ctx);
+                this.patrolAroundPoi(enemy, occupied, ruin.poi, gctx);
+                await this.animateMove(enemy, prevKey, gctx);
             }
             return;
         }
         if (ruin && ruin.dist <= aggro * SETTLEMENT_HUNT_FACTOR) {
             em.moveWildlifeToward(enemy, ruin.poi.q, ruin.poi.r, occupied, player.q, player.r, world);
-            await this.animateMove(enemy, prevKey, ctx);
+            await this.animateMove(enemy, prevKey, gctx);
             return;
         }
         if (Rando.bool(GUARDIAN_WANDER_CHANCE)) {
             em.wanderWildlife(enemy, occupied, player.q, player.r, world);
-            await this.animateMove(enemy, prevKey, ctx);
+            await this.animateMove(enemy, prevKey, gctx);
         }
     }
 
-    patrolAroundPoi(enemy, occupied, poi, ctx) {
-        const { em, player, world } = ctx;
+    patrolAroundPoi(enemy, occupied, poi, gctx) {
+        const { em, player, world } = gctx;
         const valid = em.validAdjacentMoves(enemy, occupied, true, player.q, player.r, world)
             .filter(n => !(n.q === poi.q && n.r === poi.r));
         if (valid.length > 0) em.moveEnemyToNearest(enemy, [Rando.choice(valid)], occupied);
@@ -342,21 +342,21 @@ class RuinsGuardianAI extends EnemyAI {
 // ================================================================
 
 class ChaosAI extends EnemyAI {
-    async takeTurn(enemy, def, occupied, ctx) {
-        const { player, world } = ctx;
+    async takeTurn(enemy, def, occupied, gctx) {
+        const { player, world } = gctx;
 
         // Heal on corrupted terrain
-        const effMax = ctx.enemyEffectiveMaxHp(enemy);
-        if (ctx.enemyOnCorruptedTerrain(enemy, def) && enemy.hp < effMax) {
+        const effMax = gctx.enemyEffectiveMaxHp(enemy);
+        if (gctx.enemyOnCorruptedTerrain(enemy, def) && enemy.hp < effMax) {
             enemy.hp = Math.min(effMax, enemy.hp + CORRUPT_REGEN);
         }
 
         const dist = hexDistance(enemy.q, enemy.r, player.q, player.r);
-        let aggro = this.baseAggro(def, ctx);
+        let aggro = this.baseAggro(def, gctx);
 
         // Forest stealth: wraiths lose track entirely, others lose FOREST_STEALTH aggro.
-        const inForest = ctx.playerInForest();
-        if (inForest && !(ctx.combatAlerted() && dist <= ALERT_RADIUS)) {
+        const inForest = gctx.playerInForest();
+        if (inForest && !(gctx.combatAlerted() && dist <= ALERT_RADIUS)) {
             if (def.behavior === 'teleport') aggro = 0;
             else aggro = Math.max(1, aggro - FOREST_STEALTH);
         }
@@ -365,14 +365,14 @@ class ChaosAI extends EnemyAI {
         // Phase Wraith teleport (blocked by wraith_immune)
         if (def.behavior === 'teleport' && dist <= aggro && !player.equipped('wraith_immune')
             && Rando.bool(def.teleportChance)) {
-            await this.tryTeleport(enemy, def, occupied, prevKey, ctx);
+            await this.tryTeleport(enemy, def, occupied, prevKey, gctx);
         }
 
         // Aggro check comes first: a detected player rouses the swarm and
         // overrides the swarm march. Guards camp their breach but still raise
         // the alarm.
         const isAggro = dist <= aggro;
-        if (isAggro) this.soundAlarm(enemy, ctx);
+        if (isAggro) this.soundAlarm(enemy, gctx);
 
         // Movement priority: aggro chase > hunt last-known target > swarm > wander.
         // Aggro chase and a guard's camp logic both flow through moveEnemyStep;
@@ -380,23 +380,23 @@ class ChaosAI extends EnemyAI {
         const isGuard = def.behavior === 'guard';
         const speed = def.speed || 1;
         let moved = !isGuard && !isAggro &&
-            (this.tryHuntTarget(enemy, occupied, ctx) || this.trySwarmTrigger(enemy, occupied, ctx));
+            (this.tryHuntTarget(enemy, occupied, gctx) || this.trySwarmTrigger(enemy, occupied, gctx));
         if (!moved) {
             for (let step = 0; step < speed; step++) {
-                if (this.moveEnemyStep(enemy, def, dist, aggro, occupied, ctx)) moved = true;
+                if (this.moveEnemyStep(enemy, def, dist, aggro, occupied, gctx)) moved = true;
             }
         }
-        if (moved && this.enemyIsVisible(enemy, prevKey, ctx)) { await ctx.animDelay(80); ctx.render(); }
+        if (moved && this.enemyIsVisible(enemy, prevKey, gctx)) { await gctx.animDelay(80); gctx.render(); }
 
         const newDist = hexDistance(enemy.q, enemy.r, player.q, player.r);
-        const attacked = this.enemyAttacks(enemy, def, newDist, ctx);
-        if (attacked) { await ctx.animDelay(150); ctx.render(); }
+        const attacked = this.enemyAttacks(enemy, def, newDist, gctx);
+        if (attacked) { await gctx.animDelay(150); gctx.render(); }
 
-        this.tryTerrainShatter(enemy, def, ctx);
+        this.tryTerrainShatter(enemy, def, gctx);
     }
 
-    async tryTeleport(enemy, def, occupied, prevKey, ctx) {
-        const { player, world } = ctx;
+    async tryTeleport(enemy, def, occupied, prevKey, gctx) {
+        const { player, world } = gctx;
         const valid = hexesInRange(player.q, player.r, def.teleportRange).filter(t => {
             const k = hexKey(t.q, t.r);
             const h = world.getHex(t.q, t.r);
@@ -411,11 +411,11 @@ class ChaosAI extends EnemyAI {
         const dest = Rando.choice(valid);
         enemy.q = dest.q; enemy.r = dest.r;
         occupied.add(hexKey(enemy.q, enemy.r));
-        if (this.enemyIsVisible(enemy, prevKey, ctx)) { await ctx.animDelay(100); ctx.render(); }
+        if (this.enemyIsVisible(enemy, prevKey, gctx)) { await gctx.animDelay(100); gctx.render(); }
     }
 
-    moveEnemyStep(enemy, def, dist, aggro, occupied, ctx) {
-        const { player, em, world } = ctx;
+    moveEnemyStep(enemy, def, dist, aggro, occupied, gctx) {
+        const { player, em, world } = gctx;
         if (def.behavior === 'guard') {
             if (hexDistance(enemy.q, enemy.r, enemy.homeQ, enemy.homeR) > def.guardRadius) {
                 em.moveEnemyToward(enemy, enemy.homeQ, enemy.homeR, occupied, world);
@@ -457,36 +457,36 @@ class ChaosAI extends EnemyAI {
         return false;
     }
 
-    enemyAttacks(enemy, def, newDist, ctx) {
+    enemyAttacks(enemy, def, newDist, gctx) {
         if (def.behavior === 'kite') {
-            if (Rando.bool(KITE_FIRE_CHANCE) && this.enemyCanRangedAttack(enemy, def, newDist, ctx)) {
-                this.doEnemyRanged(enemy, def, ctx);
+            if (Rando.bool(KITE_FIRE_CHANCE) && this.enemyCanRangedAttack(enemy, def, newDist, gctx)) {
+                this.doEnemyRanged(enemy, def, gctx);
                 return true;
             }
             return false;
         }
         if (newDist === 1) {
-            this.doEnemyMelee(enemy, def, ctx);
+            this.doEnemyMelee(enemy, def, gctx);
             return true;
         }
         const firesAtRange = def.behavior === 'guard' || def.behavior === 'boss';
-        if (firesAtRange && this.enemyCanRangedAttack(enemy, def, newDist, ctx)) {
-            this.doEnemyRanged(enemy, def, ctx);
+        if (firesAtRange && this.enemyCanRangedAttack(enemy, def, newDist, gctx)) {
+            this.doEnemyRanged(enemy, def, gctx);
             return true;
         }
         return false;
     }
 
-    tryTerrainShatter(enemy, def, ctx) {
+    tryTerrainShatter(enemy, def, gctx) {
         if (!def.chaosSpawned || !Rando.bool(SHATTER_CHANCE)) return;
-        const { world } = ctx;
+        const { world } = gctx;
         const eHex = world.getHex(enemy.q, enemy.r);
         if (!eHex) return;
         if (world.canShatter(eHex)) world.shatterHex(eHex);
     }
 
-    pickSwarmTarget(enemy, ctx) {
-        const settlements = ctx.world.pois
+    pickSwarmTarget(enemy, gctx) {
+        const settlements = gctx.world.pois
             .filter(p => p.type === POI.HAVEN || p.type === POI.VILLAGE)
             .map(p => ({ poi: p, dist: hexDistance(enemy.q, enemy.r, p.q, p.r) }))
             .sort((a, b) => a.dist - b.dist);
@@ -500,19 +500,19 @@ class ChaosAI extends EnemyAI {
     // to march on and set it as the target. The march itself is handled by
     // tryHuntTarget, which shares the targetQ/R field with the alarm. The
     // Unraveler swarms too — it marches at the head of its spawn.
-    trySwarmTrigger(enemy, occupied, ctx) {
-        const { em } = ctx;
+    trySwarmTrigger(enemy, occupied, gctx) {
+        const { em } = gctx;
         const nearbyAllies = em.enemies.filter(e =>
             e !== enemy &&
             hexDistance(e.q, e.r, enemy.q, enemy.r) <= SWARM_RADIUS &&
             em.getDef(e.type)?.chaosSpawned
         ).length;
         if (nearbyAllies < SWARM_ALLIES) return false;
-        const target = this.pickSwarmTarget(enemy, ctx);
+        const target = this.pickSwarmTarget(enemy, gctx);
         if (!target) return false;
         enemy.targetQ = target.q;
         enemy.targetR = target.r;
-        return this.tryHuntTarget(enemy, occupied, ctx);
+        return this.tryHuntTarget(enemy, occupied, gctx);
     }
 }
 
@@ -548,8 +548,8 @@ function buildOccupiedSet(player, em) {
     return occupied;
 }
 
-function regenPlayerAtPhaseStart(ctx) {
-    const { player, logCombat } = ctx;
+function regenPlayerAtPhaseStart(gctx) {
+    const { player, logCombat } = gctx;
     player.hp = Math.min(player.maxHP(), player.hp + PLAYER_REGEN);
 
     const healAmt = player.sumEquipped('heal', 'healPerTurn');
@@ -562,14 +562,14 @@ function regenPlayerAtPhaseStart(ctx) {
     const aeAmt = player.sumEquipped('aether_regen', 'aetherRegen');
     if (aeAmt) player.aether = Math.min(player.maxAether(), player.aether + aeAmt);
     const chaosCirclet = player.equipped('chaos_circlet');
-    if (chaosCirclet && isChaosTerrain(ctx.playerTerrain())) {
+    if (chaosCirclet && isChaosTerrain(gctx.playerTerrain())) {
         player.aether = Math.min(player.maxAether(), player.aether + 1);
         logCombat(say('log_chaos_circlet', {}), 'log-info');
     }
 }
 
-function tickBurns(ctx) {
-    const { em, killEnemy, logCombat } = ctx;
+function tickBurns(gctx) {
+    const { em, killEnemy, logCombat } = gctx;
     for (const enemy of [...em.enemies]) {
         if (!enemy.burnDamage || enemy.burnDamage <= 0) continue;
         const bDef = em.getDef(enemy.type);
@@ -604,8 +604,8 @@ function nearestFreeHex(q, r, occupied, world) {
     }
 }
 
-function respawnGuardians(occupied, ctx) {
-    const { world, em } = ctx;
+function respawnGuardians(occupied, gctx) {
+    const { world, em } = gctx;
     for (const poi of world.pois) {
         if (poi.type !== POI.BREACH && poi.type !== POI.MAW) continue;
         if (poi.closed) continue;
@@ -650,8 +650,8 @@ function chaosSpawnSources(world, em) {
 
 // One roll a turn; a success spawns one pool enemy at one source drawn uniformly.
 // Capped sources stay in the draw at CHAOS_MIGHT_CAP: landing on one then spawns nothing.
-function spawnChaos(occupied, ctx) {
-    const { world, em, logCombat } = ctx;
+function spawnChaos(occupied, gctx) {
+    const { world, em, logCombat } = gctx;
     const sources = chaosSpawnSources(world, em);
     if (sources.length === 0) return;
     if (!Rando.bool(CHAOS_SPAWN_CHANCE)) return;
@@ -666,36 +666,36 @@ function spawnChaos(occupied, ctx) {
     if (source.logKey) logCombat(say(source.logKey, { name: em.getDef(type).name }), 'log-info');
 }
 
-async function runEnemyAiPhase(ctx) {
-    regenPlayerAtPhaseStart(ctx);
-    tickBurns(ctx);
+async function runEnemyAiPhase(gctx) {
+    regenPlayerAtPhaseStart(gctx);
+    tickBurns(gctx);
 
-    const occupied = buildOccupiedSet(ctx.player, ctx.em);
+    const occupied = buildOccupiedSet(gctx.player, gctx.em);
 
-    for (const enemy of [...ctx.em.enemies]) {
-        if (ctx.isGameOver()) break;
-        const def = ctx.em.getDef(enemy.type);
+    for (const enemy of [...gctx.em.enemies]) {
+        if (gctx.isGameOver()) break;
+        const def = gctx.em.getDef(enemy.type);
         if (!def) continue;
         if (enemy.stunnedNextTurn) {
             enemy.stunnedNextTurn = false;
             continue;
         }
-        ctx.enemyActing(enemy);
-        await aiFor(def.behavior).takeTurn(enemy, def, occupied, ctx);
+        gctx.enemyActing(enemy);
+        await aiFor(def.behavior).takeTurn(enemy, def, occupied, gctx);
     }
 
-    if (ctx.isGameOver()) return;
+    if (gctx.isGameOver()) return;
 
-    if (ctx.player.warpShieldTurns > 0) ctx.player.warpShieldTurns--;
-    if (ctx.player.reflectTurns > 0) ctx.player.reflectTurns--;
+    if (gctx.player.warpShieldTurns > 0) gctx.player.warpShieldTurns--;
+    if (gctx.player.reflectTurns > 0) gctx.player.reflectTurns--;
 
-    respawnGuardians(occupied, ctx);
-    spawnChaos(occupied, ctx);
+    respawnGuardians(occupied, gctx);
+    spawnChaos(occupied, gctx);
 
     // Wildlife population maintenance
-    ctx.em.spawnWildlife(ctx.world, ctx.player.q, ctx.player.r,
-        (q, r) => pickSpawnPack(q, r, ctx.player, ctx.em));
+    gctx.em.spawnWildlife(gctx.world, gctx.player.q, gctx.player.r,
+        (q, r) => pickSpawnPack(q, r, gctx.player, gctx.em));
 
-    ctx.tickGarrisons();
-    ctx.advanceTurn();
+    gctx.tickGarrisons();
+    gctx.advanceTurn();
 }

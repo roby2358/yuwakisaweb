@@ -3,7 +3,7 @@
 // (move / melee / ranged / skill / move-and-attack) can be exercised
 // independently of the rendering and input layer.
 //
-// Each Action subclass takes a ctx in its constructor. The ctx must provide:
+// Each Action subclass takes a gctx in its constructor. The gctx must provide:
 //   live state (live refs via getters):
 //     player, world, em, victory, sound, reachable
 //   combat callbacks (stay in index.js):
@@ -22,7 +22,7 @@
 
 
 // ================================================================
-// Pure helpers — no ctx needed
+// Pure helpers — no gctx needed
 // ================================================================
 
 // MP cost tiers: 0 (free), 1 (natural melee), 2 (ranged), 'all' (zeroes MP),
@@ -142,29 +142,29 @@ function knockbackHex(fromQ, fromR, targetQ, targetR) {
 }
 
 // ================================================================
-// Action base — ctx is injected; shared combat helpers live here.
+// Action base — gctx is injected; shared combat helpers live here.
 // ================================================================
 
 class Action {
-    constructor(ctx) { this.ctx = ctx; }
+    constructor(gctx) { this.gctx = gctx; }
 
     execute() { throw new Error('Action.execute() must be implemented'); }
 
     spendMP(cost) {
-        const player = this.ctx.player;
+        const player = this.gctx.player;
         if (cost === 'all') player.mp = 0;
         else if (cost === 'half') player.mp -= Math.floor(player.mp / DODGE_MP_DIVISOR);
         else player.mp = Math.max(0, player.mp - cost);
     }
 
     spendWeaponMP() {
-        this.spendMP(weaponMpCost(this.ctx.player.weapon()));
+        this.spendMP(weaponMpCost(this.gctx.player.weapon()));
     }
 
     // Adjusted base damage from equipment passives (Breach Jewel, Aether Signet,
     // Chaos Attune). Mutates player.aether for Aether Signet.
     applyEquipmentBonusDamage(baseDmg) {
-        const { player, world, logCombat, playerTerrain } = this.ctx;
+        const { player, world, logCombat, playerTerrain } = this.gctx;
         let dmg = baseDmg;
         const breachBonus = player.sumEquipped('breach_jewel', 'breachBonus');
         if (breachBonus) {
@@ -188,7 +188,7 @@ class Action {
         if (!wep) return {};
         if (wep.special === 'defense_shred') {
             enemy.defReduction = (enemy.defReduction || 0) + wep.shredAmount;
-            this.ctx.logCombat(say('log_shreds', { n: wep.shredAmount }), 'log-info');
+            this.gctx.logCombat(say('log_shreds', { n: wep.shredAmount }), 'log-info');
         }
         if (wep.special === 'armor_pierce') return { pierceAmount: wep.pierceAmount };
         return {};
@@ -198,7 +198,7 @@ class Action {
     // regardless of kill; burn/knockback only mark the enemy if it's still alive.
     applyOnHitEffects(wep, enemy) {
         if (!wep) return;
-        const { player, em, world, logCombat, endGame } = this.ctx;
+        const { player, em, world, logCombat, endGame } = this.gctx;
 
         if (wep.special === 'lifesteal') {
             const heal = wep.lifestealAmount;
@@ -235,7 +235,7 @@ class Action {
 
     // Nearest enemy within bounceRange of (q,r) that isn't in hitSet, else null.
     nearestUnhit(q, r, bounceRange, hitSet) {
-        const { em } = this.ctx;
+        const { em } = this.gctx;
         let closest = null, closestDist = Infinity;
         for (const enemy of em.enemies) {
             if (hitSet.has(enemy)) continue;
@@ -265,7 +265,7 @@ class Action {
 
     // Enemies on hexes adjacent to (q, r), excluding `exclude`.
     adjacentEnemies(q, r, exclude) {
-        const { em } = this.ctx;
+        const { em } = this.gctx;
         const result = [];
         for (const n of hexNeighbors(q, r)) {
             const adj = em.enemies.find(e => e.q === n.q && e.r === n.r && e !== exclude);
@@ -278,7 +278,7 @@ class Action {
     // One targeting dispatch shared by WeaponStrike (damage) and Loot (theft).
     meleeAffixTargets(weapon, primary) {
         if (weapon.special === 'chain' || weapon.special === 'reverberate') return this.chainTargets(primary, weapon.chainCount, 2);
-        if (weapon.special === 'sweep') return this.adjacentEnemies(this.ctx.player.q, this.ctx.player.r, primary).slice(0, weapon.sweepCount);
+        if (weapon.special === 'sweep') return this.adjacentEnemies(this.gctx.player.q, this.gctx.player.r, primary).slice(0, weapon.sweepCount);
         return [];
     }
 
@@ -287,7 +287,7 @@ class Action {
     // the skill's primary roll already happened. Weapon chain/reverberate now
     // route through WeaponStrike/RangedStrike and don't use this helper.
     chainBounceRaw(skillName, dmg, startQ, startR, bounceCount, bounceRange, hitSet, perJumpBonus, stunBucket) {
-        const { em, sound, logCombat, killEnemy, enemyDefense, rollPlayerStun } = this.ctx;
+        const { em, sound, logCombat, killEnemy, enemyDefense, rollPlayerStun } = this.gctx;
         let curQ = startQ, curR = startR;
         for (let i = 0; i < bounceCount; i++) {
             dmg += perJumpBonus;
@@ -307,7 +307,7 @@ class Action {
     }
 
     pushEnemyAway(enemy, fromQ, fromR) {
-        const { player, world, em } = this.ctx;
+        const { player, world, em } = this.gctx;
         const dest = knockbackHex(fromQ, fromR, enemy.q, enemy.r);
         const hex = world.getHex(dest.q, dest.r);
         const occupied = em.enemies.some(e => e !== enemy && e.q === dest.q && e.r === dest.r);
@@ -328,7 +328,7 @@ class Action {
 class Strike {
     constructor(action, baseDmg, sourceName, stunBucket, options) {
         this.action = action;
-        this.ctx = action.ctx;
+        this.gctx = action.gctx;
         this.baseDmg = baseDmg;
         this.sourceName = sourceName;
         this.stunBucket = stunBucket;
@@ -338,7 +338,7 @@ class Strike {
 
     apply(enemy) {
         this.primary = enemy;
-        this.wep = this.ctx.player.weapon();
+        this.wep = this.gctx.player.weapon();
         // Affixes apply only when the weapon's type matches this strike's class.
         this.matched = this.weaponMatches();
         this.totalDealt = 0;
@@ -385,7 +385,7 @@ class Strike {
     // excluded by the neighbor lookup, so primary + count = count+1 total. Shared
     // by the weapon `sweep` affix and the Sweep skill.
     appendSweep(entries, count) {
-        const { player } = this.ctx;
+        const { player } = this.gctx;
         let remaining = count;
         for (const adj of this.neighborEnemiesOf(player.q, player.r)) {
             if (remaining <= 0) break;
@@ -408,14 +408,14 @@ class Strike {
         this.hitTargets.add(entry.target);
         if (this.options.skillShred) {
             entry.target.defReduction = (entry.target.defReduction || 0) + this.options.skillShred;
-            this.ctx.logCombat(say('log_sundered', { n: this.options.skillShred }), 'log-info');
+            this.gctx.logCombat(say('log_sundered', { n: this.options.skillShred }), 'log-info');
         }
         const opts = this.buildOpts(entry.target);
         const result = this.deliverDamage(entry, opts);
         this.action.applyOnHitEffects(this.matched ? this.wep : null, entry.target);
         if (this.options.skillBurn && entry.target.hp > 0) {
             entry.target.burnDamage = (entry.target.burnDamage || 0) + this.options.skillBurn;
-            this.ctx.logCombat(say('log_burning', { name: this.ctx.em.getDef(entry.target.type).name }), 'log-dmg');
+            this.gctx.logCombat(say('log_burning', { name: this.gctx.em.getDef(entry.target.type).name }), 'log-dmg');
         }
         if (entry.target === this.primary) this.primaryResult = result;
     }
@@ -428,7 +428,7 @@ class Strike {
     }
 
     deliverDamage(entry, opts) {
-        const { dealDamageToEnemy } = this.ctx;
+        const { dealDamageToEnemy } = this.gctx;
         const numbered = entry.hitCount > 1;
         let result = null;
         for (let i = 1; i <= entry.hitCount; i++) {
@@ -498,7 +498,7 @@ class RangedStrike extends Strike {
     weaponMatches() { return !!(this.wep && weaponIsRanged(this.wep)); }
 
     setupDamage() {
-        const { player, logCombat } = this.ctx;
+        const { player, logCombat } = this.gctx;
         this.dist = hexDistance(player.q, player.r, this.primary.q, this.primary.r);
         let dmg = this.action.applyEquipmentBonusDamage(this.baseDmg);
         if (this.matched && this.wep.special === 'sniper' && this.dist >= this.wep.range) {
@@ -533,7 +533,7 @@ class RangedStrike extends Strike {
     // Piercing affix: walk past primary in the same direction, hex by hex,
     // until we hit one more enemy or run out of range / hit a mountain.
     appendPiercingLine(entries) {
-        const { em, world, player } = this.ctx;
+        const { em, world, player } = this.gctx;
         const kb = knockbackHex(player.q, player.r, this.primary.q, this.primary.r);
         const dq = kb.q - this.primary.q, dr = kb.r - this.primary.r;
         for (let i = 1; i <= this.wep.range - this.dist; i++) {
@@ -554,15 +554,15 @@ class RangedStrike extends Strike {
 // ================================================================
 
 class MoveAction extends Action {
-    constructor(ctx, q, r, cost) {
-        super(ctx);
+    constructor(gctx, q, r, cost) {
+        super(gctx);
         this.q = q;
         this.r = r;
         this.cost = cost;
     }
 
     execute() {
-        const { player, victory, sound, refreshVision, checkHexEntry, deselectPlayer } = this.ctx;
+        const { player, victory, sound, refreshVision, checkHexEntry, deselectPlayer } = this.gctx;
         victory.distanceTraveled += hexDistance(player.q, player.r, this.q, this.r);
         player.q = this.q;
         player.r = this.r;
@@ -582,15 +582,15 @@ class MoveAction extends Action {
 // ================================================================
 
 class MeleeAction extends Action {
-    constructor(ctx, enemy) {
-        super(ctx);
+    constructor(gctx, enemy) {
+        super(gctx);
         this.enemy = enemy;
     }
 
     execute() {
-        const ctx = this.ctx;
-        const { player, em, dealDamageToPlayer, enemyMeleeAttack } = ctx;
-        ctx.setCombatAlerted(true);
+        const gctx = this.gctx;
+        const { player, em, dealDamageToPlayer, enemyMeleeAttack } = gctx;
+        gctx.setCombatAlerted(true);
         const enemy = this.enemy;
 
         const baseDmg = player.meleeDamage(em.getDef(enemy.type).chaosSpawned);
@@ -615,16 +615,16 @@ class MeleeAction extends Action {
 // ================================================================
 
 class RangedAction extends Action {
-    constructor(ctx, targetQ, targetR) {
-        super(ctx);
+    constructor(gctx, targetQ, targetR) {
+        super(gctx);
         this.targetQ = targetQ;
         this.targetR = targetR;
     }
 
     execute() {
-        const ctx = this.ctx;
-        const { player, em, refreshSelectionAfterAction } = ctx;
-        ctx.setCombatAlerted(true);
+        const gctx = this.gctx;
+        const { player, em, refreshSelectionAfterAction } = gctx;
+        gctx.setCombatAlerted(true);
 
         const enemy = em.enemies.find(e => e.q === this.targetQ && e.r === this.targetR);
         if (!enemy) return;
@@ -651,15 +651,15 @@ class RangedAction extends Action {
 // ================================================================
 
 class MoveAndAttackAction extends Action {
-    constructor(ctx, enemyQ, enemyR) {
-        super(ctx);
+    constructor(gctx, enemyQ, enemyR) {
+        super(gctx);
         this.enemyQ = enemyQ;
         this.enemyR = enemyR;
     }
 
     execute() {
-        const ctx = this.ctx;
-        const { player, world, em, logCombat, refreshVision, checkHexEntry, refreshSelectionAfterAction, playerMoveCost, reachable } = ctx;
+        const gctx = this.gctx;
+        const { player, world, em, logCombat, refreshVision, checkHexEntry, refreshSelectionAfterAction, playerMoveCost, reachable } = gctx;
         const enemy = em.enemies.find(e => e.q === this.enemyQ && e.r === this.enemyR);
         if (!enemy) return;
 
@@ -683,7 +683,7 @@ class MoveAndAttackAction extends Action {
                     logCombat(say('log_blink', {}), 'log-info');
                     const origMight = player.stats.might;
                     player.stats.might += blink.blinkBonus;
-                    const { killed } = new MeleeAction(ctx, enemy).execute();
+                    const { killed } = new MeleeAction(gctx, enemy).execute();
                     player.stats.might = origMight;
                     if (killed) {
                         const hex = world.getHex(this.enemyQ, this.enemyR);
@@ -721,7 +721,7 @@ class MoveAndAttackAction extends Action {
             refreshVision();
         }
 
-        const { killed } = new MeleeAction(ctx, enemy).execute();
+        const { killed } = new MeleeAction(gctx, enemy).execute();
         if (killed) {
             const hex = world.getHex(this.enemyQ, this.enemyR);
             if (hex && world.isPassable(hex)) {
@@ -748,19 +748,19 @@ class MoveAndAttackAction extends Action {
 // ================================================================
 
 class SkillAction extends Action {
-    constructor(ctx, skillId, targetQ, targetR) {
-        super(ctx);
+    constructor(gctx, skillId, targetQ, targetR) {
+        super(gctx);
         this.skillId = skillId;
         // Resolve to this skill's current tier so every handler reads scaled
         // values (damage, range, counts) through action.skill transparently.
-        this.skill = effectiveSkill(SKILLS[skillId], ctx.player.rankOf(skillId));
+        this.skill = effectiveSkill(SKILLS[skillId], gctx.player.rankOf(skillId));
         this.targetQ = targetQ;
         this.targetR = targetR;
     }
 
     execute() {
-        const ctx = this.ctx;
-        const { player, logCombat } = ctx;
+        const gctx = this.gctx;
+        const { player, logCombat } = gctx;
         if (!this.skill) return;
         const cost = effectiveAetherCost(player, this.skill);
         if (player.aether < cost) { logCombat(say('log_not_enough_aether', {}), 'log-info'); return; }
@@ -770,7 +770,7 @@ class SkillAction extends Action {
 
         this.aetherSpent = cost;
         player.aether -= cost;
-        ctx.setCombatAlerted(true);
+        gctx.setCombatAlerted(true);
 
         const result = handler(this);
         if (result !== false) this.spendMP(effectiveSkillMpCost(player, this.skill));
@@ -778,23 +778,23 @@ class SkillAction extends Action {
 
     // This skill's SKILL_FORMULAS amount at its current rank, stats and weapon.
     baseAmount() {
-        const { player } = this.ctx;
+        const { player } = this.gctx;
         return SKILL_FORMULAS[this.skillId](this.skill, player.stats, matchedWeaponDamage(player, this.skill));
     }
 
     abortSkill(message) {
-        if (message) this.ctx.logCombat(message, 'log-info');
+        if (message) this.gctx.logCombat(message, 'log-info');
         return false;
     }
 
     abortSkillWithRefund(message) {
-        if (message) this.ctx.logCombat(message, 'log-info');
-        this.ctx.player.aether += this.aetherSpent || 0;
+        if (message) this.gctx.logCombat(message, 'log-info');
+        this.gctx.player.aether += this.aetherSpent || 0;
         return false;
     }
 
     applyAoeDamage(skillName, dmg, range, stunBucket) {
-        const { player, em, dealDamageToEnemy } = this.ctx;
+        const { player, em, dealDamageToEnemy } = this.gctx;
         for (const h of hexesInRange(player.q, player.r, range)) {
             const enemy = em.enemyAt(h.q, h.r);
             if (enemy) dealDamageToEnemy(enemy, dmg, skillName, { stunBucket });
@@ -802,7 +802,7 @@ class SkillAction extends Action {
     }
 
     applyAoeDamageAt(skillName, dmg, centerQ, centerR, range, stunBucket) {
-        const { em, dealDamageToEnemy } = this.ctx;
+        const { em, dealDamageToEnemy } = this.gctx;
         for (const h of hexesInRange(centerQ, centerR, range)) {
             const enemy = em.enemyAt(h.q, h.r);
             if (enemy) dealDamageToEnemy(enemy, dmg, skillName, { stunBucket });
@@ -813,7 +813,7 @@ class SkillAction extends Action {
     // hexes whose count dropped to 0; distress restored hexes still near shatters.
     // Shared by Restore and Salvage.
     restoreShatteredHexes(hexes) {
-        const { world } = this.ctx;
+        const { world } = this.gctx;
         for (const hex of hexes) {
             hex.terrain = UNSHATTERED_VERSION[hex.terrain];
         }
@@ -844,13 +844,13 @@ class SkillAction extends Action {
 
 // ================================================================
 // Skill handlers — one function per skill. Receive the SkillAction
-// instance; access game state via action.ctx and the skill via action.skill.
+// instance; access game state via action.gctx and the skill via action.skill.
 // ================================================================
 
 // ---- Combat skills (anytime) ----
 
 function executeRestore(action) {
-    const { player, world, em, victory, logCombat, gainXP, closeBreach, offerSettlementReward, showDialog, showOnceDialog } = action.ctx;
+    const { player, world, em, victory, logCombat, gainXP, closeBreach, offerSettlementReward, showDialog, showOnceDialog } = action.gctx;
     const skill = action.skill;
     const range = RESTORE_BASE_RANGE + Math.floor(player.level / RESTORE_LEVELS_PER_RANGE);
     const shatteredHexes = hexesInRange(player.q, player.r, range)
@@ -911,14 +911,14 @@ function executeRestore(action) {
 }
 
 function executeVoidStrike(action) {
-    const { em } = action.ctx;
+    const { em } = action.gctx;
     const enemy = em.enemyAt(action.targetQ, action.targetR);
     if (!enemy) return;
     new WeaponStrike(action, action.baseAmount(), say('src_void_strike', {}), 'primary').apply(enemy);
 }
 
 function executePhaseStep(action) {
-    const { player, refreshVision, checkHexEntry, logCombat } = action.ctx;
+    const { player, refreshVision, checkHexEntry, logCombat } = action.gctx;
     player.q = action.targetQ;
     player.r = action.targetR;
     player.phaseStepUsedThisTurn = true;
@@ -928,7 +928,7 @@ function executePhaseStep(action) {
 }
 
 function executeWaterSkip(action) {
-    const { player, refreshVision, checkHexEntry, logCombat } = action.ctx;
+    const { player, refreshVision, checkHexEntry, logCombat } = action.gctx;
     player.q = action.targetQ;
     player.r = action.targetR;
     refreshVision();
@@ -937,7 +937,7 @@ function executeWaterSkip(action) {
 }
 
 function executeMountainSkip(action) {
-    const { player, refreshVision, checkHexEntry, logCombat } = action.ctx;
+    const { player, refreshVision, checkHexEntry, logCombat } = action.gctx;
     player.q = action.targetQ;
     player.r = action.targetR;
     refreshVision();
@@ -946,14 +946,14 @@ function executeMountainSkip(action) {
 }
 
 function executeCosmicBolt(action) {
-    const { em, dealDamageToEnemy } = action.ctx;
+    const { em, dealDamageToEnemy } = action.gctx;
     const enemy = em.enemyAt(action.targetQ, action.targetR);
     if (!enemy) return;
     dealDamageToEnemy(enemy, action.baseAmount(), say('src_cosmic_bolt', {}), { stunBucket: 'other' });
 }
 
 function executeShockwave(action) {
-    const { player, em, logCombat, dealDamageToEnemy } = action.ctx;
+    const { player, em, logCombat, dealDamageToEnemy } = action.gctx;
     const skill = action.skill;
     const dmg = action.baseAmount();
     const survivors = [];
@@ -968,7 +968,7 @@ function executeShockwave(action) {
 }
 
 function executeSiphonStrike(action) {
-    const { player, em, logCombat } = action.ctx;
+    const { player, em, logCombat } = action.gctx;
     const enemy = em.enemyAt(action.targetQ, action.targetR);
     if (!enemy) return;
     const strike = new WeaponStrike(action, action.baseAmount(), say('src_siphon_strike', {}), 'primary');
@@ -980,26 +980,26 @@ function executeSiphonStrike(action) {
 }
 
 function executePiercingShot(action) {
-    const { em } = action.ctx;
+    const { em } = action.gctx;
     const enemy = em.enemyAt(action.targetQ, action.targetR);
     if (!enemy) return;
     new RangedStrike(action, action.baseAmount(), say('src_penetrating_shot', {}), 'other', { bypassDefense: true }).apply(enemy);
 }
 
 function executeWarpShield(action) {
-    const { player, logCombat } = action.ctx;
+    const { player, logCombat } = action.gctx;
     player.warpShieldTurns = action.skill.duration;
     logCombat(say('log_warp_shield', {}), 'log-info');
 }
 
 function executeReflect(action) {
-    const { player, logCombat } = action.ctx;
+    const { player, logCombat } = action.gctx;
     player.reflectTurns = action.skill.duration;
     logCombat(say('log_reflect', {}), 'log-info');
 }
 
 function executeChannel(action) {
-    const { player, logCombat } = action.ctx;
+    const { player, logCombat } = action.gctx;
     const aeDeficit = player.maxAether() - player.aether;
     if (aeDeficit <= 0) {
         logCombat(say('log_channel_full', {}), 'log-info');
@@ -1018,7 +1018,7 @@ function executeBreachPulse(action) {
 }
 
 function executeChainLightning(action) {
-    const { em, dealDamageToEnemy } = action.ctx;
+    const { em, dealDamageToEnemy } = action.gctx;
     const enemy = em.enemyAt(action.targetQ, action.targetR);
     if (!enemy) return;
     const skill = action.skill;
@@ -1031,7 +1031,7 @@ function executeChainLightning(action) {
 // Melee weapon skill: weapon + Might to the targeted enemy, carrying one
 // strike option (burn/shred/sweep/stun). Skills never provoke counters.
 function mightWeaponSkill(action, label, options) {
-    const { em } = action.ctx;
+    const { em } = action.gctx;
     const enemy = em.enemyAt(action.targetQ, action.targetR);
     if (!enemy) return;
     new WeaponStrike(action, action.baseAmount(), label, 'primary', options).apply(enemy);
@@ -1050,14 +1050,14 @@ function executeStunBlow(action) {
 }
 
 function executeMendingLight(action) {
-    const { player, logCombat } = action.ctx;
+    const { player, logCombat } = action.gctx;
     const heal = action.baseAmount();
     player.hp = Math.min(player.maxHP(), player.hp + heal);
     logCombat(say('log_healed', { n: heal }), 'log-heal');
 }
 
 function executeSprint(action) {
-    const { player, logCombat } = action.ctx;
+    const { player, logCombat } = action.gctx;
     const bonus = action.skill.effectStrength;
     player.mp += bonus;
     player.sprintUsedThisTurn = true;
@@ -1065,13 +1065,13 @@ function executeSprint(action) {
 }
 
 function executeDodge(action) {
-    const { player, logCombat } = action.ctx;
+    const { player, logCombat } = action.gctx;
     player.dodgeSkillBonus = action.skill.effectStrength;
     logCombat(say('log_dodge_raised', { n: player.dodgeSkillBonus }), 'log-info');
 }
 
 function executeGravityWell(action) {
-    const { player, world, em, logCombat } = action.ctx;
+    const { player, world, em, logCombat } = action.gctx;
     for (const h of hexesInRange(player.q, player.r, action.skill.range)) {
         const enemy = em.enemyAt(h.q, h.r);
         if (!enemy) continue;
@@ -1094,13 +1094,13 @@ function executeSunderingBlow(action) {
 }
 
 function executeMeteor(action) {
-    const { logCombat } = action.ctx;
+    const { logCombat } = action.gctx;
     action.applyAoeDamageAt(say('src_meteor', {}), action.baseAmount(), action.targetQ, action.targetR, action.skill.effectStrength, 'other');
     logCombat(say('log_meteor', {}), 'log-info');
 }
 
 function executeDimensionalRend(action) {
-    const { player, em, logCombat } = action.ctx;
+    const { player, em, logCombat } = action.gctx;
     const enemy = em.enemyAt(action.targetQ, action.targetR);
     if (!enemy) return;
     // Never below 1 HP: a player short of the full cost pays down to 1 HP and the
@@ -1116,14 +1116,14 @@ function executeDimensionalRend(action) {
 }
 
 function executeExecute(action) {
-    const { em } = action.ctx;
+    const { em } = action.gctx;
     const enemy = em.enemyAt(action.targetQ, action.targetR);
     if (!enemy) return;
     new WeaponStrike(action, action.baseAmount(), say('src_execute', {}), 'primary').apply(enemy);
 }
 
 function executeRicochet(action) {
-    const { em } = action.ctx;
+    const { em } = action.gctx;
     const enemy = em.enemyAt(action.targetQ, action.targetR);
     if (!enemy) return;
     const skill = action.skill;
@@ -1140,14 +1140,14 @@ function executeStarfall(action) {
 }
 
 function executeVoidSalvo(action) {
-    const { em } = action.ctx;
+    const { em } = action.gctx;
     const enemy = em.enemyAt(action.targetQ, action.targetR);
     if (!enemy) return;
     new RangedStrike(action, action.baseAmount(), say('src_salvo', {}), 'other', { hitCount: action.skill.hitCount, suppressWeaponMulti: true }).apply(enemy);
 }
 
 function executeRecall(action) {
-    const { player, world, refreshVision, centerOn, logCombat } = action.ctx;
+    const { player, world, refreshVision, centerOn, logCombat } = action.gctx;
     const havens = world.havens();
     if (havens.length === 0) return action.abortSkillWithRefund(say('log_no_havens', {}));
     // Stable cycle order: clockwise around the havens' centroid, so repeated Recalls
@@ -1183,7 +1183,7 @@ function executeRecall(action) {
 // ---- Non-combat skills ----
 
 function executeAetherTap(action) {
-    const { player, world, logCombat } = action.ctx;
+    const { player, world, logCombat } = action.gctx;
     let cleanCount = 0;
     for (const h of hexesInRange(player.q, player.r, action.skill.range)) {
         const hex = world.getHex(h.q, h.r);
@@ -1202,7 +1202,7 @@ function executeAetherTap(action) {
 }
 
 function executeFarsight(action) {
-    const { player, world, logCombat } = action.ctx;
+    const { player, world, logCombat } = action.gctx;
     const farRange = action.skill.range || 12;
     for (const h of hexesInRange(player.q, player.r, farRange)) {
         const key = hexKey(h.q, h.r);
@@ -1215,7 +1215,7 @@ function executeFarsight(action) {
 }
 
 function executeProspect(action) {
-    const { player, world, logCombat } = action.ctx;
+    const { player, world, logCombat } = action.gctx;
     let revealed = 0;
     for (const h of hexesInRange(player.q, player.r, action.skill.range)) {
         const hex = world.getHex(h.q, h.r);
@@ -1241,7 +1241,7 @@ function executeProspect(action) {
 }
 
 function executeCommune(action) {
-    const { player, world, logCombat } = action.ctx;
+    const { player, world, logCombat } = action.gctx;
     const range = action.skill.range;
     let poiCount = 0;
     for (const poi of world.pois) {
@@ -1254,7 +1254,7 @@ function executeCommune(action) {
 }
 
 function executeSalvage(action) {
-    const { player, world, logCombat } = action.ctx;
+    const { player, world, logCombat } = action.gctx;
     const salvageHexes = hexesInRange(player.q, player.r, action.skill.range)
         .map(h => world.getHex(h.q, h.r))
         .filter(h => h && UNSHATTERED_VERSION[h.terrain] !== undefined);
@@ -1273,7 +1273,7 @@ function executeSalvage(action) {
 }
 
 function executeSkillSeek(action) {
-    const { player, logCombat, showSkillChoiceDialog } = action.ctx;
+    const { player, logCombat, showSkillChoiceDialog } = action.gctx;
     const chance = action.skill.effectStrength / 100;
     if (Rando.bool(chance)) {
         logCombat(say('log_insight', {}), 'log-info');
@@ -1284,7 +1284,7 @@ function executeSkillSeek(action) {
 }
 
 function executeSpiritWalk(action) {
-    const { player, refreshVision, checkHexEntry, logCombat } = action.ctx;
+    const { player, refreshVision, checkHexEntry, logCombat } = action.gctx;
     player.q = action.targetQ;
     player.r = action.targetR;
     refreshVision();
@@ -1295,7 +1295,7 @@ function executeSpiritWalk(action) {
 // Threat overlay persists until dismissed; turn stays alive (no MP spent),
 // and the skill can be re-used after dismiss.
 function executeGroundWeeps(action) {
-    const { world, em, logCombat, enemyMeleeAttack, setThreatOverlay, player } = action.ctx;
+    const { world, em, logCombat, enemyMeleeAttack, setThreatOverlay, player } = action.gctx;
     const overlay = new Map();
     for (const [key, hex] of world.hexes) {
         if (hex.isEdge) continue;
@@ -1315,7 +1315,7 @@ function executeGroundWeeps(action) {
 }
 
 function executeRespec(action) {
-    const { player, logCombat, showLevelUpDialog } = action.ctx;
+    const { player, logCombat, showLevelUpDialog } = action.gctx;
     const stats = ['might', 'reflex', 'warding', 'vigor'];
     let refund = 0;
     for (const s of stats) {
@@ -1333,12 +1333,12 @@ function executeRespec(action) {
 // own Done button ends the turn (player.mp = 0), so this skips the automatic MP
 // spend by returning false — the AE cost was already paid in SkillAction.execute.
 function executeRetrain(action) {
-    setTimeout(() => action.ctx.showTrainDialog(), 100);
+    setTimeout(() => action.gctx.showTrainDialog(), 100);
     return false;
 }
 
 function executeSanctuary(action) {
-    const { player, world } = action.ctx;
+    const { player, world } = action.gctx;
     if (world.poiAt(player.q, player.r)) {
         return action.abortSkillWithRefund(say('log_sanctify_blocked', {}));
     }
@@ -1347,13 +1347,13 @@ function executeSanctuary(action) {
     }
     // Conjure the village, rest, and end turn — all in one cast (handled in index.js
     // so it can pop the dialog and reuse the village rest flow).
-    action.ctx.invokeSanctuary();
+    action.gctx.invokeSanctuary();
 }
 
 // ---- Special combat skills ----
 
 function executeLoot(action) {
-    const { player, em, victory, logCombat } = action.ctx;
+    const { player, em, victory, logCombat } = action.gctx;
     const enemy = em.enemyAt(action.targetQ, action.targetR);
     if (!enemy) return;
     // Chain/sweep weapon affixes extend the grab to nearby enemies,
@@ -1371,7 +1371,7 @@ function executeLoot(action) {
 }
 
 function executeHavensLight(action) {
-    const { player, world, em, logCombat, dealDamageToEnemy } = action.ctx;
+    const { player, world, em, logCombat, dealDamageToEnemy } = action.gctx;
     const skill = action.skill;
     const poi = world.poiAt(player.q, player.r);
     if (!poi || (poi.type !== POI.HAVEN && poi.type !== POI.VILLAGE)) {
@@ -1391,7 +1391,7 @@ function executeHavensLight(action) {
 // ---- Peaceful skills ----
 
 function executeAetherBlast(action) {
-    const { player, em, logCombat } = action.ctx;
+    const { player, em, logCombat } = action.gctx;
     const skill = action.skill;
     let hits = 0;
     for (const h of hexesInRange(player.q, player.r, skill.range)) {
@@ -1406,7 +1406,7 @@ function executeAetherBlast(action) {
 }
 
 function executeLifedrainBlast(action) {
-    const { player, em, logCombat } = action.ctx;
+    const { player, em, logCombat } = action.gctx;
     const skill = action.skill;
     let hits = 0;
     for (const h of hexesInRange(player.q, player.r, skill.range)) {
@@ -1421,7 +1421,7 @@ function executeLifedrainBlast(action) {
 }
 
 function executeGarrison(action) {
-    const { player, world, logCombat } = action.ctx;
+    const { player, world, logCombat } = action.gctx;
     const skill = action.skill;
     if (player.gold < skill.goldCost) {
         return action.abortSkillWithRefund(say('log_garrison_gold', { gold: skill.goldCost }));
@@ -1445,7 +1445,7 @@ function executeGarrison(action) {
 }
 
 function executeBountifulHarvest(action) {
-    const { player, world, logCombat } = action.ctx;
+    const { player, world, logCombat } = action.gctx;
     let crops = 0;
     for (const h of hexesInRange(player.q, player.r, action.skill.range)) {
         const hex = world.getHex(h.q, h.r);

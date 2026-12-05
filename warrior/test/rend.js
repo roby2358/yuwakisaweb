@@ -1,5 +1,5 @@
 // test/rend.js — Dimensional Rend's HP cost (executeDimensionalRend in actions.js),
-// run through SkillAction.execute with a stub ctx: a player with more HP than the
+// run through SkillAction.execute with a stub gctx: a player with more HP than the
 // cost pays it and strikes for the full formula amount; a player short of it pays
 // down to 1 HP and strikes for the formula amount scaled by the share paid; at
 // 1 HP nothing is spent and nothing is struck. Run: node test/rend.js
@@ -24,7 +24,7 @@ function cast(rank, hp) {
     player.hp = hp;
     const enemy = { q: 1, r: 0, hp: 1000, type: 'stub' };
     const out = { player, log: [] };
-    const ctx = {
+    const gctx = {
         player,
         world: { pois: [] },
         playerTerrain: () => TERRAIN.PLAINS,
@@ -33,7 +33,7 @@ function cast(rank, hp) {
         setCombatAlerted: () => {},
         dealDamageToEnemy: (target, dmg) => { out.struck = dmg; return { dealt: dmg, killed: false, stunned: false }; },
     };
-    new SkillAction(ctx, 'dimensional_rend', enemy.q, enemy.r).execute();
+    new SkillAction(gctx, 'dimensional_rend', enemy.q, enemy.r).execute();
     return out;
 }
 
