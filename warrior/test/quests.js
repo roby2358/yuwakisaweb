@@ -26,6 +26,10 @@
 // And Gather on the same template: gatherCount pickups (2 at level 0, 7 at level 10), none
 // offered where the band has fewer usable hexes, the pickups taken in any order, and a
 // level 0 Gather from offer to pay, complete only with all taken and the warrior back at the giver.
+// And Rescue on the same template: one pickup (a stranded party), a guard share that is never 0 and
+// never spawned on the party's hex, the party not taken while an enemy stands within RESCUE_RADIUS
+// (a blocked line once a turn instead), taken once it is clear, the figure and the ring while it
+// waits, and a level 0 Rescue from a haven's offer through accept and the save to its pay at the giver.
 // Run: node test/quests.js
 'use strict';
 
@@ -47,7 +51,7 @@ const { Quests, QUEST_CURVES, offerLevels, offerAcceptable, windfallBoost, WINDF
     CLEANSE_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEANSE_CHAOS_SHARE, WRAITH_CAP, TIMEOUT_TRAVEL_FACTOR, TIMEOUT_BASE, hexesInRange, hexDistance, hexKey,
     questTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors, TIGHT_TRAVEL_FACTOR, TIGHT_BASE, TIGHT_GOLD_FACTOR,
     questRewards, questAbandonCost, Player, ALL_EQUIPMENT, WORDING_RANGE, LOW_REACH,
-    FETCH_MIN_REACH_SHARE, FETCH_GUARD_SHARES, FETCH_GUARD_RADIUS, GATHER_BASE, GATHER_LEVELS_PER_ITEM } =
+    FETCH_MIN_REACH_SHARE, FETCH_GUARD_SHARES, FETCH_GUARD_RADIUS, GATHER_BASE, GATHER_LEVELS_PER_ITEM, RESCUE_GUARD_SHARES, RESCUE_RADIUS } =
     load(scripts.slice(0, at + 1), ['Quests', 'QUEST_CURVES', 'offerLevels', 'offerAcceptable', 'windfallBoost', 'WINDFALL_BOOSTS',
         'QUEST_LEVEL_MAX', 'RENOWN_FLOOR', 'SLOTS_BY_POI', 'SLOT_STATE', 'SLOT_RANDOM_CHANCE', 'OFFER_TURNS', 'RANDOM_TURNS', 'NONE_TURNS',
         'GameWorld', 'POI', 'NUM_CREATURE_TIERS',
@@ -56,7 +60,7 @@ const { Quests, QUEST_CURVES, offerLevels, offerAcceptable, windfallBoost, WINDF
         'CLEANSE_RADIUS', 'RELIEVE_RADIUS', 'CULL_RADIUS', 'CLEANSE_CHAOS_SHARE', 'WRAITH_CAP', 'TIMEOUT_TRAVEL_FACTOR', 'TIMEOUT_BASE', 'hexesInRange', 'hexDistance', 'hexKey',
         'questTimeout', 'bfsHexes', 'MOVEMENT_COST', 'PLAYER_MP', 'hexNeighbors', 'TIGHT_TRAVEL_FACTOR', 'TIGHT_BASE', 'TIGHT_GOLD_FACTOR',
         'questRewards', 'questAbandonCost', 'Player', 'ALL_EQUIPMENT', 'WORDING_RANGE', 'LOW_REACH',
-        'FETCH_MIN_REACH_SHARE', 'FETCH_GUARD_SHARES', 'FETCH_GUARD_RADIUS', 'GATHER_BASE', 'GATHER_LEVELS_PER_ITEM']);
+        'FETCH_MIN_REACH_SHARE', 'FETCH_GUARD_SHARES', 'FETCH_GUARD_RADIUS', 'GATHER_BASE', 'GATHER_LEVELS_PER_ITEM', 'RESCUE_GUARD_SHARES', 'RESCUE_RADIUS']);
 
 // Arrays made inside the vm context have another realm's prototype; copy them
 // before a strict deepEqual.
@@ -842,6 +846,26 @@ assert.equal(typeof say(gatherDef.params.takenKey, {}), 'string');
 assert.match(say(gatherDef.countKey, { n: 7 }), /^7 /);
 for (const def of Object.values(QUEST_DEFS)) assert.equal(def.countKey === null, def !== gatherDef, def.id + ': countKey');
 
+// ---- Rescue: the same template, one pickup that needs clear ground, always guarded ----
+const rescueDef = QUEST_DEFS.rescue;
+assert.equal(rescueDef.template, 'fetch');
+assert.equal(questTemplate('rescue'), fetchTemplate, 'rescue is a fetch quest');
+assert.deepEqual(plain([rescueDef.sources, rescueDef.timeout, rescueDef.goldFactor, rescueDef.tagKey]),
+    [BOTH, { travelFactor: TIMEOUT_TRAVEL_FACTOR, base: TIMEOUT_BASE }, 1, null], 'rescue: any settlement, the normal timeout, pay and no tag');
+assert.deepEqual([plain(RESCUE_GUARD_SHARES), RESCUE_RADIUS], [[0.5, 1], 2]);
+for (const level of LEVELS) assert.equal(rescueDef.params.pickupCount(level), 1, 'a Rescue has one party at level ' + level);
+assert.equal(rescueDef.params.guardShares, RESCUE_GUARD_SHARES);
+assert.ok(RESCUE_GUARD_SHARES.every(share => share > 0), 'a Rescue with no guard');
+assert.equal(rescueDef.params.clearRadius, RESCUE_RADIUS);
+assert.deepEqual([fetchDef.params.guardMinDistance, gatherDef.params.guardMinDistance, rescueDef.params.guardMinDistance], [0, 0, 1], 'only a Rescue keeps its guard off the pickup hex');
+assert.equal(say(rescueDef.nameKey, {}), 'Rescue');
+assert.equal(TEXT[rescueDef.briefKey].variants.length, 20, 'rescue brief variants');
+assert.ok(say(rescueDef.briefKey, { anchor: 'this haven' }).includes('this haven'));
+assert.match(say(rescueDef.goalKey, { base: 'this haven', n: 3 }), /^Clear the way .*3.* lead them home to this haven$/);
+assert.equal(say(rescueDef.params.returnKey, { base: 'the haven to the north' }), 'Lead them home to the haven to the north');
+assert.equal(typeof say(rescueDef.params.takenKey, {}), 'string');
+assert.match(say(rescueDef.params.blockedKey, {}), /[Cc]lear the way first/);
+
 // ---- identify: the def's count of pickups in the level's band around the giver, the giver as anchor ----
 const hasPrize = hex => hex.goldDeposit > 0 || hex.skillGem || hex.magicItem;
 const fetchBand = level => {
@@ -880,6 +904,23 @@ for (const [def, counts, base] of [[fetchDef, FETCH_COUNTS, haven], [fetchDef, F
     }
 }
 assert.deepEqual([...guardsDrawn].sort(), [0, 0.5, 1], 'guard shares drawn');
+// A Rescue: one pickup in the same band, a guard share that is never 0, so setup is always needed.
+{
+    const rescueGuards = new Set();
+    for (const level of LEVELS) {
+        const [min, max] = fetchBand(level);
+        for (let i = 0; i < TRIES; i++) {
+            const found = identify(rescueDef, haven, level);
+            assert.deepEqual(plain(found), { anchor: { q: haven.q, r: haven.r }, anchorPoiId: haven.id, needsSetup: true,
+                pickups: plain(found.pickups), guard: found.guard }, 'rescue at level ' + level);
+            assert.equal(found.pickups.length, 1);
+            const distance = hexDistance(found.pickups[0].q, found.pickups[0].r, haven.q, haven.r);
+            assert.ok(distance >= min && distance <= max, 'a stranded party ' + distance + ' hexes out, outside ' + min + '..' + max);
+            rescueGuards.add(found.guard);
+        }
+    }
+    assert.deepEqual([...rescueGuards].sort(), [0.5, 1], 'rescue guard shares drawn');
+}
 
 // A hex with a prize or a POI is no pickup: with every hex of the band but one
 // holding something, that one is drawn; with all of them, nothing is offered.
@@ -909,7 +950,7 @@ assert.deepEqual([...guardsDrawn].sort(), [0, 0.5, 1], 'guard shares drawn');
     // identifyAt: the standing offer's own pickup, with the taken flags accept adds.
     const offer = { ...questAt(fetchDef, haven, 0), ...identify(fetchDef, haven, 0) };
     assert.deepEqual(plain(fetchTemplate.identifyAt(game, fetchDef, offer)),
-        { anchor: { q: haven.q, r: haven.r }, anchorPoiId: haven.id, needsSetup: offer.guard > 0, taken: [false] }, 'identifyAt a fetch');
+        { anchor: { q: haven.q, r: haven.r }, anchorPoiId: haven.id, needsSetup: offer.guard > 0, taken: [false], blockedTurn: null }, 'identifyAt a fetch');
     for (const block of BLOCKS) {
         block.set(last);
         assert.equal(identify(fetchDef, haven, 0), null, 'a fetch with no hex for its pickup');
@@ -927,7 +968,7 @@ assert.deepEqual([...guardsDrawn].sort(), [0, 0.5, 1], 'guard shares drawn');
 
 // A fetch quest of the haven with these pickups, as accept would make it.
 const fetchQuest = (def, level, pickups, guard) => ({ ...questAt(def, haven, level), needsSetup: guard > 0, guard,
-    pickups: pickups.map(h => ({ q: h.q, r: h.r })), taken: pickups.map(() => false), sourcePoiId: haven.id, timeoutTurn: 100000 });
+    pickups: pickups.map(h => ({ q: h.q, r: h.r })), taken: pickups.map(() => false), blockedTurn: null, sourcePoiId: haven.id, timeoutTurn: 100000 });
 // Two hexes for pickups, far enough apart that their guards do not mix.
 const openHex = h => world.isPassable(h) && !h.poi && pathCost(haven, h) !== undefined;
 const ring = (distance, ok) => around(haven, distance).filter(h => hexDistance(h.q, h.r, haven.q, haven.r) === distance && openHex(h) && ok(h));
@@ -979,6 +1020,16 @@ for (const level of [0, TIER_LEVEL, QUEST_LEVEL_MAX]) {
         em.enemies.length = 0;
     }
 }
+// A Rescue's guard leaves the party's own hex free, and stands within the radius that holds the party back.
+for (const guard of RESCUE_GUARD_SHARES) {
+    for (let i = 0; i < TRIES; i++) {
+        fetchTemplate.setup(game, fetchQuest(rescueDef, QUEST_LEVEL_MAX, [spotA], guard));
+        assert.ok(em.enemies.length >= 1, 'a rescue with no guard spawned');
+        assert.ok(!em.enemyAt(spotA.q, spotA.r), 'rescue setup put a guard on the party\'s hex');
+        assert.ok(em.enemies.every(e => isWildlife(e) && hexDistance(e.q, e.r, spotA.q, spotA.r) <= RESCUE_RADIUS), 'a rescue guard outside RESCUE_RADIUS');
+        em.enemies.length = 0;
+    }
+}
 
 // ---- advance, the goal and what the screen reads: each pickup taken by standing on it, then back to the giver ----
 {
@@ -1020,19 +1071,46 @@ for (const level of [0, TIER_LEVEL, QUEST_LEVEL_MAX]) {
     assert.equal(say('quest_goal_fetch', { n: 2, base: 'this haven' }), 'Take what waits at the marked place: 2 left, then return to this haven');
     assert.equal(say(fetchTemplate.goalKey(quest), { ...fetchTemplate.goalFacts(game, quest), base: 'this haven' }), 'Return to this haven');
 
-    // A def with a clear radius (the quests to come): a pickup is taken only with no enemy that close, and is watched that far.
-    QUEST_DEFS.probe = { ...fetchDef, id: 'probe', params: { ...fetchDef.params, clearRadius: 2 } };
-    const guarded = fetchQuest(QUEST_DEFS.probe, 0, [spotA], 1);
+    // A Fetch draws no figure.
+    assert.deepEqual(plain(fetchTemplate.figureHexes(fetchQuest(fetchDef, 0, [spotA], 0))), [], 'a Fetch pickup drawn as a figure');
+
+    // A Rescue: the party is taken only with no enemy within RESCUE_RADIUS, and is watched that far.
+    const rescue = fetchQuest(rescueDef, 0, [spotA], 1);
+    const party = rescue.pickups[0];
+    const BLOCKED = [{ key: 'log_quest_rescue_blocked', vars: {} }];
+    const rescueReads = () => plain([fetchTemplate.goalKey(rescue), fetchTemplate.goalFacts(game, rescue), fetchTemplate.markHexes(rescue),
+        fetchTemplate.rangeHexes(rescue), fetchTemplate.figureHexes(rescue), fetchTemplate.goalMet(game, rescue), rescue.taken]);
     const at = distance => around(spotA, distance).find(h => hexDistance(h.q, h.r, spotA.q, spotA.r) === distance && world.isPassable(h));
-    const lurking = em.spawn(ENEMY_TYPE.DRUDGE, at(2).q, at(2).r, at(2).q, at(2).r);
+    const lurking = em.spawn(ENEMY_TYPE.DRUDGE, at(RESCUE_RADIUS).q, at(RESCUE_RADIUS).r, at(RESCUE_RADIUS).q, at(RESCUE_RADIUS).r);
+    const distant = em.spawn(ENEMY_TYPE.DRUDGE, at(RESCUE_RADIUS + 1).q, at(RESCUE_RADIUS + 1).r, at(RESCUE_RADIUS + 1).q, at(RESCUE_RADIUS + 1).r);
+    standOn(haven);
+    assert.deepEqual(plain(fetchTemplate.advance(game, rescue)), [], 'a rescue line said away from the party');
+    assert.deepEqual(rescueReads(), ['quest_goal_rescue', { n: 1 }, [party], RESCUE_RADIUS, [party], false, [false]], 'a party waiting, one enemy in the way');
     standOn(spotA);
-    assert.equal(fetchTemplate.rangeHexes(guarded), 2);
-    assert.deepEqual(plain(fetchTemplate.advance(game, guarded)), [], 'taken with an enemy within the clear radius');
-    Object.assign(lurking, { q: at(3).q, r: at(3).r });
-    assert.deepEqual(plain(fetchTemplate.advance(game, guarded)), TAKEN, 'not taken with the enemy past the clear radius');
-    assert.equal(fetchTemplate.rangeHexes(guarded), 0, 'the giver is watched like a pickup');
-    delete QUEST_DEFS.probe;
+    assert.equal(game.turn, 1);
+    assert.deepEqual(plain(fetchTemplate.advance(game, rescue)), BLOCKED, 'taken with an enemy within RESCUE_RADIUS');
+    assert.deepEqual(plain([rescue.taken, rescue.blockedTurn]), [[false], 1]);
+    assert.deepEqual(plain(fetchTemplate.advance(game, rescue)), [], 'the blocked line twice in a turn');
+    game.turn = 2;
+    assert.deepEqual(plain(fetchTemplate.advance(game, rescue)), BLOCKED, 'no blocked line on the next turn');
+    assert.deepEqual(plain(fetchTemplate.advance(game, rescue)), []);
+    assert.equal(rescue.taken[0], false);
+    assert.equal(fetchTemplate.goalMet(game, rescue), false);
+    // The enemy a hex further out: the way is clear, even in a turn the blocked line was said.
+    const beyond = at(RESCUE_RADIUS + 1);
+    Object.assign(lurking, { q: beyond.q, r: beyond.r });
+    assert.deepEqual(rescueReads()[1], { n: 0 }, 'an enemy past RESCUE_RADIUS counted as in the way');
+    assert.deepEqual(plain(fetchTemplate.advance(game, rescue)), [{ key: 'log_quest_rescue_taken', vars: {} }], 'not taken with the enemies past RESCUE_RADIUS');
+    assert.deepEqual(rescueReads(), ['quest_goal_rescue_return', {}, [{ q: haven.q, r: haven.r }], 0, [], false, [true]], 'the party taken: no figure, the ring on the giver');
+    // Once with the warrior, the party is held by nothing: an enemy beside the giver does not stop the pay.
+    Object.assign(lurking, { q: haven.q + 1, r: haven.r });
+    standOn(haven);
+    assert.deepEqual(plain(fetchTemplate.advance(game, rescue)), []);
+    assert.equal(fetchTemplate.goalMet(game, rescue), true, 'a rescue not met at the giver with the party taken');
+    assert.equal(say(fetchTemplate.goalKey(rescue), { ...fetchTemplate.goalFacts(game, rescue), base: 'this haven' }), 'Lead them home to this haven');
+    game.turn = 1;
     em.enemies.length = 0;
+
 
     // ---- timeout: travel is twice the path cost to the farthest pickup ----
     const farCost = Math.max(pathCost(haven, spotA), pathCost(haven, spotB));
@@ -1066,6 +1144,7 @@ for (const level of [0, TIER_LEVEL, QUEST_LEVEL_MAX]) {
     // The other templates lead to their anchor and mark it.
     for (const def of [cleanse, deliver]) {
         const anchored = questAt(def, village, 2);
+        assert.deepEqual(plain(questTemplate(def.id).figureHexes(anchored)), [], def.id + ' draws a figure');
         assert.deepEqual(plain([questTemplate(def.id).destinations(anchored), questTemplate(def.id).markHexes(anchored), questTemplate(def.id).advance(game, anchored)]),
             [[anchored.anchor], [anchored.anchor], []], def.id + ' leads to its anchor');
         assert.equal(questTemplate(def.id).goalKey(anchored), def.goalKey);
@@ -1107,8 +1186,8 @@ const makeRandom = slots => slots.forEach(slot => { slot.state = SLOT_STATE.RAND
 // A new warrior (renown level 0) is offered levels 0 and 1, which reach
 // LOW_REACH hexes. This haven and this village have no other settlement that
 // close, so: each clear quest the settlement may offer, once, about itself, and
-// a Fetch and a Gather, whose anchor is the giver too.
-const OFFERED_AT_START = { [POI.HAVEN]: ['cleanse', 'fetch', 'gather', 'relieve'], [POI.VILLAGE]: ['cleanse', 'cull', 'fetch', 'gather', 'relieve'] };
+// a Fetch, a Gather and a Rescue, whose anchor is the giver too.
+const OFFERED_AT_START = { [POI.HAVEN]: ['cleanse', 'fetch', 'gather', 'relieve', 'rescue'], [POI.VILLAGE]: ['cleanse', 'cull', 'fetch', 'gather', 'relieve', 'rescue'] };
 for (const base of [haven, village]) {
     const q = freshQuests();
     stand(base);
@@ -1209,7 +1288,7 @@ for (const base of [haven, village]) {
         }
     }
     assert.deepEqual([...seen.levels].sort(), [4, 5, 6], 'levels offered at renown level 5');
-    assert.deepEqual([...seen.quests].sort(), ['cleanse', 'courier', 'deliver', 'fetch', 'gather', 'relieve'], 'quests a haven offers');
+    assert.deepEqual([...seen.quests].sort(), ['cleanse', 'courier', 'deliver', 'fetch', 'gather', 'relieve', 'rescue'], 'quests a haven offers');
     assert.ok(seen.anchors.size > 1, 'every offer is anchored on the same settlement');
     assert.ok(seen.boosts.has(0) && seen.boosts.size > 1, 'no windfall in ' + TRIES * 15 + ' offers');
     // The magic item is rolled with the offer, at its reward level's chance.
@@ -1476,7 +1555,7 @@ function level0OfferAt(q, questId, guard) {
         const accepted = q.accept(haven, slot);
         assert.equal(accepted.accepted, true);
         assert.equal(accepted.turns, turns, 'twice the walk to the pickup');
-        assert.deepEqual(plain(q.active), { ...offer, taken: [false], sourcePoiId: haven.id, timeoutTurn: life.turn + turns });
+        assert.deepEqual(plain(q.active), { ...offer, taken: [false], blockedTurn: null, sourcePoiId: haven.id, timeoutTurn: life.turn + turns });
         // The guard: none at share 0, else wildlife around the pickup to that share of the budget.
         if (guard === 0) assert.equal(em.enemies.length, 0, 'a guard at share 0');
         else {
@@ -1535,7 +1614,7 @@ function level0OfferAt(q, questId, guard) {
         const accepted = q.accept(haven, slot);
         assert.equal(accepted.accepted, true);
         assert.equal(accepted.turns, turns, 'twice the walk to the farthest pickup');
-        assert.deepEqual(plain(q.active), { ...offer, taken: [false, false], sourcePoiId: haven.id, timeoutTurn: life.turn + turns });
+        assert.deepEqual(plain(q.active), { ...offer, taken: [false, false], blockedTurn: null, sourcePoiId: haven.id, timeoutTurn: life.turn + turns });
         // The guard is split over the pickups: none at share 0, else wildlife near each.
         assert.ok(em.enemies.every(e => isWildlife(e) && offer.pickups.some(p => hexDistance(e.q, e.r, p.q, p.r) <= FETCH_GUARD_RADIUS)), 'a gather guard away from the pickups');
         for (const pickup of offer.pickups)
@@ -1563,10 +1642,66 @@ function level0OfferAt(q, questId, guard) {
     }
     assert.equal(em.enemies.length, 0);
 }
+// ---- A Rescue from offer to pay: the party held while an enemy is near, taken once it is clear, paid at the giver ----
+{
+    const q = freshQuests();
+    const turnWas = life.turn;
+    for (const guard of RESCUE_GUARD_SHARES) {
+        stand(haven);
+        q.renown = 0;
+        const slot = level0OfferAt(q, 'rescue', guard);
+        const offer = plain(slot.offer);
+        const [party] = offer.pickups;
+        const turns = TIMEOUT_TRAVEL_FACTOR * Math.ceil(2 * pathCost(haven, party) / PLAYER_MP) + TIMEOUT_BASE;
+        const accepted = q.accept(haven, slot);
+        assert.equal(accepted.accepted, true);
+        assert.equal(accepted.turns, turns, 'the normal timeout over twice the walk to the party');
+        assert.deepEqual(plain(q.active), { ...offer, taken: [false], blockedTurn: null, sourcePoiId: haven.id, timeoutTurn: life.turn + turns });
+        // The guard: wildlife, at least one, within RESCUE_RADIUS of the party and never on its hex.
+        assert.ok(em.enemies.length >= 1, 'a rescue with no guard');
+        assert.ok(em.enemies.every(e => isWildlife(e) && hexDistance(e.q, e.r, party.q, party.r) <= RESCUE_RADIUS));
+        assert.ok(!em.enemyAt(party.q, party.r), 'a guard on the party\'s hex');
+        const guards = em.enemies.length;
+        // On the party's hex with the guard still there: not taken, the blocked line once a turn.
+        stand(party);
+        assert.deepEqual(plain(q.advance()), [{ key: 'log_quest_rescue_blocked', vars: {} }]);
+        assert.deepEqual(plain(q.advance()), [], 'the blocked line twice in a turn');
+        assert.deepEqual(plain(q.active.taken), [false]);
+        assert.equal(q.checkQuest(), null);
+        assert.deepEqual(plain(fetchTemplate.goalFacts(life, q.active)), { n: guards });
+        assert.deepEqual(plain(fetchTemplate.figureHexes(q.active)), [party]);
+        // Through the save, the turn of the blocked line with it: it stays said for the turn.
+        const reloaded = Quests.fromJSON(JSON.parse(JSON.stringify(q.toJSON())), life);
+        assert.deepEqual(plain(reloaded.active), plain(q.active), 'a rescue through the save');
+        assert.equal(reloaded.active.blockedTurn, life.turn);
+        assert.deepEqual(plain(reloaded.advance()), []);
+        // Back at the giver without the party: not paid.
+        stand(haven);
+        assert.equal(q.checkQuest(), null, 'a rescue paid without the party');
+        // All but one guard killed: still held, said again on a later turn.
+        em.enemies.length = 1;
+        life.turn++;
+        stand(party);
+        assert.deepEqual(plain(q.advance()), [{ key: 'log_quest_rescue_blocked', vars: {} }]);
+        assert.deepEqual(plain(q.active.taken), [false]);
+        // The last one killed: the party comes, and is paid for only at the giver.
+        em.enemies.length = 0;
+        assert.deepEqual(plain(q.advance()), [{ key: 'log_quest_rescue_taken', vars: {} }]);
+        assert.deepEqual(plain(q.active.taken), [true]);
+        assert.deepEqual(plain(fetchTemplate.figureHexes(q.active)), []);
+        assert.equal(q.checkQuest(), null, 'a rescue paid on the party\'s hex');
+        stand(haven);
+        assert.deepEqual(plain(q.advance()), []);
+        const reward = q.checkQuest();
+        assert.deepEqual([reward.gold, reward.renown, reward.sp, reward.item, q.active], [10, 1, 1, null, null], 'a level 0 rescue pays the level 0 row');
+    }
+    life.turn = turnWas;
+    assert.equal(em.enemies.length, 0);
+}
 assertShatterBookkeeping('after the lifecycle');
 
 console.log('quests ok: ' + settlements.length + ' settlements, ' + allSlots().length + ' slots dealt, rolled and expired; levels, curves, windfall and the save round trip; '
     + 'the Clear template: identify, setup and goalMet of Cleanse, Relieve and Cull; '
     + 'the Haul template: identify and goalMet of Deliver and Courier, and the timeout of a normal and a tight quest; '
-    + 'the Fetch template: identify, setup, the pickups taken and the goal of Fetch, and its timeout; Gather\'s count of pickups, taken in any order; '
+    + 'the Fetch template: identify, setup, the pickups taken and the goal of Fetch, and its timeout; Gather\'s count of pickups, taken in any order; Rescue\'s party held until no enemy is near; '
     + 'offers resolved, accepted, completed, abandoned and lapsed');

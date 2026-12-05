@@ -641,6 +641,50 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — The Rescue quest was built: a stranded party, cleared and led home; save version 12
+
+The fetch quest with a fight at the far end (docs/ONTOLOGY.md "Fetch template", the Rescue
+row). quests.js gained `QUEST_DEFS.rescue`, a third def on the fetch template; config.js
+gained RESCUE_GUARD_SHARES (0.5, 1: never none) and RESCUE_RADIUS (2). Stepping onto the
+party's hex takes them only when no enemy stands within RESCUE_RADIUS; otherwise a log
+line says to clear the way first, at most once a turn. The template already held a pickup
+back by a def's `clearRadius` and drew the range circle from it; what it gained is read
+from the def's params, with no test on the quest id: `guardMinDistance` (1 keeps the
+guard off the party's hex at setup, 0 for Fetch and Gather), `goalCount` (the goal line's
+number), `figures` (the hexes the map draws a figure on, behind a new template member
+`figureHexes`) and `blockedKey`. index.js draws the figure (`drawQuestFigure`: two small
+drawn people in the marker's colour, only on a hex that is visible or revealed) and gives
+the journal its own line for a warrior standing on a marked hex.
+
+Calls the design did not settle:
+
+- "At most once per turn" is kept by a new field on the active fetch quest, `blockedTurn`
+  (the turn the line was last said, null at accept), so it holds through a save and the
+  template stays the only thing that knows about it. That is a new saved field, hence
+  SAVE_VERSION 12. The alternative, an unsaved note on the Quests instance, would have
+  needed the template to mark which of its lines are once-a-turn.
+- The goal line counts the enemies within RESCUE_RADIUS of the party ("enemies near: 2"),
+  not the pickups left, which for a Rescue is always 1. Like a Relieve's count it includes
+  enemies the warrior has not seen.
+- The party is not an entity. Nothing can target it and no AI reads it, which is all
+  "cannot be harmed and enemies ignore it" needs; it also means an enemy may wander onto
+  its hex, and the warrior must then deal with that enemy before stepping there.
+- Only setup keeps the party's hex free. Any enemy within the radius holds the party,
+  whether it came with the quest or not; one that wanders out stops counting.
+- The journal's line on the party's hex is generic ("You stand at the marked place",
+  from `questWhereText` for any marked hex that is not the settlement), not a Rescue line:
+  the goal line above it already says what is in the way.
+- The figure is drawn on the main map only. On the world map a hex is a few pixels, and
+  the range circle already marks the place.
+- Once the party is taken nothing holds it: the quest pays at the giver whatever stands
+  near, as the design's "simply with the warrior" says.
+
+text.js gained the name, a 20-variant brief, the two goal lines, the taken and blocked log
+lines and the at-the-mark line. `node test/quests.js` checks the def, the guard shares,
+setup leaving the party's hex free, the party held at RESCUE_RADIUS and taken a hex past
+it, the blocked line once a turn, and a level 0 Rescue from a haven's offer to its pay.
+`node test/text.js` counts eight briefs.
+
 ### 2026-12-05 — The Gather quest was built: a fetch with several pickups
 
 The fetch quest that grows with level (docs/ONTOLOGY.md "Fetch template", the Gather row).

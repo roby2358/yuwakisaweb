@@ -10,7 +10,7 @@
 // The templates are here: Clear (Cleanse, Relieve, Cull), the rules that find
 // or make a target around a settlement and tell when the area is clear,
 // Haul (Deliver, Courier), a walk to another settlement, and Fetch (Fetch,
-// Gather), out to marked hexes and back to the giver; and questTimeout, the
+// Gather, Rescue), out to marked hexes and back to the giver; and questTimeout, the
 // turn limit every quest carries. Everything that needs a quest's behaviour
 // goes through questTemplate(id), never an if on the id. The Quests class runs
 // a quest's life: a settlement's 'random' slots become offers when they are read
@@ -98,6 +98,8 @@ function windfallBoost() {
 //     0 when it is the hex alone
 //   markHexes(quest): the hexes the active quest sends the warrior to next: the
 //     map marks each and the journal measures to the nearest
+//   figureHexes(quest): the hexes the map draws a figure on (someone waiting
+//     there), where the hex is visible or revealed
 //   destinations(offer): the hexes the quest leads out to from its source: the
 //     timeout is measured to the farthest by path, the card to the farthest by distance
 //   tripLegs: how many times that path is walked (1 one way, 2 out and back) }
@@ -164,6 +166,7 @@ const ANCHOR_ONLY = {
     advance(ctx, quest) { return []; },
     goalKey(quest) { return QUEST_DEFS[quest.questId].goalKey; },
     markHexes(quest) { return [quest.anchor]; },
+    figureHexes(quest) { return []; },
     destinations(offer) { return [offer.anchor]; },
     tripLegs: 1,
 };
@@ -348,9 +351,16 @@ QUEST_DEFS.courier = { ...QUEST_DEFS.deliver, id: 'courier', nameKey: 'quest_cou
 // giver. A def's params:
 //   pickupCount(level): how many pickups the quest has
 //   guardShares: the shares of the threat budget the guard is drawn from
+//   guardMinDistance: the guard is spawned no nearer a pickup than this (0: its
+//     own hex may hold one; 1: the hex is left free for the warrior to step on)
 //   clearRadius: a pickup is taken only with no enemy within this many hexes of
 //     it (0: stepping on the hex is enough, since no enemy shares the warrior's hex)
-//   returnKey: the goal line once every pickup is taken; takenKey: the log line of a pickup taken
+//   goalCount(ctx, quest): the {n} of the goal line while a pickup is left
+//   figures(quest): the hexes the map draws a figure on
+//   returnKey: the goal line once every pickup is taken; takenKey: the log line
+//     of a pickup taken; blockedKey: the log line of a pickup stepped on with an
+//     enemy within the clear radius, said at most once a turn (null where the
+//     clear radius is 0 and that cannot happen)
 
 // A hex a pickup may lie on: passable, no POI, no prize, and a walk from the
 // giver (`costs`: the path costs from the giver).
@@ -372,6 +382,18 @@ function fetchPickupsLeft(quest) {
     return quest.pickups.filter((pickup, i) => !quest.taken[i]);
 }
 
+// The enemies within radius of a hex.
+function fetchEnemiesNear(ctx, hex, radius) {
+    return ctx.em.enemies.filter(e => hexDistance(e.q, e.r, hex.q, hex.r) <= radius);
+}
+
+// How many enemies stand within the def's clear radius of a pickup not yet
+// taken: what keeps a Rescue's party where it is.
+function fetchEnemiesInTheWay(ctx, quest) {
+    const { clearRadius } = QUEST_DEFS[quest.questId].params;
+    return ctx.em.enemies.filter(e => fetchPickupsLeft(quest).some(pickup => hexDistance(e.q, e.r, pickup.q, pickup.r) <= clearRadius)).length;
+}
+
 QUEST_TEMPLATES.fetch = {
     // Pickups drawn among the usable hexes in the level's band around `poi`,
     // and the guard share, rolled here once and never shown. Null when the band
@@ -391,31 +413,43 @@ QUEST_TEMPLATES.fetch = {
     },
 
     // The offer's own pickups, looked at again: null when one is no longer
-    // usable. Accept gets the quest's `taken` from here, one flag per pickup.
+    // usable. Accept gets the quest's `taken` from here, one flag per pickup,
+    // and `blockedTurn`, the turn its blocked line was last said (null: never).
     identifyAt(ctx, def, offer) {
         const giver = ctx.world.poiById(offer.anchorPoiId);
         const costs = ctx.pathCosts(giver);
         if (!offer.pickups.every(pickup => fetchPickupUsable(ctx, ctx.world.getHex(pickup.q, pickup.r), costs))) return null;
-        return { ...anchoredOn(giver, offer.guard > 0), taken: offer.pickups.map(() => false) };
+        return { ...anchoredOn(giver, offer.guard > 0), taken: offer.pickups.map(() => false), blockedTurn: null };
     },
 
     // Wildlife around the level's peak tier near each pickup, the guard's share
-    // of the threat budget split over the pickups, at least one creature each.
+    // of the threat budget split over the pickups, at least one creature each,
+    // none nearer the pickup than the def's guardMinDistance.
     setup(ctx, quest) {
+        const { guardMinDistance } = QUEST_DEFS[quest.questId].params;
         const weights = questWildlifeWeights(ctx, quest.level);
         const budget = QUEST_CURVES.threatBudget(quest.level) * quest.guard / quest.pickups.length;
-        for (const pickup of quest.pickups)
-            ctx.em.spawnToThreat(() => Rando.weighted(weights), questFreeHexes(ctx, pickup, FETCH_GUARD_RADIUS), budget);
+        for (const pickup of quest.pickups) {
+            const hexes = questFreeHexes(ctx, pickup, FETCH_GUARD_RADIUS)
+                .filter(h => hexDistance(h.q, h.r, pickup.q, pickup.r) >= guardMinDistance);
+            ctx.em.spawnToThreat(() => Rando.weighted(weights), hexes, budget);
+        }
     },
 
     // The warrior on a pickup hex not yet taken takes it, where no enemy stands
-    // within the def's clear radius.
+    // within the def's clear radius; where one does, the def's blocked line is
+    // said instead, once a turn at most.
     advance(ctx, quest) {
-        const { clearRadius, takenKey } = QUEST_DEFS[quest.questId].params;
+        const { clearRadius, takenKey, blockedKey } = QUEST_DEFS[quest.questId].params;
         const lines = [];
         quest.pickups.forEach((pickup, i) => {
             if (quest.taken[i] || !warriorOn(ctx, pickup)) return;
-            if (ctx.em.enemies.some(e => hexDistance(e.q, e.r, pickup.q, pickup.r) <= clearRadius)) return;
+            if (fetchEnemiesNear(ctx, pickup, clearRadius).length > 0) {
+                if (quest.blockedTurn === ctx.turn) return;
+                quest.blockedTurn = ctx.turn;
+                lines.push({ key: blockedKey, vars: {} });
+                return;
+            }
             quest.taken[i] = true;
             lines.push({ key: takenKey, vars: {} });
         });
@@ -432,10 +466,10 @@ QUEST_TEMPLATES.fetch = {
         return fetchPickupsLeft(quest).length > 0 ? def.goalKey : def.params.returnKey;
     },
 
-    // {n}: the pickups left; nothing once the line reads "return to".
+    // {n}: the def's count while a pickup is left (the pickups left, or for a
+    // Rescue the enemies in the way); nothing once the line reads "return to".
     goalFacts(ctx, quest) {
-        const left = fetchPickupsLeft(quest).length;
-        return left > 0 ? { n: left } : {};
+        return fetchPickupsLeft(quest).length > 0 ? { n: QUEST_DEFS[quest.questId].params.goalCount(ctx, quest) } : {};
     },
 
     // A pickup is watched to the def's clear radius; the giver's hex stands alone.
@@ -449,20 +483,32 @@ QUEST_TEMPLATES.fetch = {
         return left.length > 0 ? left : [quest.anchor];
     },
 
+    figureHexes(quest) { return QUEST_DEFS[quest.questId].params.figures(quest); },
+
     destinations(offer) { return offer.pickups; },
     tripLegs: 2,
 };
 
 QUEST_DEFS.fetch = { id: 'fetch', nameKey: 'quest_fetch', briefKey: 'quest_brief_fetch', goalKey: 'quest_goal_fetch', template: 'fetch',
     sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null, countKey: null,
-    params: { pickupCount: level => 1, guardShares: FETCH_GUARD_SHARES, clearRadius: 0,
-        returnKey: 'quest_goal_fetch_return', takenKey: 'log_quest_fetch_taken' } };
+    params: { pickupCount: level => 1, guardShares: FETCH_GUARD_SHARES, guardMinDistance: 0, clearRadius: 0,
+        goalCount: (ctx, quest) => fetchPickupsLeft(quest).length, figures: quest => [],
+        returnKey: 'quest_goal_fetch_return', takenKey: 'log_quest_fetch_taken', blockedKey: null } };
 // Gather: a Fetch with more pickups as the level rises, taken in any order; its
 // card names how many.
 QUEST_DEFS.gather = { ...QUEST_DEFS.fetch, id: 'gather', nameKey: 'quest_gather', briefKey: 'quest_brief_gather', goalKey: 'quest_goal_gather',
     countKey: 'quest_card_gather_count',
     params: { ...QUEST_DEFS.fetch.params, pickupCount: QUEST_CURVES.gatherCount,
         returnKey: 'quest_goal_gather_return', takenKey: 'log_quest_gather_taken' } };
+// Rescue: a Fetch whose pickup is a stranded party. It always has a guard, which
+// leaves the party's own hex free; the party is taken only with no enemy within
+// RESCUE_RADIUS, the goal line counts the enemies in the way, and the map draws
+// a figure on the hex until it is taken. The party is no entity: nothing can
+// harm it and no enemy sees it.
+QUEST_DEFS.rescue = { ...QUEST_DEFS.fetch, id: 'rescue', nameKey: 'quest_rescue', briefKey: 'quest_brief_rescue', goalKey: 'quest_goal_rescue',
+    params: { ...QUEST_DEFS.fetch.params, guardShares: RESCUE_GUARD_SHARES, guardMinDistance: 1, clearRadius: RESCUE_RADIUS,
+        goalCount: fetchEnemiesInTheWay, figures: fetchPickupsLeft,
+        returnKey: 'quest_goal_rescue_return', takenKey: 'log_quest_rescue_taken', blockedKey: 'log_quest_rescue_blocked' } };
 
 // ---- Rewards (docs/ONTOLOGY.md §4 "Complete", "Abandon and timeout") ----
 // What completing an offer or a quest pays, at its reward level: the one

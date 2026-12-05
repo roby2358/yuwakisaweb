@@ -1,19 +1,3 @@
-Priority:   60
-Status: ToDo
-ID: rescuequest-e2vt
-Created: 2026-12-05T02:28:42Z
-Updated: 2026-12-05T02:28:42Z
-
-Add the Rescue quest: a stranded party with monsters around it, cleared and led home.
-
-Goal: a fetch quest with a fight at the far end.
-
-Settled design (docs/ONTOLOGY.md, "Fetch template", the Rescue row): a QUEST_DEFS entry on the fetch template with one pickup, guard shares RESCUE_GUARD_SHARES (0.5 or 1, never none) and a clear radius of RESCUE_RADIUS: stepping onto the party's hex takes them only when no enemy stands within that radius; otherwise a log line says to clear the way first (at most once per turn). The party cannot be harmed and enemies ignore it; the timeout is the normal one. While the party is not yet taken, the map draws a figure on its hex (a simple drawn figure or an unused cell of the main sprite sheet, visible only when the hex is visible or revealed) and the quest mark is a circle taking in RESCUE_RADIUS through the template's rangeHexes; once taken the figure is gone and the ring is on the giver. Quest name, goal lines ("clear the way", "lead them home to"), log lines and a 20-variant brief in text.js.
-
-Reference: docs/ONTOLOGY.md, section "Fetch template" (build from it; the rest of that file describes the built quest system) and quests.js, where the Clear and Haul templates show the pattern (QUEST_DEFS, QUEST_TEMPLATES, dispatch through questTemplate(id), never an if on the quest id). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js, player-facing text in text.js via say() (flavor briefs carry 20 variants with the same placeholders, no vampire imagery), randomness through Rando, no inline defaults or optional parameters. Extend test/quests.js for the rules and test/text.js for new text. Update docs/ONTOLOGY.md to describe what is built as coded, and add a dated Record to DECISIONS.md.
-
-Done when: every test in test/ passes (for f in test/*.js; do node $f; done); the party is not taken while an enemy stands within RESCUE_RADIUS, is taken once it is clear, and the quest pays at the giver.
-----
 Priority:   56
 Status: ToDo
 ID: fetchport-9gic

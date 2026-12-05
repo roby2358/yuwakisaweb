@@ -465,6 +465,8 @@ const FETCH_GUARD_SHARES = [0, 0.5, 1];   // of the threat budget; one is drawn 
 const FETCH_GUARD_RADIUS = 2;        // hexes around a pickup its guard is spawned in
 const GATHER_BASE = 2;               // pickups of a level 0 Gather
 const GATHER_LEVELS_PER_ITEM = 2;    // quest levels per pickup more
+const RESCUE_GUARD_SHARES = [0.5, 1];     // of the threat budget; a Rescue is never unguarded
+const RESCUE_RADIUS = 2;             // hexes around a stranded party that must hold no enemy before it will come
 
 // ---- Equipment ----
 const EQUIP_SLOT = { WEAPON: 'weapon', ARMOR: 'armor', ARTIFACT: 'artifact' };

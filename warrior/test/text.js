@@ -49,7 +49,7 @@ assert.equal(say('log_xp', { n: 5 }), '+5 XP');
 // and fails fast as say() does.
 const FLAVOR_VARIANTS = 20;
 const briefKeys = Object.keys(TEXT).filter(k => k.startsWith('quest_brief_'));
-assert.equal(briefKeys.length, 7, 'a brief for each of the seven quests');
+assert.equal(briefKeys.length, 8, 'a brief for each of the eight quests');
 for (const key of briefKeys) {
     const variants = TEXT[key].variants;
     assert.equal(variants.length, FLAVOR_VARIANTS, key + ': ' + variants.length + ' variants');
@@ -100,6 +100,13 @@ assert.equal(say('quest_goal_gather', { base: 'this village', n: 3 }), 'Gather f
 assert.equal(say('quest_goal_gather_return', { base: 'this haven' }), 'Carry what you gathered back to this haven');
 assert.equal(say('log_quest_gather_taken', {}), 'You gather what waits at the mark.');
 assert.equal(say('quest_card_gather_count', { n: 7 }), '7 marked places, the farthest');
+// A Rescue: "clear the way" with the enemies in the way, then "lead them home to"; its taken and blocked log lines; the journal's line on the party's hex.
+assert.equal(say('quest_rescue', {}), 'Rescue');
+assert.equal(say('quest_goal_rescue', { base: 'this village', n: 2 }), 'Clear the way to the stranded party (enemies near: 2), then lead them home to this village');
+assert.equal(say('quest_goal_rescue_return', { base: 'this haven' }), 'Lead them home to this haven');
+assert.equal(say('log_quest_rescue_taken', {}), 'The way is clear. The stranded party falls in behind you.');
+assert.equal(say('log_quest_rescue_blocked', {}), 'The stranded party will not move while enemies are near. Clear the way first.');
+assert.equal(say('quest_card_at_mark', {}), 'You stand at the marked place');
 // A Gather brief names no number: the count is the card's to give.
 TEXT.quest_brief_gather.variants.forEach(v => assert.ok(!/\d|\b(two|three|four|five|six|seven)\b/i.test(v), 'quest_brief_gather names a number: ' + v));
 

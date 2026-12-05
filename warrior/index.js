@@ -1414,7 +1414,7 @@ function animDelay(ms) { return new Promise(r => setTimeout(r, ms)); }
 const SAVE_KEY = 'warrior_save';
 // Bump by 1 whenever a change breaks old saves (a field added to or renamed in any
 // toJSON/fromJSON, a changed save shape); leave it for non-breaking changes.
-const SAVE_VERSION = 11;
+const SAVE_VERSION = 12;
 
 function saveGame() {
     const data = {
@@ -1640,6 +1640,35 @@ function drawQuestMarks(cx, cy, hexSize, markerRadius) {
     ctx.stroke();
 }
 
+// The figure on a hex where the active quest has someone waiting (a Rescue's
+// stranded party): two small people, in the marker's colour.
+const QUEST_FIGURE_OUTLINE = '#222';
+const QUEST_FIGURE_PEOPLE = [[-0.2, 0.05, 0.9], [0.2, -0.05, 1]];   // each: [x, y offset in hex sizes, scale]
+const QUEST_FIGURE_HEAD = 0.13;     // head radius, in hex sizes
+const QUEST_FIGURE_BODY = 0.42;     // body height, in hex sizes
+const QUEST_FIGURE_WIDTH = 0.17;    // half the body's width at its foot, in hex sizes
+const QUEST_FIGURE_HEAD_RISE = 0.6; // how far above the neck the head's centre sits, in head radii
+function drawQuestFigure(cx, cy, hexSize) {
+    ctx.fillStyle = QUEST_MARKER_COLOR;
+    ctx.strokeStyle = QUEST_FIGURE_OUTLINE;
+    ctx.lineWidth = 1;
+    for (const [dx, dy, scale] of QUEST_FIGURE_PEOPLE) {
+        const size = hexSize * scale;
+        const x = cx + dx * hexSize, neck = cy + dy * hexSize - size * QUEST_FIGURE_BODY / 2;
+        ctx.beginPath();
+        ctx.moveTo(x, neck);
+        ctx.lineTo(x + size * QUEST_FIGURE_WIDTH, neck + size * QUEST_FIGURE_BODY);
+        ctx.lineTo(x - size * QUEST_FIGURE_WIDTH, neck + size * QUEST_FIGURE_BODY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, neck - size * QUEST_FIGURE_HEAD * QUEST_FIGURE_HEAD_RISE, size * QUEST_FIGURE_HEAD, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+    }
+}
+
 // The canvas alone — what the motion loop redraws each frame.
 function drawScene() {
     ctx.fillStyle = '#111';
@@ -1790,6 +1819,13 @@ function drawScene() {
         for (const hex of questTemplate(quests.active.questId).markHexes(quests.active)) {
             const { x, y } = hexToScreen(hex.q, hex.r);
             drawQuestMarks(x, y, HEX_SIZE, HEX_SIZE * QUEST_MARKER_HEXES);
+        }
+        // Whoever waits for the warrior there, on a hex that has been seen
+        for (const hex of questTemplate(quests.active.questId).figureHexes(quests.active)) {
+            const key = hexKey(hex.q, hex.r);
+            if (!world.visible.has(key) && !world.revealed.has(key)) continue;
+            const { x, y } = hexToScreen(hex.q, hex.r);
+            drawQuestFigure(x, y, HEX_SIZE);
         }
     }
 
@@ -2700,9 +2736,11 @@ function hexAwayText(from, to) {
 
 // The distance-and-direction line from `from` to a hex a quest leads to: the
 // settlement's own line when the hex is the settlement `poi`, which may read
-// "At this haven".
+// "At this haven", and a line of its own when `from` is on any other marked hex
+// (a Rescue's party with enemies still near), not "0 hexes".
 function questWhereText(from, hex, poi) {
     if (hex.q === poi.q && hex.r === poi.r) return settlementWhereText(from, poi).where;
+    if (from.q === hex.q && from.r === hex.r) return say('quest_card_at_mark', {});
     return hexAwayText(from, hex);
 }
 
