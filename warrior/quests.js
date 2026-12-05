@@ -757,7 +757,7 @@ class Quests {
         const quest = this.active;
         const { player, victory } = this.gctx;
         const { gold, renown, sp, magicItem } = questRewards(quest);
-        const item = magicItem ? rollMagicItem() : null;
+        const item = magicItem ? MagicItems.roll() : null;
         player.gold += gold;
         victory.goldCollected += gold;
         this.addRenown(renown);

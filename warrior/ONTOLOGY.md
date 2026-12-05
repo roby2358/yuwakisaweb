@@ -246,7 +246,7 @@ Wildlife defs are generated per run into `em.creatureDefs` (see Wildlife tiers).
 | aetherCost | int | Heavy magic ranged weapons. |
 
 Mundane items: `WEAPONS` and `ARMORS` in config.js. Magic items: rolled by
-`rollMagicItem(category)` (magic_items.js) and registered in ALL_EQUIPMENT.
+`MagicItems.rollCategory(category)` (magic_items.js; `MagicItems.roll()` picks the category) and registered in ALL_EQUIPMENT.
 
 ### Skill def (template, `SKILLS` in skills.js)
 
@@ -268,7 +268,7 @@ Mundane items: `WEAPONS` and `ARMORS` in config.js. Magic items: rolled by
 | freeAttune | bool | Costs no SP; always active once learned; not shown in Train. |
 | other constants | | e.g. duration, takePercent, reflectPercent, aetherPerHit, hpPerHit, baseDamage, range. |
 
-### SkillLibrary (`skilllibrary.js`)
+### SkillLibrary (`skills.js`)
 
 *Serves:* G-2. The single authority on skill discovery, so no skill is awarded twice.
 
@@ -482,7 +482,7 @@ special-looking hex but hold no other prize.
 
 - **Mundane**: `WEAPONS` and `ARMORS`, tiers 0-4, fixed stats, no special. Tier 0 items are
   the starting kit.
-- **Magic** (`rollMagicItem(category)`; category random if not given):
+- **Magic** (`MagicItems.rollCategory(category)`; `MagicItems.roll()` picks the category at random):
   - melee: damage in MAGIC_DAMAGE range, one MELEE_EFFECTS entry, a d6 variant:
     normal / fast (mpCost 0) / heavy (damage × 2, mpCost 'all').
   - ranged: damage in MAGIC_DAMAGE range, range in MAGIC_RANGE range, one RANGED_EFFECTS
@@ -674,7 +674,7 @@ refreshVision(); checkHexEntry(); deselect
 ```
 if goldDeposit > 0: gold += it; deposit = 0; if crop: heal ceil(maxHP / CROP_HEAL_DIVISOR)
 if skillGem: clear; grantConsolation()            # +1 SP
-if magicItem: clear; inventory += rollMagicItem()
+if magicItem: clear; inventory += MagicItems.roll()
 if a POI is here: open it (haven, village, hut, ruin, scroll)
 ```
 
@@ -1220,9 +1220,9 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | SKILL_SLOTS | 5 | slots | index.js |
 | SKILL_MAX_RANK | 5 | rank | skills.js |
 | SKILL_SAFE_RADIUS | 2 | hexes | index.js; used in index.checkSkillUsage |
-| SKILL_HELD_OUT_FRACTION | 0.5 | | skilllibrary.js |
-| STORY_SCROLL_SKILLS | 6 | scrolls | skilllibrary.js |
-| CHANNEL_SCROLL_RADIUS / NEAR_CORE_SCROLL_RADIUS | 11 / 50 | hexes | skilllibrary.js |
+| SKILL_HELD_OUT_FRACTION | 0.5 | | skills.js |
+| STORY_SCROLL_SKILLS | 6 | scrolls | skills.js |
+| CHANNEL_SCROLL_RADIUS / NEAR_CORE_SCROLL_RADIUS | 11 / 50 | hexes | skills.js |
 | HUT_GIFT_CHANCE / HUT_REROLL_CHANCE | 0.02 / 0.02 | per hut per turn | index.js (HUT_GIFT_CHANCE), config.js (HUT_REROLL_CHANCE); used in index.js |
 | HUT_REST_HP_FRACTION / HUT_REST_AE_FRACTION | 0.25 / 0.5 | of max (hp floored, min 1; ae rounded up) | index.js; used in index.js |
 | SKILL_SEEK_OFFERS | 3 | skills | index.js; used in index.showSkillChoiceDialog |
@@ -1231,8 +1231,8 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | GEM_SP_SPAN | 100 | SP | index.js; used in index.skillGemDropChance (SP owned at which skill gems stop dropping; the chance peaks at half of it) |
 | SELL_PRICE_RATIO | 0.4 | | index.js |
 | SHOP_NEW_ITEM_CHANCE | 0.03 | per shop open | index.js; used in index.showShopDialog |
-| MAGIC_DAMAGE / MAGIC_RANGE / MAGIC_DEFENSE | 2-6 / 3-5 / 2-6 | | magic_items.js; used in rollMagicItem |
-| magic item price | melee (dmg+1)×60×value; ranged (dmg+range+1)×30×value; armor (def+1)×60×value; artifact (two rolls of 0-100, summed)×value | gold | config.rollMagicItem |
+| MAGIC_DAMAGE / MAGIC_RANGE / MAGIC_DEFENSE | 2-6 / 3-5 / 2-6 | | magic_items.js; used in MagicItems |
+| magic item price | melee (dmg+1)×60×value; ranged (dmg+range+1)×30×value; armor (def+1)×60×value; artifact (two rolls of 0-100, summed)×value | gold | config.MagicItems |
 | KILL_GOLD | 1-5 (+ def.gold) | gold | index.js; used in index.killEnemy |
 | OPPORTUNIST_CHANCE / opportunist gold | 0.25 / 3-8 | chance / gold | index.js (the chance); both used in index.killEnemy, the gold range a literal there |
 | CHAOS_DROP_MUNDANE / CHAOS_DROP_MAGIC_CHANCE | 0-3 / 0.10 | | index.js; used in index.killEnemy |

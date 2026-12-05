@@ -936,7 +936,7 @@ function killEnemy(enemy, opts) {
             logCombat(say('found_item', { item: item.name }), 'log-gold');
         }
         if (Rando.bool(CHAOS_DROP_MAGIC_CHANCE)) {
-            const magicalDrop = rollMagicItem();
+            const magicalDrop = MagicItems.roll();
             player.inventory.push(magicalDrop.id);
             logCombat(say('found_magic_item', { item: magicalDrop.name }), 'log-gold');
         }
@@ -989,7 +989,7 @@ function rollPoiLoot(goldMin, goldMax) {
         items.push({ name: available[i].name, magical: false });
     }
 
-    const magicalDrop = rollMagicItem();
+    const magicalDrop = MagicItems.roll();
     player.inventory.push(magicalDrop.id);
     items.push({ name: magicalDrop.name, magical: true });
 
@@ -1388,7 +1388,7 @@ function checkHexEntry() {
     // Magic-item prize pickup: a random-category magic item, rolled now.
     if (hex.magicItem) {
         hex.magicItem = false;
-        const item = rollMagicItem();
+        const item = MagicItems.roll();
         player.inventory.push(item.id);
         logCombat(say('found_magic_item', { item: item.name }), 'log-gold');
         refreshOpenPanels();
@@ -3076,7 +3076,7 @@ function hutRest() {
 
 // The sage's gift: a random magic item straight into the inventory.
 function giveHutGift() {
-    const item = rollMagicItem();
+    const item = MagicItems.roll();
     player.inventory.push(item.id);
     logCombat(say('log_sage_gift', { item: item.name }), 'log-gold');
     showHutMenu(say('sage_rummages', {}) + `<div style="color:#a1887f">${say('sage_gift', {})}</div><p style="color:#e040fb">${say('gift_item', { item: item.name })}</p>`, null);
@@ -3130,7 +3130,7 @@ const SMITHS = {
 
 function showShopDialog(poi, kind) {
     if (Rando.bool(SHOP_NEW_ITEM_CHANCE)) {
-        const newItem = rollMagicItem();
+        const newItem = MagicItems.roll();
         poi.shopItems.push(newItem);
         logCombat(say('log_shop_new_item', { item: newItem.name }), 'log-info');
     }

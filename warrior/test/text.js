@@ -12,10 +12,10 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { load } = require('./load.js');
-const { TEXT, TEXT_RENDER, say, sayVariant, sayCount, textVarsFrom, itemSpecialText, ALL_EQUIPMENT, rollMagicItem,
+const { TEXT, TEXT_RENDER, say, sayVariant, sayCount, textVarsFrom, itemSpecialText, ALL_EQUIPMENT, MagicItems,
     SKILLS, NON_MAGICAL_ITEMS, MELEE_EFFECTS, RANGED_EFFECTS, ARMOR_EFFECTS, PASSIVE_EFFECTS } = load(
     ['rando.js', 'colortheory.js', 'config.js', 'skills.js', 'magic_items.js', 'text.js'],
-    ['TEXT', 'TEXT_RENDER', 'say', 'sayVariant', 'sayCount', 'textVarsFrom', 'itemSpecialText', 'ALL_EQUIPMENT', 'rollMagicItem',
+    ['TEXT', 'TEXT_RENDER', 'say', 'sayVariant', 'sayCount', 'textVarsFrom', 'itemSpecialText', 'ALL_EQUIPMENT', 'MagicItems',
         'SKILLS', 'NON_MAGICAL_ITEMS', 'MELEE_EFFECTS', 'RANGED_EFFECTS', 'ARMOR_EFFECTS', 'PASSIVE_EFFECTS']);
 
 const ROOT = path.join(__dirname, '..');
@@ -124,7 +124,7 @@ assert.throws(() => sayCount(2, counts, { extra: 1 }), /has no \{extra\}/);
 
 // Every item special's stat line fills from the item's own fields (say throws
 // otherwise), across the fixed gear and a spread of rolled magic items.
-for (let i = 0; i < 300; i++) rollMagicItem();
+for (let i = 0; i < 300; i++) MagicItems.roll();
 for (const item of Object.values(ALL_EQUIPMENT)) {
     if (item.special) itemSpecialText(item);
 }

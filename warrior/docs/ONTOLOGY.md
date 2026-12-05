@@ -538,7 +538,7 @@ twice; that is intended. Quest gold counts toward the score's gold. [P]
 
 Built: `Quests.complete()` pays and returns
 `{ quest, gold, renown, sp, item }` (`item` null unless the quest carries a magic item, which
-`rollMagicItem()` makes here). `questRewards(offer)` (`{ gold, renown, sp, magicItem }`) is
+`MagicItems.roll()` makes here). `questRewards(offer)` (`{ gold, renown, sp, magicItem }`) is
 what it pays and what an offer card shows. `checkQuestGoal()` in index.js owes the reward dialog
 (`questRewardNotice(reward, levelBefore)`; §7 Events).
 

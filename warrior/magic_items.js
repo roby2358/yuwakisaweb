@@ -1,6 +1,6 @@
 'use strict';
 // magic_items.js — the random magic item generator: name pools, effect pools,
-// and rollMagicItem. Loaded after config.js (it reads ALL_EQUIPMENT and EQUIP_SLOT).
+// and the MagicItems class that rolls them. Loaded after config.js (it reads ALL_EQUIPMENT and EQUIP_SLOT).
 
 const MAGIC_DAMAGE = [2, 6];
 const MAGIC_RANGE = [3, 5];
@@ -305,95 +305,110 @@ const PASSIVE_EFFECTS = [
 const ARMOR_OR_PASSIVE = [...ARMOR_EFFECTS, ...PASSIVE_EFFECTS];
 const ARTIFACT_EFFECTS = [...PASSIVE_EFFECTS, ...DODGE_BONUS_EFFECTS];
 
-function _pickVerbing(naming) {
-    return Rando.bool(0.5) ? Rando.choice(VERBING_GENERAL) : Rando.choice(naming.v);
-}
+// Rolls a random magic item and registers it in ALL_EQUIPMENT. The pools above
+// are the data; this class holds the rules that draw from them.
+class MagicItems {
+    // Row 0 of a tier table is level 2; a level above the table's top (or below
+    // its bottom) clamps to the nearest row.
+    static TIER_MIN = 2;
 
-function _pickArchetype(naming) {
-    return Rando.bool(0.5) ? Rando.choice(ARCHETYPES_GENERAL) : Rando.choice(naming.a);
-}
+    // category -> the method that rolls an item of that category.
+    static ROLLERS = {
+        melee: id => MagicItems.rollMelee(id),
+        ranged: id => MagicItems.rollRanged(id),
+        armor: id => MagicItems.rollArmor(id),
+        artifact: id => MagicItems.rollArtifact(id),
+    };
 
-// Nouns for an item of this damage/defense. Row 0 is level 2; anything above the
-// table's top level (or below its bottom) clamps to the nearest row.
-const TIER_MIN = 2;
-
-function _tierWords(table, level) {
-    const i = Math.max(0, Math.min(level - TIER_MIN, table.length - 1));
-    return table[i];
-}
-
-function _rollName(itemWords, naming) {
-    const pattern = Rando.int(0, 5);
-    const mode = Rando.choice(MODES);
-    const item = Rando.choice(itemWords);
-    switch (pattern) {
-        case 0: return `${mode} ${item}`;
-        case 1: return `${_pickVerbing(naming)} ${item}`;
-        case 2: return `${_pickArchetype(naming)}'s ${item}`;
-        case 3: return `${mode}${Rando.choice(VERBERS)}`;
-        case 4: return `${mode}${Rando.choice(VERBS)} ${item}`;
-        case 5: return Rando.bool(0.5)
-            ? `${item} of the ${mode}`
-            : `${item} of the ${_pickArchetype(naming)}`;
-    }
-}
-
-function rollMagicItem(category) {
-    if (!category) category = Rando.choice(['melee', 'ranged', 'armor', 'artifact']);
-
-    const id = `magic_${Object.keys(ALL_EQUIPMENT).length}`;
-    let item;
-
-    switch (category) {
-        case 'melee': {
-            const { value, ...effect } = Rando.choice(MELEE_EFFECTS);
-            let damage = Rando.int(...MAGIC_DAMAGE);
-            // d6: 1-3 normal, 4-5 fast (0 MP), 6 heavy (all MP, 2x dmg)
-            const variant = Rando.int(1, 6);
-            const heavy = variant === 6;
-            const fast = variant === 4 || variant === 5;
-            if (heavy) damage *= 2;
-            const name = _rollName(_tierWords(MELEE_ITEMS, damage), EFFECT_NAMING[effect.special]);
-            const price = (damage + 1) * 60 * value;
-            item = { id, name, type: 'melee', slot: EQUIP_SLOT.WEAPON, damage, range: 0, price, magical: true, ...effect };
-            if (heavy) item.mpCost = 'all';
-            else if (fast) item.mpCost = 0;
-            break;
-        }
-        case 'ranged': {
-            const { value, ...effect } = Rando.choice(RANGED_EFFECTS);
-            let damage = Rando.int(...MAGIC_DAMAGE);
-            const range = Rando.int(...MAGIC_RANGE);
-            // d6: 1-4 normal (2 MP), 5 fast (1 MP), 6 heavy (all MP, 2x dmg, 2x AE)
-            const variant = Rando.int(1, 6);
-            const heavy = variant === 6;
-            const fast = variant === 5;
-            if (heavy) damage *= 2;
-            const name = _rollName(_tierWords(RANGED_ITEMS, damage), EFFECT_NAMING[effect.special]);
-            const price = (damage + range + 1) * 30 * value;
-            item = { id, name, type: 'ranged', slot: EQUIP_SLOT.WEAPON, damage, range, price, magical: true, ...effect };
-            if (heavy) { item.mpCost = 'all'; item.aetherCost = 2; }
-            else if (fast) item.mpCost = 1;
-            else item.mpCost = 2;
-            break;
-        }
-        case 'armor': {
-            const { value, ...effect } = Rando.choice(ARMOR_OR_PASSIVE);
-            const defense = Rando.int(...MAGIC_DEFENSE);
-            const name = _rollName(_tierWords(ARMOR_ITEMS, defense), EFFECT_NAMING[effect.special]);
-            const price = (defense + 1) * 60 * value;
-            item = { id, name, slot: EQUIP_SLOT.ARMOR, defense, price, magical: true, ...effect };
-            break;
-        }
-        case 'artifact': {
-            const { value, ...effect } = Rando.choice(ARTIFACT_EFFECTS);
-            const name = _rollName(ARTIFACT_ITEMS, EFFECT_NAMING[effect.special]);
-            const price = (Rando.int(0, 100) + Rando.int(0, 100)) * value;
-            item = { id, name, slot: EQUIP_SLOT.ARTIFACT, price, magical: true, ...effect };
-            break;
-        }
+    // An item of a random category.
+    static roll() {
+        return MagicItems.rollCategory(Rando.choice(Object.keys(MagicItems.ROLLERS)));
     }
 
-    ALL_EQUIPMENT[id] = item;
-    return item;
+    static rollCategory(category) {
+        const roller = MagicItems.ROLLERS[category];
+        if (!roller) throw new Error('rollCategory: unknown category ' + category);
+        const id = `magic_${Object.keys(ALL_EQUIPMENT).length}`;
+        const item = roller(id);
+        ALL_EQUIPMENT[id] = item;
+        return item;
+    }
+
+    static rollMelee(id) {
+        const { value, ...effect } = Rando.choice(MELEE_EFFECTS);
+        let damage = Rando.int(...MAGIC_DAMAGE);
+        // d6: 1-3 normal, 4-5 fast (0 MP), 6 heavy (all MP, 2x dmg)
+        const variant = Rando.int(1, 6);
+        const heavy = variant === 6;
+        const fast = variant === 4 || variant === 5;
+        if (heavy) damage *= 2;
+        const name = MagicItems.rollName(MagicItems.tierWords(MELEE_ITEMS, damage), EFFECT_NAMING[effect.special]);
+        const price = (damage + 1) * 60 * value;
+        const item = { id, name, type: 'melee', slot: EQUIP_SLOT.WEAPON, damage, range: 0, price, magical: true, ...effect };
+        if (heavy) item.mpCost = 'all';
+        else if (fast) item.mpCost = 0;
+        return item;
+    }
+
+    static rollRanged(id) {
+        const { value, ...effect } = Rando.choice(RANGED_EFFECTS);
+        let damage = Rando.int(...MAGIC_DAMAGE);
+        const range = Rando.int(...MAGIC_RANGE);
+        // d6: 1-4 normal (2 MP), 5 fast (1 MP), 6 heavy (all MP, 2x dmg, 2x AE)
+        const variant = Rando.int(1, 6);
+        const heavy = variant === 6;
+        const fast = variant === 5;
+        if (heavy) damage *= 2;
+        const name = MagicItems.rollName(MagicItems.tierWords(RANGED_ITEMS, damage), EFFECT_NAMING[effect.special]);
+        const price = (damage + range + 1) * 30 * value;
+        const item = { id, name, type: 'ranged', slot: EQUIP_SLOT.WEAPON, damage, range, price, magical: true, ...effect };
+        if (heavy) { item.mpCost = 'all'; item.aetherCost = 2; }
+        else if (fast) item.mpCost = 1;
+        else item.mpCost = 2;
+        return item;
+    }
+
+    static rollArmor(id) {
+        const { value, ...effect } = Rando.choice(ARMOR_OR_PASSIVE);
+        const defense = Rando.int(...MAGIC_DEFENSE);
+        const name = MagicItems.rollName(MagicItems.tierWords(ARMOR_ITEMS, defense), EFFECT_NAMING[effect.special]);
+        const price = (defense + 1) * 60 * value;
+        return { id, name, slot: EQUIP_SLOT.ARMOR, defense, price, magical: true, ...effect };
+    }
+
+    static rollArtifact(id) {
+        const { value, ...effect } = Rando.choice(ARTIFACT_EFFECTS);
+        const name = MagicItems.rollName(ARTIFACT_ITEMS, EFFECT_NAMING[effect.special]);
+        const price = (Rando.int(0, 100) + Rando.int(0, 100)) * value;
+        return { id, name, slot: EQUIP_SLOT.ARTIFACT, price, magical: true, ...effect };
+    }
+
+    static tierWords(table, level) {
+        const i = Math.max(0, Math.min(level - MagicItems.TIER_MIN, table.length - 1));
+        return table[i];
+    }
+
+    static pickVerbing(naming) {
+        return Rando.bool(0.5) ? Rando.choice(VERBING_GENERAL) : Rando.choice(naming.v);
+    }
+
+    static pickArchetype(naming) {
+        return Rando.bool(0.5) ? Rando.choice(ARCHETYPES_GENERAL) : Rando.choice(naming.a);
+    }
+
+    static rollName(itemWords, naming) {
+        const pattern = Rando.int(0, 5);
+        const mode = Rando.choice(MODES);
+        const item = Rando.choice(itemWords);
+        switch (pattern) {
+            case 0: return `${mode} ${item}`;
+            case 1: return `${MagicItems.pickVerbing(naming)} ${item}`;
+            case 2: return `${MagicItems.pickArchetype(naming)}'s ${item}`;
+            case 3: return `${mode}${Rando.choice(VERBERS)}`;
+            case 4: return `${mode}${Rando.choice(VERBS)} ${item}`;
+            case 5: return Rando.bool(0.5)
+                ? `${item} of the ${mode}`
+                : `${item} of the ${MagicItems.pickArchetype(naming)}`;
+        }
+    }
 }

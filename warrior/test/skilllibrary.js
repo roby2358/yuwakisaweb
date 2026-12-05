@@ -10,11 +10,11 @@ const fs = require('fs');
 const path = require('path');
 const { load } = require('./load.js');
 
-// Load index.html's scripts in order, up to and including skilllibrary.js
-// (world.js loads before it).
+// Load index.html's scripts in order, up to and including world.js (SkillLibrary
+// is in skills.js, which loads before it).
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-const g = load(scripts.slice(0, scripts.indexOf('skilllibrary.js') + 1),
+const g = load(scripts.slice(0, scripts.indexOf('world.js') + 1),
     ['SKILLS', 'SkillLibrary', 'Rando', 'STORY_SCROLL_SKILLS', 'SKILL_HELD_OUT_FRACTION', 'GameWorld', 'POI', 'HUT_COUNT',
         'hexDistance', 'hexKey', 'CHANNEL_SCROLL_RADIUS', 'NEAR_CORE_SCROLL_RADIUS', 'NEAR_CORE_SKILLS', 'SPECIAL_TERRAINS']);
 const { SKILLS, SkillLibrary, Rando, STORY_SCROLL_SKILLS, SKILL_HELD_OUT_FRACTION, GameWorld, POI, HUT_COUNT,

@@ -326,7 +326,7 @@ class GameWorld {
         const magicalCount = Rando.int(...HAVEN_MAGIC_STOCK);
         const nonMagicalCount = Rando.int(...HAVEN_MUNDANE_STOCK);
         const magicalItems = [];
-        for (let i = 0; i < magicalCount; i++) magicalItems.push(rollMagicItem());
+        for (let i = 0; i < magicalCount; i++) magicalItems.push(MagicItems.roll());
         const nonMagicalPool = [...NON_MAGICAL_ITEMS];
         Rando.shuffle(nonMagicalPool);
         const items = [
