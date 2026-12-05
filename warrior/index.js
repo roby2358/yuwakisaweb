@@ -147,7 +147,6 @@ let phase = 'player';       // 'player' | 'enemy' | 'animating' | 'dialog'
 function changePhase(p) { phase = p; hud.refreshOpenPanels(); }
 function isPlayerTurn() { return phase === 'player' && !state.gameOver; }
 const sound = new Sound();
-let endTurnResolve = null;  // promise resolver for game loop
 let gameGeneration = 0;     // incremented on new game to stop old loops
 let targeting = null;       // { skill, validHexes: Set } or null
 let hoveredHex = null;
@@ -293,6 +292,7 @@ const engineUi = {
     showBreachLoot: () => showBreachLootDialog(),
     render: () => render(),
     checkQuests: () => { questViews.checkGoal(); questViews.checkTimeout(); },
+    turnEnding: () => { recordTurnTime(); deselectPlayer(); },
 };
 const engine = new GameEngine(state, engineUi);
 
@@ -955,11 +955,7 @@ function computeReachable() {
 
 
 function checkEndTurn() {
-    if (!state.gameOver && state.player.mp <= 0 && phase === 'player') endTurn();
-}
-
-function resolveEndTurn() {
-    if (endTurnResolve) { const r = endTurnResolve; endTurnResolve = null; r(); }
+    if (!state.gameOver && state.player.mp <= 0 && phase === 'player') engine.endTurn();
 }
 
 function movePlayer(q, r) {
@@ -997,14 +993,7 @@ function hexAction() {
     if (!isPlayerTurn()) return;
     const poi = state.world.poiAt(state.player.q, state.player.r);
     if (poi) { openPoiDialog(poi); return; }
-    endTurn();
-}
-
-function endTurn() {
-    if (state.gameOver) return;
-    recordTurnTime();
-    deselectPlayer();
-    resolveEndTurn();
+    engine.endTurn();
 }
 
 async function runEnemyPhase() {
@@ -1027,7 +1016,7 @@ async function gameLoop() {
         startPlayerTurn();
         questViews.showNotice();        // one owed from the turn advance: a lapse, a goal met there
 
-        await new Promise(r => { endTurnResolve = r; });
+        await engine.waitForEndTurn();
 
         if (state.gameOver || gameGeneration !== gen) break;
 
@@ -1072,7 +1061,7 @@ function loadGame() {
 
     // Stop any existing game loop
     state.gameOver = true;
-    resolveEndTurn();
+    engine.resolveEndTurn();
 
     state.replaceWith(GameState.fromJSON(data, questCtx));
     selected = false;
@@ -1106,7 +1095,7 @@ function loadGame() {
 function initGame() {
     // Stop any existing game loop
     state.gameOver = true;
-    resolveEndTurn();
+    engine.resolveEndTurn();
 
     state.replaceWith(new GameState());
     selected = false;
@@ -2647,7 +2636,7 @@ function showSkillChoiceDialog() {
 function endGame(won) {
     state.gameOver = true;
     state.gameWon = won;
-    resolveEndTurn();
+    engine.resolveEndTurn();
     changePhase('dialog');
     const overlay = document.getElementById('endgame-overlay');
     document.getElementById('endgame-title').textContent = say(won ? 'endgame_victory' : 'endgame_defeat', {});

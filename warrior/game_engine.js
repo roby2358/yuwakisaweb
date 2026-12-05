@@ -14,6 +14,7 @@
 //   showOnceDialog(key, title, body, buttons), openPoi(poi), showBreachLoot()
 //   refreshHud(), refreshPanels(), render()
 //   checkQuests()                the quest goal and timeout checks (and their lines and dialogs)
+//   turnEnding()                 the player ended the turn: clear the selection, time the turn
 // A test passes a stub `ui` and plays the rules with no display.
 
 const MAX_STUN_CHANCE = 90;
@@ -52,6 +53,28 @@ class GameEngine {
     constructor(state, ui) {
         this.state = state;
         this.ui = ui;
+        this.endTurnResolve = null;   // resolves the wait for the player to end the turn
+    }
+
+    // ---- The player's turn ends when the player says so ----
+
+    // The turn loop waits here until endTurn is called (or the game is torn down).
+    waitForEndTurn() {
+        return new Promise(resolve => { this.endTurnResolve = resolve; });
+    }
+
+    endTurn() {
+        if (this.state.gameOver) return;
+        this.ui.turnEnding();
+        this.resolveEndTurn();
+    }
+
+    // Releases a waiting turn loop: at the end of a turn, and when a game is replaced or over.
+    resolveEndTurn() {
+        if (!this.endTurnResolve) return;
+        const resolve = this.endTurnResolve;
+        this.endTurnResolve = null;
+        resolve();
     }
 
     playerTerrain() { return this.state.world.getHex(this.state.player.q, this.state.player.r)?.terrain; }

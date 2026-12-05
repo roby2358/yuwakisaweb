@@ -15,7 +15,7 @@ const g = load(scripts.slice(0, scripts.indexOf('game_engine.js') + 1),
     ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors']);
 
 // ---- a stub ui that records what the rules asked the display to do ----
-const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: 0, sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0 };
+const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: 0, sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0 };
 const sound = new Proxy({}, { get: (_, name) => () => seen.sounds.push(name) });
 const ui = {
     log: (msg, cls) => seen.log.push([msg, cls]),
@@ -34,6 +34,7 @@ const ui = {
     showBreachLoot: () => { seen.breachLoots++; },
     render: () => { seen.renders++; },
     checkQuests: () => { seen.questChecks++; },
+    turnEnding: () => { seen.turnEnds++; },
 };
 
 // ---- a started run ----
@@ -204,4 +205,19 @@ engine.tickGarrisons();
 assert.equal(state.victory.garrisonKills, garrisonKills + 1);
 assert.equal(state.em.enemies.includes(chaos), false);
 
-console.log('game_engine ok: damage, kills, XP and levels, death, stun, the item rules, vision, reach, hex entry, breaches, the turn and garrisons, with no display');
+(async () => {
+    // Ending the turn: the loop's wait is released once, and not once the game is over.
+    let released = 0;
+    const waiting = engine.waitForEndTurn().then(() => { released++; });
+    engine.endTurn();
+    engine.endTurn();          // nothing waits any more
+    await waiting;
+    assert.equal(released, 1);
+    assert.equal(seen.turnEnds, 2, 'the view hears each end of turn');
+    state.gameOver = true;
+    engine.endTurn();
+    assert.equal(seen.turnEnds, 2, 'no end of turn in a finished game');
+    state.gameOver = false;
+
+    console.log('game_engine ok: damage, kills, XP and levels, death, stun, the item rules, vision, reach, hex entry, breaches, the turn, ending it and garrisons, with no display');
+})();

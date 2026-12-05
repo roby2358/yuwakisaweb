@@ -95,7 +95,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 | phase | 'player' \| 'enemy' \| 'dialog' | Gates input. Canvas clicks act only in 'player'. |
 | gameOver, gameWon | bool | Set by endGame. |
 | gameGeneration | int | +1 per gameLoop start; an old async loop whose generation is stale stops. |
-| endTurnResolve | fn \| null | Resolves the player-phase promise in gameLoop. |
+| endTurnResolve | fn \| null | On `GameEngine`: resolves the player-phase promise in gameLoop. |
 | selected | bool | Player token selected. |
 | reachable | Map<hexKey, cost> \| null | From computeReachable. |
 | attackable | Set<hexKey> \| null | From computeAttackable. |
