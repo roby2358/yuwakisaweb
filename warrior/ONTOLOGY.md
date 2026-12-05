@@ -1246,19 +1246,19 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | SETTLEMENTS reward | haven 5-20, village 1-10 | gold | index.js |
 | VILLAGE_REST_FRACTION | 0.5 | of max | index.js; used in index.showVillageDialog |
 | VILLAGE_CROP_CHANCE / CROP_GOLD | 0.25 / 1-3 | | index.js; used in index.trySpawnVillageCrop |
-| CROP_HEAL_DIVISOR | 10 | maxHP / n | index.js; used in index.eatCrop |
-| SETTLEMENT_MOVE_COST | 1 | MP | index.js; used in index.playerMoveCost |
-| ENGAGED_MP_DIVISOR | 2 | | index.js; used in index.advanceTurn |
-| NEAR_DEATH_FRACTION | 0.10 | of max HP | index.js; used in index.startPlayerTurn |
+| CROP_HEAL_DIVISOR | 10 | maxHP / n | game_engine.js; used in GameEngine.eatCrop |
+| SETTLEMENT_MOVE_COST | 1 | MP | game_engine.js; used in GameEngine.playerMoveCost |
+| ENGAGED_MP_DIVISOR | 2 | | game_engine.js; used in GameEngine.advanceTurn |
+| NEAR_DEATH_FRACTION | 0.10 | of max HP | game_engine.js; used in GameEngine.startPlayerTurn |
 | PLAYER_REGEN | 1 | HP per turn | enemy_ai.js; used in enemy_ai.regenPlayerAtPhaseStart |
 | RESTORE_BASE_RANGE / RESTORE_LEVELS_PER_RANGE | 1 / 3 | | config.js; used in actions.executeRestore |
 | RESTORE_GOLD_CHANCE / RESTORE_XP_PER_HEX | 0.16 / 3 | | actions.js; used in actions.executeRestore |
 | BREACH_SEAL_CHANCE / MAW_SEAL_CHANCE | 0.40 / 0.20 | per Restore | actions.js; used in actions.executeRestore |
-| MAW_SCROLL_RADIUS | 3 | hexes | index.js; used in index.sealMaw |
+| MAW_SCROLL_RADIUS | 3 | hexes | game_engine.js; used in GameEngine.sealMaw |
 | prospect strike chance / strike radius / deposit | 0.2 / 4 / 10 | per cast / hexes / gold | actions.executeProspect |
 | salvage gold per hex | 1-10 | gold | actions.executeSalvage |
 | ground weeps threat radius | 3 | hexes | actions.executeGroundWeeps |
-| GARRISON_BUILD_CHANCE / GARRISON_KILL_RANGE | 0.10 / 5 | per turn / hexes | index.js |
+| GARRISON_BUILD_CHANCE / GARRISON_KILL_RANGE | 0.10 / 5 | per turn / hexes | game_engine.js |
 | SHATTER_CHANCE / SHATTER_RADIUS | 0.02 / 3 | per chaos turn / hexes | enemy_ai.js (SHATTER_CHANCE), config.js (SHATTER_RADIUS); used in enemy_ai.tryTerrainShatter / world.shatterHex |
 | CORRUPT_DEFENSE / CORRUPT_ATTACK / CORRUPT_REGEN | 2 / 3 / 1 | | game_engine.js (CORRUPT_DEFENSE, CORRUPT_ATTACK), enemy_ai.js (CORRUPT_REGEN); used in GameEngine.enemyDefense/Attack, ChaosAI |
 | MAW_PROXIMITY_FRACTION | 0.5 | of mawMaxDist | enemy_ai.js; used in enemy_ai.mawProximityBonus |

@@ -12,10 +12,10 @@ const { load } = require('./load.js');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
 const g = load(scripts.slice(0, scripts.indexOf('game_engine.js') + 1),
-    ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances']);
+    ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors']);
 
 // ---- a stub ui that records what the rules asked the display to do ----
-const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: 0, sounds: [] };
+const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: 0, sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0 };
 const sound = new Proxy({}, { get: (_, name) => () => seen.sounds.push(name) });
 const ui = {
     log: (msg, cls) => seen.log.push([msg, cls]),
@@ -27,6 +27,13 @@ const ui = {
     endGame: won => seen.ended.push(won),
     trySpawnSkillGem: () => { seen.gems++; },
     offerSettlementReward: () => { seen.rewards++; },
+    showOnceDialog: () => {},
+    openPoi: poi => seen.pois.push(poi),
+    refreshHud: () => { seen.hudRefreshes++; },
+    refreshPanels: () => { seen.panelRefreshes++; },
+    showBreachLoot: () => { seen.breachLoots++; },
+    render: () => { seen.renders++; },
+    checkQuests: () => { seen.questChecks++; },
 };
 
 // ---- a started run ----
@@ -117,4 +124,84 @@ assert.equal(state.player.gold, gold + loot.goldFound);
 assert.ok(loot.items.some(i => i.magical), 'a search always finds a magical item');
 assert.equal(engine.rollNonMagicalDrops(2, 2).length, 2);
 
-console.log('game_engine ok: damage, kills, XP and levels, death, stun and the item rules, with no display');
+// ---- Turn and movement: a living player on a fresh run ----
+state.player.hp = state.player.maxHP();
+state.player.mp = state.player.maxMP();
+state.quests = new g.Quests({ get world() { return state.world; }, get turn() { return state.turn; } });
+state.quests.dealSlots();
+
+// Vision: the hexes round the player become visible.
+engine.refreshVision();
+assert.ok(state.world.visible.has(g.hexKey(state.player.q, state.player.r)));
+
+// Move cost: a settlement costs the flat settlement cost whatever lies under it.
+assert.equal(engine.playerMoveCost(state.world.getHex(haven.q, haven.r)), 1);
+
+// Reach: not the player's own hex, every cost within the MP left, none at 0 MP.
+const fresh1 = engine.reach();
+assert.equal(fresh1.reachable.has(g.hexKey(state.player.q, state.player.r)), false);
+assert.ok(fresh1.reachable.size > 0);
+for (const cost of fresh1.reachable.values()) assert.ok(cost <= state.player.mp);
+state.player.mp = 0;
+const spent = engine.reach();
+assert.equal(spent.reachable.size, 0);
+assert.equal(spent.attackable.size, 0);
+state.player.mp = state.player.maxMP();
+
+// An enemy blocks its hex and shows as attackable when the player is next to it.
+const next = g.hexNeighbors(state.player.q, state.player.r).find(n => state.world.isPassable(state.world.getHex(n.q, n.r)) && !state.em.enemies.some(e => e.q === n.q && e.r === n.r));
+const guard = state.em.spawn(g.ENEMY_TYPE.DRUDGE, next.q, next.r, next.q, next.r);
+const withGuard = engine.reach();
+assert.equal(withGuard.reachable.has(g.hexKey(next.q, next.r)), false, 'an enemy hex cannot be walked onto');
+assert.ok(engine.meleeAttackable(withGuard.reachable).has(g.hexKey(next.q, next.r)));
+state.em.remove(guard);
+
+// Entering a hex: a gold deposit is taken once, and a POI there is opened.
+const hexHere = state.world.getHex(state.player.q, state.player.r);
+hexHere.goldDeposit = 7;
+const goldBefore = state.player.gold, collected = state.victory.goldCollected;
+engine.checkHexEntry();
+assert.equal(state.player.gold, goldBefore + 7);
+assert.equal(state.victory.goldCollected, collected + 7);
+assert.equal(hexHere.goldDeposit, 0);
+assert.ok(seen.pois.includes(state.world.poiAt(state.player.q, state.player.r)), 'a POI is opened on entering');
+
+// Sealing a breach: it becomes hills, counted, and the loot dialog is asked for.
+const breach = state.world.pois.find(p => p.type === g.POI.BREACH);
+const sealed = state.victory.breachesSealed;
+engine.closeBreach(breach);
+assert.equal(state.world.getHex(breach.q, breach.r).terrain, g.TERRAIN.HILLS);
+assert.equal(state.victory.breachesSealed, sealed + 1);
+assert.equal(seen.breachLoots, 1);
+
+// The turn's bookkeeping: the turn counts, MP is back, one stun roll per turn again, quests checked.
+state.player.mp = 0;
+const stunned = spawnNear(g.ENEMY_TYPE.DRUDGE);
+stunned.stunRolledThisTurn = true;
+const turnBefore = state.turn;
+engine.advanceTurn();
+assert.equal(state.turn, turnBefore + 1);
+assert.ok(state.player.mp >= 1);
+assert.equal(stunned.stunRolledThisTurn, false);
+assert.equal(seen.questChecks, 1);
+
+// A close call is counted when a player turn starts on low HP.
+state.player.hp = 1;
+const close = state.victory.nearDeathMoments;
+state.combatAlerted = true;
+engine.startPlayerTurn();
+assert.equal(state.combatAlerted, false);
+assert.equal(state.victory.nearDeathMoments, close + 1);
+
+// Garrisons: a garrison in range of a chaos enemy slays it.
+const garrison = state.world.pois.find(p => p.type === g.POI.HAVEN);
+garrison.type = g.POI.GARRISON;
+const chaos = state.em.spawn(g.ENEMY_TYPE.BREACH_CRAWLER, garrison.q, garrison.r + 1, garrison.q, garrison.r + 1)
+    || state.em.spawn(g.ENEMY_TYPE.BREACH_CRAWLER, garrison.q + 1, garrison.r, garrison.q + 1, garrison.r);
+assert.ok(chaos, 'a chaos enemy was placed beside the garrison');
+const garrisonKills = state.victory.garrisonKills;
+engine.tickGarrisons();
+assert.equal(state.victory.garrisonKills, garrisonKills + 1);
+assert.equal(state.em.enemies.includes(chaos), false);
+
+console.log('game_engine ok: damage, kills, XP and levels, death, stun, the item rules, vision, reach, hex entry, breaches, the turn and garrisons, with no display');

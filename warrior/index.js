@@ -76,9 +76,6 @@ const POI_COLORS = {
 // Player
 const SKILL_SAFE_RADIUS = 2;         // non-combat skills need no enemy this close
 const SKILL_SEEK_OFFERS = 3;
-const ENGAGED_MP_DIVISOR = 2;
-const NEAR_DEATH_FRACTION = 0.10;
-const SETTLEMENT_MOVE_COST = 1;
 
 // Huts, villages, shops, loot
 const HUT_GIFT_CHANCE = 0.02;
@@ -87,7 +84,6 @@ const HUT_REST_AE_FRACTION = 0.5;
 const VILLAGE_REST_FRACTION = 0.5;
 const VILLAGE_CROP_CHANCE = 0.25;
 const CROP_GOLD = [1, 3];
-const CROP_HEAL_DIVISOR = 10;        // eating a crop heals maxHP / this
 const SHOP_NEW_ITEM_CHANCE = 0.03;
 const RUIN_LOOT_GOLD = [5, 20];
 const BREACH_LOOT_GOLD = [50, 100];
@@ -100,7 +96,6 @@ const RUIN_MIGHT_PER_LEVEL = 10;
 const RUIN_RESTIR_CHANCE = 0.10;
 
 // Restore, sealing, corruption
-const MAW_SCROLL_RADIUS = 3;
 
 const mainSheet = new SpriteSheet('sprites.png', 48, 51);
 const guardianSheet = new SpriteSheet('sprites_guardians.png', 1024 / 5, 412 / 2);
@@ -210,10 +205,10 @@ const actionCtx = {
     enemyMeleeAttack: (...a) => engine.enemyMeleeAttack(...a),
     // orchestration
     logCombat: (...a) => hud.log(...a),
-    refreshVision: () => refreshVision(),
-    checkHexEntry: () => checkHexEntry(),
+    refreshVision: () => engine.refreshVision(),
+    checkHexEntry: () => engine.checkHexEntry(),
     centerOn: (h) => centerOn(h),
-    closeBreach: (p) => closeBreach(p),
+    closeBreach: (p) => engine.closeBreach(p),
     endGame: (won) => endGame(won),
     offerSettlementReward: (h) => offerSettlementReward(h),
     showDialog: (...a) => showDialog(...a),
@@ -225,7 +220,7 @@ const actionCtx = {
     // selection / movement
     deselectPlayer: () => deselectPlayer(),
     refreshSelectionAfterAction: () => refreshSelectionAfterAction(),
-    playerMoveCost: (h) => playerMoveCost(h),
+    playerMoveCost: (h) => engine.playerMoveCost(h),
     playerTerrain: () => engine.playerTerrain(),
     // module-state setters
     setCombatAlerted: (v) => { state.combatAlerted = v; },
@@ -240,7 +235,7 @@ const questCtx = {
     get victory() { return state.victory; },
     get turn() { return state.turn; },
     // hexKey -> the warrior's movement cost over the best walking route from `from`, enemies ignored; no entry where there is none.
-    pathCosts: (from) => bfsHexes(from, state.world.hexes, playerMoveCost, Infinity),
+    pathCosts: (from) => bfsHexes(from, state.world.hexes, hex => engine.playerMoveCost(hex), Infinity),
 };
 
 // ---- Quest views context: what quest_views.js sees of the game ----
@@ -291,6 +286,13 @@ const engineUi = {
     endGame: (won) => endGame(won),
     trySpawnSkillGem: (q, r) => trySpawnSkillGem(q, r),
     offerSettlementReward: (hexes) => offerSettlementReward(hexes),
+    showOnceDialog: (...a) => showOnceDialog(...a),
+    openPoi: (poi) => openPoiDialog(poi),
+    refreshHud: () => hud.update(),
+    refreshPanels: () => hud.refreshOpenPanels(),
+    showBreachLoot: () => showBreachLootDialog(),
+    render: () => render(),
+    checkQuests: () => { questViews.checkGoal(); questViews.checkTimeout(); },
 };
 const engine = new GameEngine(state, engineUi);
 
@@ -306,7 +308,7 @@ const enemyAiCtx = {
     isGameOver: () => state.gameOver,
     playerInForest: () => engine.playerInForest(),
     playerTerrain: () => engine.playerTerrain(),
-    // combat math (still owned by index.js)
+    // combat math (game_engine.js)
     enemyMeleeAttack: (e, d) => engine.enemyMeleeAttack(e, d),
     enemyRangedAttack: (e, d) => engine.enemyRangedAttack(e, d),
     enemyDefense: (e, d) => engine.enemyDefense(e, d),
@@ -326,8 +328,8 @@ const enemyAiCtx = {
     },
     enemyActing: (e) => sprites.dropFace(e),
     // round bookkeeping
-    tickGarrisons: () => tickGarrisons(),
-    advanceTurn: () => advanceTurn(),
+    tickGarrisons: () => engine.tickGarrisons(),
+    advanceTurn: () => engine.advanceTurn(),
 };
 
 // ---- View state ----
@@ -676,27 +678,6 @@ function drawCounter(cx, cy, color, label, hpPct, labelColor, stats, sprite, spr
 // FOG OF WAR
 // ================================================================
 
-function refreshVision() {
-    const hasCompass = !!state.player.equipped('reveal_maw');
-    const unraveler = state.em && state.em.enemies.find(e => e.type === ENEMY_TYPE.UNRAVELER);
-    // Compass reveals the Maw plus every chaos unit and its adjacent hexes
-    state.world.updateVision(state.player.q, state.player.r, state.player.vision(), hasCompass);
-    if (hasCompass && state.em) {
-        for (const enemy of state.em.enemies) {
-            if (!state.em.getDef(enemy.type)?.chaosSpawned) continue;
-            for (const h of hexesInRange(enemy.q, enemy.r, 1)) {
-                const key = hexKey(h.q, h.r);
-                if (state.world.hexes.has(key)) { state.world.revealed.add(key); state.world.visible.add(key); }
-            }
-        }
-    }
-    // First-sight intro for the Unraveler
-    if (unraveler && state.world.visible.has(hexKey(unraveler.q, unraveler.r))) {
-        showOnceDialog('unravelerSighted', say('title_unraveler', {}),
-            say('unraveler_sighted', {}),
-            [{ label: say('btn_steady', {}), cls: 'btn-primary' }]);
-    }
-}
 
 // ================================================================
 // COMBAT
@@ -812,7 +793,7 @@ function moveAdjacentForSkill(targetQ, targetR) {
     state.player.mp -= bestCost;
     state.player.movedThisTurn = true;
     state.player.hexesMovedThisTurn += bestCost;
-    refreshVision();
+    engine.refreshVision();
 }
 
 // A ranged-class skill fires through the held bow: its range becomes the
@@ -851,7 +832,7 @@ function getSkillTargets(skillId) {
             break;
         }
         case SKILL_TARGET.RANGED: {
-            for (const k of visibleRangedTargets(effectiveSkillRange(skill))) targets.add(k);
+            for (const k of engine.visibleRangedTargets(effectiveSkillRange(skill))) targets.add(k);
             break;
         }
         case SKILL_TARGET.RANGED_AOE: {
@@ -962,80 +943,16 @@ function deselectPlayer() {
     attackable = null;
 }
 
-function playerMoveCost(hex) {
-    const baseCost = MOVEMENT_COST[hex.terrain] ?? Infinity;
-    if (baseCost === Infinity) return Infinity;
-    const poi = state.world.poiAt(hex.q, hex.r);
-    if (poi && (poi.type === POI.HAVEN || poi.type === POI.VILLAGE)) return SETTLEMENT_MOVE_COST;
-    if (state.player.equipped('strider') && baseCost > 1) return 1;
-    return baseCost;
-}
 
 function computeReachable() {
-    if (state.player.mp <= 0) { reachable = new Map(); attackable = new Set(); return; }
-    const enemyKeys = new Set(state.em.enemies.map(e => hexKey(e.q, e.r)));
-    reachable = bfsHexes(state.player, state.world.hexes, hex => {
-        if (enemyKeys.has(hexKey(hex.q, hex.r))) return Infinity;
-        return playerMoveCost(hex);
-    }, state.player.mp);
-    reachable.delete(hexKey(state.player.q, state.player.r));
-
-    attackable = computeAttackable(enemyKeys);
+    const reach = engine.reach();
+    reachable = reach.reachable;
+    attackable = reach.attackable;
 }
 
-function computeAttackable(enemyKeys) {
-    const wep = state.player.weapon();
-    if (weaponIsRanged(wep)) return computeRangedAttackable();
-    return computeMeleeAttackable(enemyKeys);
-}
 
-// Hex keys within range where an enemy stands, the hex is in current vision, and the player
-// has LOS to it. Shared by ranged weapon shots and ranged-enemy skill targeting.
-function visibleRangedTargets(range) {
-    const result = new Set();
-    for (const h of hexesInRange(state.player.q, state.player.r, range)) {
-        const key = hexKey(h.q, h.r);
-        if (!state.world.visible.has(key)) continue;
-        if (!state.em.enemies.some(en => en.q === h.q && en.r === h.r)) continue;
-        if (!state.world.hasLOS(state.player, h)) continue;
-        result.add(key);
-    }
-    return result;
-}
 
-function computeRangedAttackable() {
-    const wep = state.player.weapon();
-    const cost = (!wep.magical || wep.special === 'free_ranged' || wep.special === 'channel') ? 0 : 1;
-    if (state.player.aether < cost) return new Set();
-    const playerPoi = state.world.poiAt(state.player.q, state.player.r);
-    return visibleRangedTargets(state.player.weaponRange(engine.playerTerrain(), playerPoi ? playerPoi.type : null));
-}
 
-function computeMeleeAttackable(enemyKeys) {
-    const result = new Set();
-    for (const n of hexNeighbors(state.player.q, state.player.r)) {
-        const nk = hexKey(n.q, n.r);
-        if (enemyKeys.has(nk)) result.add(nk);
-    }
-    for (const [key] of reachable) {
-        const { q, r } = parseHexKey(key);
-        for (const n of hexNeighbors(q, r)) {
-            const nk = hexKey(n.q, n.r);
-            if (enemyKeys.has(nk)) result.add(nk);
-        }
-    }
-    const blinkItem = state.player.equipped('blink_ring');
-    if (blinkItem) {
-        const blinkRange = blinkItem.blinkRange;
-        for (const enemy of state.em.enemies) {
-            const dist = hexDistance(state.player.q, state.player.r, enemy.q, enemy.r);
-            if (dist <= blinkRange && dist > 1) {
-                result.add(hexKey(enemy.q, enemy.r));
-            }
-        }
-    }
-    return result;
-}
 
 function checkEndTurn() {
     if (!state.gameOver && state.player.mp <= 0 && phase === 'player') endTurn();
@@ -1055,72 +972,9 @@ function moveAndAttack(enemyQ, enemyR) {
     playerAct(new MoveAndAttackAction(actionCtx, enemyQ, enemyR));
 }
 
-function eatCrop() {
-    const heal = Math.ceil(state.player.maxHP() / CROP_HEAL_DIVISOR);
-    const before = state.player.hp;
-    state.player.hp = Math.min(state.player.maxHP(), state.player.hp + heal);
-    const gained = state.player.hp - before;
-    if (gained > 0) hud.log(say('log_food', { n: gained }), 'log-heal');
-}
 
-function checkHexEntry() {
-    const hex = state.world.getHex(state.player.q, state.player.r);
-    if (!hex) return;
 
-    // Gold pickup
-    if (hex.goldDeposit > 0) {
-        const goldAmt = hex.goldDeposit;
-        state.player.gold += goldAmt;
-        state.victory.goldCollected += goldAmt;
-        hex.goldDeposit = 0;
-        hud.log(say(hex.crop ? 'log_gold_harvest' : 'log_gold_deposit', { gold: goldAmt }), 'log-gold');
-        if (hex.crop) eatCrop();
-        hex.crop = false;
-    }
 
-    // Skill gem pickup
-    if (hex.skillGem) {
-        hex.skillGem = false;
-        grantConsolation();
-        hud.log(say('log_gem_sp', {}), 'log-info');
-        hud.refreshOpenPanels();
-    }
-
-    // Magic-item prize pickup: a random-category magic item, rolled now.
-    if (hex.magicItem) {
-        hex.magicItem = false;
-        const item = MagicItems.roll();
-        state.player.inventory.push(item.id);
-        hud.log(say('found_magic_item', { item: item.name }), 'log-gold');
-        hud.refreshOpenPanels();
-    }
-
-    const enteredPoi = state.world.poiAt(state.player.q, state.player.r);
-    if (enteredPoi) openPoiDialog(enteredPoi);
-}
-
-function closeBreach(poi) {
-    state.world.closeBreach(poi);
-    // A sealed rift is no longer impassable chaos terrain — it settles into hills.
-    const hex = state.world.getHex(poi.q, poi.r);
-    if (hex) hex.terrain = TERRAIN.HILLS;
-    state.victory.breachesSealed++;
-    hud.log(say('log_breach_sealed', { n: state.world.breachesClosed }), 'log-info');
-    sound.victory(poi.type === POI.MAW ? 2 : 1);
-    if (poi.type === POI.BREACH) showBreachLootDialog();
-    if (poi.type === POI.MAW) sealMaw(poi);
-    render();
-}
-
-// Sealing the Maw leaves a RETURN scroll within MAW_SCROLL_RADIUS of the settling ground.
-// The scroll is NOT revealed — the player seals from within 3 hexes, so it will
-// usually be in sight, but must be sought out and stepped on to be claimed.
-function sealMaw(maw) {
-    state.world.dropScroll('return', maw.q, maw.r, h => hexDistance(h.q, h.r, maw.q, maw.r) <= MAW_SCROLL_RADIUS);
-    hud.log(say('log_maw_sealed', {}), 'log-info');
-    showDialog(say('title_maw_sealed', {}), say('maw_sealed', {}),
-        [{ label: say('btn_continue', {}), cls: 'btn-primary' }]);
-}
 
 function showBreachLootDialog() {
     const loot = engine.rollPoiLoot(...BREACH_LOOT_GOLD);
@@ -1157,27 +1011,9 @@ async function runEnemyPhase() {
     await runEnemyAiPhase(enemyAiCtx);
 }
 
-function advanceTurn() {
-    state.turn++;
-    state.quests.expireSlots();
-    questViews.checkGoal();
-    questViews.checkTimeout();
-    state.player.mp = state.player.maxMP();
-    if (state.player.isEngaged(state.em.enemies) && !state.player.equipped('disengage')) {
-        state.player.mp = Math.max(1, Math.floor(state.player.mp / ENGAGED_MP_DIVISOR));
-        hud.log(say('log_engaged', {}), 'log-info');
-    }
-    state.player.movedThisTurn = false;
-    state.player.hexesMovedThisTurn = 0;
-    state.player.phaseStepUsedThisTurn = false;
-    state.player.sprintUsedThisTurn = false;
-    state.player.dodgeSkillBonus = 0;
-    for (const e of state.em.enemies) e.stunRolledThisTurn = false;
-}
 
 function startPlayerTurn() {
-    state.combatAlerted = false;
-    if (state.player.hp > 0 && state.player.hp / state.player.maxHP() < NEAR_DEATH_FRACTION) state.victory.nearDeathMoments++;
+    engine.startPlayerTurn();
     turnStartTime = performance.now();
     resetTurnGains();
     totallingTurnGains = true;
@@ -1249,7 +1085,7 @@ function loadGame() {
     sprites = Sprites.fromJSON(data, mainSheet, guardianSheet);
 
     computeMawDistances(state.world);
-    refreshVision();
+    engine.refreshVision();
     hud.closeAllPanels();
     document.getElementById('dialog-overlay').classList.add('hidden');
     document.getElementById('endgame-overlay').classList.add('hidden');
@@ -1327,7 +1163,7 @@ function initGame() {
     state.quests = new Quests(questCtx);
     state.quests.dealSlots();
 
-    refreshVision();
+    engine.refreshVision();
     computeMawDistances(state.world);
     state.em = new EnemyManager();
     state.em.generateCreatureTypes();
@@ -1811,12 +1647,6 @@ function learnSkill(skillId, { active = false } = {}) {
     return true;
 }
 
-// The consolation for a reward that carries no skill — a skill gem, or a Skill
-// Seek with nothing left to learn: a Skill Point. The caller logs its own line.
-function grantConsolation() {
-    state.player.gainSP(1);
-    hud.update();
-}
 
 // Auto-equip a freshly learned skill, but only if it's trained (active). New
 // skills are latent by default, so this is a no-op until the player trains them.
@@ -2779,7 +2609,7 @@ function showSkillChoiceDialog() {
     const available = state.skillLibrary.poolSkills(state.player.learnedSkills, state.player.level);
     if (available.length === 0) {
         // Nothing left to learn at this level — the insight condenses into a Skill Point.
-        grantConsolation();
+        engine.grantConsolation();
         hud.log(say('log_no_arts_sp', {}), 'log-info');
         return;
     }
@@ -3033,48 +2863,10 @@ window.addEventListener('keydown', e => {
     }
 });
 
-const GARRISON_BUILD_CHANCE = 0.10;
-const GARRISON_KILL_RANGE = 5;
-
-function tickGarrisons() {
-    // Build progress
-    for (const poi of state.world.pois) {
-        if (poi.type !== POI.GARRISON_BUILD) continue;
-        if (Rando.bool(GARRISON_BUILD_CHANCE)) {
-            poi.type = POI.GARRISON;
-            const hex = state.world.getHex(poi.q, poi.r);
-            if (hex) hex.poi = POI.GARRISON;
-            state.victory.garrisonsCompleted++;
-            if (state.world.visible.has(hexKey(poi.q, poi.r))) {
-                hud.log(say('log_garrison_ready', {}), 'log-info');
-            }
-        }
-    }
-    // Defense fire
-    for (const poi of state.world.pois) {
-        if (poi.type !== POI.GARRISON) continue;
-        const inRange = state.em.enemies
-            .filter(e => {
-                const def = state.em.getDef(e.type);
-                return def && def.chaosSpawned && hexDistance(poi.q, poi.r, e.q, e.r) <= GARRISON_KILL_RANGE;
-            })
-            .sort((a, b) => hexDistance(poi.q, poi.r, a.q, a.r) - hexDistance(poi.q, poi.r, b.q, b.r));
-        if (inRange.length === 0) continue;
-        const nearestDist = hexDistance(poi.q, poi.r, inRange[0].q, inRange[0].r);
-        const nearest = inRange.filter(e => hexDistance(poi.q, poi.r, e.q, e.r) === nearestDist);
-        const target = Rando.choice(nearest);
-        const def = state.em.getDef(target.type);
-        engine.killEnemy(target, { byGarrison: true });
-        if (state.world.visible.has(hexKey(poi.q, poi.r)) || state.world.visible.has(hexKey(target.q, target.r))) {
-            hud.log(say('log_garrison_slays', { name: def.name }), 'log-dmg');
-        }
-    }
-}
 
 function activateMeleeAttack() {
     computeReachable();
-    const enemyKeys = new Set(state.em.enemies.map(e => hexKey(e.q, e.r)));
-    const validHexes = computeMeleeAttackable(enemyKeys);
+    const validHexes = engine.meleeAttackable(reachable);
     if (validHexes.size === 0) return;
     selected = false;
     attackable = null;
@@ -3089,7 +2881,7 @@ function activateRangedWeapon() {
     const cost = (!wep.magical || wep.special === 'free_ranged' || wep.special === 'channel') ? 0 : 1;
     if (state.player.aether < cost) { hud.log(say('log_not_enough_aether', {}), 'log-info'); return; }
     const playerPoi = state.world.poiAt(state.player.q, state.player.r);
-    const validHexes = visibleRangedTargets(state.player.weaponRange(engine.playerTerrain(), playerPoi ? playerPoi.type : null));
+    const validHexes = engine.visibleRangedTargets(state.player.weaponRange(engine.playerTerrain(), playerPoi ? playerPoi.type : null));
     if (validHexes.size === 0) { hud.log(say('log_no_targets_in_range', {}), 'log-info'); return; }
     targeting = { skill: '__ranged__', validHexes };
     deselectPlayer();

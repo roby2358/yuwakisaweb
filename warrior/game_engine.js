@@ -1,6 +1,7 @@
 // The rules of the game, independent of how it is shown: damage and defense,
 // stun, kills and their drops, experience and levels, and the item rules (what
-// is carried, what sells for). It holds the run's `GameState` and acts on it, and
+// is carried, what sells for), vision, where the player can walk and strike, what a
+// hex gives on entering, sealing breaches, and the turn's bookkeeping. It holds the run's `GameState` and acts on it, and
 // reaches the display only through `ui`, which index.js supplies:
 //   log(msg, cls)                a combat log line
 //   sound                        the Sound object (hitEnemy, killEnemy, ...)
@@ -10,6 +11,9 @@
 //   levelUp(spGained)            the level-up dialog
 //   endGame(won)                 the end screen
 //   trySpawnSkillGem(q, r), offerSettlementReward(hexes)
+//   showOnceDialog(key, title, body, buttons), openPoi(poi), showBreachLoot()
+//   refreshHud(), refreshPanels(), render()
+//   checkQuests()                the quest goal and timeout checks (and their lines and dialogs)
 // A test passes a stub `ui` and plays the rules with no display.
 
 const MAX_STUN_CHANCE = 90;
@@ -23,6 +27,13 @@ const CHAOS_DROP_MUNDANE = [0, 3];
 const CHAOS_DROP_MAGIC_CHANCE = 0.10;
 const CORRUPT_DEFENSE = 2;
 const CORRUPT_ATTACK = 3;
+const ENGAGED_MP_DIVISOR = 2;
+const NEAR_DEATH_FRACTION = 0.10;
+const SETTLEMENT_MOVE_COST = 1;
+const CROP_HEAL_DIVISOR = 10;        // eating a crop heals maxHP / this
+const MAW_SCROLL_RADIUS = 3;
+const GARRISON_BUILD_CHANCE = 0.10;
+const GARRISON_KILL_RANGE = 5;
 
 const POI_DEFENSE_BONUS = {
     [POI.HAVEN]: 3,
@@ -348,5 +359,237 @@ class GameEngine {
         items.push({ name: magicalDrop.name, magical: true });
 
         return { goldFound, items };
+    }
+
+    // ---- Where the player can walk and strike (queries; index.js keeps the selection) ----
+
+    // What the MP left allows: { reachable: hex key -> movement cost (enemies block),
+    // attackable: hex keys of enemies the weapon can reach }. Nothing at 0 MP.
+    reach() {
+        const { player, world, em } = this.state;
+        if (player.mp <= 0) return { reachable: new Map(), attackable: new Set() };
+        const enemyKeys = new Set(em.enemies.map(e => hexKey(e.q, e.r)));
+        const reachable = bfsHexes(player, world.hexes, hex => {
+            if (enemyKeys.has(hexKey(hex.q, hex.r))) return Infinity;
+            return this.playerMoveCost(hex);
+        }, player.mp);
+        reachable.delete(hexKey(player.q, player.r));
+        const attackable = weaponIsRanged(player.weapon()) ? this.rangedAttackable() : this.meleeAttackable(reachable);
+        return { reachable, attackable };
+    }
+
+    rangedAttackable() {
+        const { player, world } = this.state;
+        const wep = player.weapon();
+        const cost = (!wep.magical || wep.special === 'free_ranged' || wep.special === 'channel') ? 0 : 1;
+        if (player.aether < cost) return new Set();
+        const playerPoi = world.poiAt(player.q, player.r);
+        return this.visibleRangedTargets(player.weaponRange(this.playerTerrain(), playerPoi ? playerPoi.type : null));
+    }
+
+    // Enemies next to the player or to any hex it can reach, plus those a blink ring can jump to.
+    meleeAttackable(reachable) {
+        const { player, em } = this.state;
+        const enemyKeys = new Set(em.enemies.map(e => hexKey(e.q, e.r)));
+        const result = new Set();
+        for (const n of hexNeighbors(player.q, player.r)) {
+            const nk = hexKey(n.q, n.r);
+            if (enemyKeys.has(nk)) result.add(nk);
+        }
+        for (const [key] of reachable) {
+            const { q, r } = parseHexKey(key);
+            for (const n of hexNeighbors(q, r)) {
+                const nk = hexKey(n.q, n.r);
+                if (enemyKeys.has(nk)) result.add(nk);
+            }
+        }
+        const blinkItem = player.equipped('blink_ring');
+        if (blinkItem) {
+            for (const enemy of em.enemies) {
+                const dist = hexDistance(player.q, player.r, enemy.q, enemy.r);
+                if (dist <= blinkItem.blinkRange && dist > 1) result.add(hexKey(enemy.q, enemy.r));
+            }
+        }
+        return result;
+    }
+
+    // The player's turn begins: the alert from the last one is over, and a close call is counted.
+    startPlayerTurn() {
+        const { player, victory } = this.state;
+        this.state.combatAlerted = false;
+        if (player.hp > 0 && player.hp / player.maxHP() < NEAR_DEATH_FRACTION) victory.nearDeathMoments++;
+    }
+
+    // ---- Vision, entering a hex, breaches and the turn's bookkeeping ----
+
+    refreshVision() {
+        const hasCompass = !!this.state.player.equipped('reveal_maw');
+        const unraveler = this.state.em && this.state.em.enemies.find(e => e.type === ENEMY_TYPE.UNRAVELER);
+        // Compass reveals the Maw plus every chaos unit and its adjacent hexes
+        this.state.world.updateVision(this.state.player.q, this.state.player.r, this.state.player.vision(), hasCompass);
+        if (hasCompass && this.state.em) {
+            for (const enemy of this.state.em.enemies) {
+                if (!this.state.em.getDef(enemy.type)?.chaosSpawned) continue;
+                for (const h of hexesInRange(enemy.q, enemy.r, 1)) {
+                    const key = hexKey(h.q, h.r);
+                    if (this.state.world.hexes.has(key)) { this.state.world.revealed.add(key); this.state.world.visible.add(key); }
+                }
+            }
+        }
+        // First-sight intro for the Unraveler
+        if (unraveler && this.state.world.visible.has(hexKey(unraveler.q, unraveler.r))) {
+            this.ui.showOnceDialog('unravelerSighted', say('title_unraveler', {}),
+                say('unraveler_sighted', {}),
+                [{ label: say('btn_steady', {}), cls: 'btn-primary' }]);
+        }
+    }
+
+    playerMoveCost(hex) {
+        const baseCost = MOVEMENT_COST[hex.terrain] ?? Infinity;
+        if (baseCost === Infinity) return Infinity;
+        const poi = this.state.world.poiAt(hex.q, hex.r);
+        if (poi && (poi.type === POI.HAVEN || poi.type === POI.VILLAGE)) return SETTLEMENT_MOVE_COST;
+        if (this.state.player.equipped('strider') && baseCost > 1) return 1;
+        return baseCost;
+    }
+
+    // Hex keys within range where an enemy stands, the hex is in current vision, and the player
+    // has LOS to it. Shared by ranged weapon shots and ranged-enemy skill targeting.
+    visibleRangedTargets(range) {
+        const result = new Set();
+        for (const h of hexesInRange(this.state.player.q, this.state.player.r, range)) {
+            const key = hexKey(h.q, h.r);
+            if (!this.state.world.visible.has(key)) continue;
+            if (!this.state.em.enemies.some(en => en.q === h.q && en.r === h.r)) continue;
+            if (!this.state.world.hasLOS(this.state.player, h)) continue;
+            result.add(key);
+        }
+        return result;
+    }
+
+    eatCrop() {
+        const heal = Math.ceil(this.state.player.maxHP() / CROP_HEAL_DIVISOR);
+        const before = this.state.player.hp;
+        this.state.player.hp = Math.min(this.state.player.maxHP(), this.state.player.hp + heal);
+        const gained = this.state.player.hp - before;
+        if (gained > 0) this.ui.log(say('log_food', { n: gained }), 'log-heal');
+    }
+
+    checkHexEntry() {
+        const hex = this.state.world.getHex(this.state.player.q, this.state.player.r);
+        if (!hex) return;
+
+        // Gold pickup
+        if (hex.goldDeposit > 0) {
+            const goldAmt = hex.goldDeposit;
+            this.state.player.gold += goldAmt;
+            this.state.victory.goldCollected += goldAmt;
+            hex.goldDeposit = 0;
+            this.ui.log(say(hex.crop ? 'log_gold_harvest' : 'log_gold_deposit', { gold: goldAmt }), 'log-gold');
+            if (hex.crop) this.eatCrop();
+            hex.crop = false;
+        }
+
+        // Skill gem pickup
+        if (hex.skillGem) {
+            hex.skillGem = false;
+            this.grantConsolation();
+            this.ui.log(say('log_gem_sp', {}), 'log-info');
+            this.ui.refreshPanels();
+        }
+
+        // Magic-item prize pickup: a random-category magic item, rolled now.
+        if (hex.magicItem) {
+            hex.magicItem = false;
+            const item = MagicItems.roll();
+            this.state.player.inventory.push(item.id);
+            this.ui.log(say('found_magic_item', { item: item.name }), 'log-gold');
+            this.ui.refreshPanels();
+        }
+
+        const enteredPoi = this.state.world.poiAt(this.state.player.q, this.state.player.r);
+        if (enteredPoi) this.ui.openPoi(enteredPoi);
+    }
+
+    closeBreach(poi) {
+        this.state.world.closeBreach(poi);
+        // A sealed rift is no longer impassable chaos terrain — it settles into hills.
+        const hex = this.state.world.getHex(poi.q, poi.r);
+        if (hex) hex.terrain = TERRAIN.HILLS;
+        this.state.victory.breachesSealed++;
+        this.ui.log(say('log_breach_sealed', { n: this.state.world.breachesClosed }), 'log-info');
+        this.ui.sound.victory(poi.type === POI.MAW ? 2 : 1);
+        if (poi.type === POI.BREACH) this.ui.showBreachLoot();
+        if (poi.type === POI.MAW) this.sealMaw(poi);
+        this.ui.render();
+    }
+
+    // Sealing the Maw leaves a RETURN scroll within MAW_SCROLL_RADIUS of the settling ground.
+    // The scroll is NOT revealed — the player seals from within 3 hexes, so it will
+    // usually be in sight, but must be sought out and stepped on to be claimed.
+    sealMaw(maw) {
+        this.state.world.dropScroll('return', maw.q, maw.r, h => hexDistance(h.q, h.r, maw.q, maw.r) <= MAW_SCROLL_RADIUS);
+        this.ui.log(say('log_maw_sealed', {}), 'log-info');
+        this.ui.showDialog(say('title_maw_sealed', {}), say('maw_sealed', {}),
+            [{ label: say('btn_continue', {}), cls: 'btn-primary' }]);
+    }
+
+    advanceTurn() {
+        this.state.turn++;
+        this.state.quests.expireSlots();
+        this.ui.checkQuests();
+        this.state.player.mp = this.state.player.maxMP();
+        if (this.state.player.isEngaged(this.state.em.enemies) && !this.state.player.equipped('disengage')) {
+            this.state.player.mp = Math.max(1, Math.floor(this.state.player.mp / ENGAGED_MP_DIVISOR));
+            this.ui.log(say('log_engaged', {}), 'log-info');
+        }
+        this.state.player.movedThisTurn = false;
+        this.state.player.hexesMovedThisTurn = 0;
+        this.state.player.phaseStepUsedThisTurn = false;
+        this.state.player.sprintUsedThisTurn = false;
+        this.state.player.dodgeSkillBonus = 0;
+        for (const e of this.state.em.enemies) e.stunRolledThisTurn = false;
+    }
+
+    tickGarrisons() {
+        // Build progress
+        for (const poi of this.state.world.pois) {
+            if (poi.type !== POI.GARRISON_BUILD) continue;
+            if (Rando.bool(GARRISON_BUILD_CHANCE)) {
+                poi.type = POI.GARRISON;
+                const hex = this.state.world.getHex(poi.q, poi.r);
+                if (hex) hex.poi = POI.GARRISON;
+                this.state.victory.garrisonsCompleted++;
+                if (this.state.world.visible.has(hexKey(poi.q, poi.r))) {
+                    this.ui.log(say('log_garrison_ready', {}), 'log-info');
+                }
+            }
+        }
+        // Defense fire
+        for (const poi of this.state.world.pois) {
+            if (poi.type !== POI.GARRISON) continue;
+            const inRange = this.state.em.enemies
+                .filter(e => {
+                    const def = this.state.em.getDef(e.type);
+                    return def && def.chaosSpawned && hexDistance(poi.q, poi.r, e.q, e.r) <= GARRISON_KILL_RANGE;
+                })
+                .sort((a, b) => hexDistance(poi.q, poi.r, a.q, a.r) - hexDistance(poi.q, poi.r, b.q, b.r));
+            if (inRange.length === 0) continue;
+            const nearestDist = hexDistance(poi.q, poi.r, inRange[0].q, inRange[0].r);
+            const nearest = inRange.filter(e => hexDistance(poi.q, poi.r, e.q, e.r) === nearestDist);
+            const target = Rando.choice(nearest);
+            const def = this.state.em.getDef(target.type);
+            this.killEnemy(target, { byGarrison: true });
+            if (this.state.world.visible.has(hexKey(poi.q, poi.r)) || this.state.world.visible.has(hexKey(target.q, target.r))) {
+                this.ui.log(say('log_garrison_slays', { name: def.name }), 'log-dmg');
+            }
+        }
+    }
+
+    // The consolation for a reward that carries no skill — a skill gem, or a Skill
+    // Seek with nothing left to learn: a Skill Point. The caller logs its own line.
+    grantConsolation() {
+        this.state.player.gainSP(1);
+        this.ui.refreshHud();
     }
 }
