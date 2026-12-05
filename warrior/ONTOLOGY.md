@@ -104,7 +104,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 | threatOverlay | Map<hexKey, number> \| null | Ground Weeps heat map until dismissed. |
 | questNotices, shownQuestNotice | {title, body}[], notice \| null | The quest reward and lapse dialogs still owed, oldest first, and the one on display (`docs/ONTOLOGY.md`, Events). Emptied at new game and load. Not saved. |
 | showingWorldMap, hoveredHex, panX/panY, panning, dragCandidate, pan origin | view state | UI only. |
-| playerSprite, enemySprites | sprite cells | Chosen at new game; saved. |
+| sprites | Sprites | Chosen at new game; saved as playerSprite and enemySprites (sprite cells). |
 | ALL_EQUIPMENT | {id: Item} | Global item registry (config.js); mundane items plus every magic item rolled this run. Saved. |
 | mawDistances, mawMaxDist | Map<hexKey, cost>, number | In `enemy_ai.js`. Movement-cost distance from the Maw; rebuilt by computeMawDistances at new game and load. Derived, not saved. |
 | turnTimesAll, turnTimesNonPoi | number[] | Turn-time metrics (capped at TURN_METRICS_CAP), shown on the Character panel. Not saved. |
@@ -1052,7 +1052,7 @@ new SkillLibrary; placeCoreScrolls(start); STORY_SCROLL_SKILLS empty story scrol
 player = new Player(start); deal(storyScrolls, huts, learned); drop unfilled scrolls
 new Quests; dealSlots()             # docs/ONTOLOGY.md "New game"
 refreshVision; computeMawDistances; creature tiers; spawnInitial; spawnInitialCreatures
-assign sprites; deleteSave(); gameLoop()
+sprites.assign; deleteSave(); gameLoop()
 ```
 
 ### Save, continue, version [D]

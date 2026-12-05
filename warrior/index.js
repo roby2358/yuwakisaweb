@@ -24,8 +24,6 @@
 // index.js — Warrior: Tactical Hex RPG
 
 
-// ---- Sprite sheets ----
-
 const SELL_PRICE_RATIO = 0.4;
 
 const TERRAIN_NAMES = {
@@ -127,34 +125,12 @@ const MAW_SCROLL_RADIUS = 3;
 const CORRUPT_DEFENSE = 2;
 const CORRUPT_ATTACK = 3;
 
-const SPRITE_COLS = 5;
-const SPRITE_ROWS = 20;
 const mainSheet = new SpriteSheet('sprites.png', 48, 51);
-// Guardian sheet: 5 cols × 2 rows, row 0 = breach guardians, row 1 = Unraveler
-const GSPRITE_COLS = 5;
 const guardianSheet = new SpriteSheet('sprites_guardians.png', 1024 / 5, 412 / 2);
-// Shape-shifters wear a random face from their row of the guardian sheet. A
-// face lasts until that shifter next acts (enemyAiCtx.enemyActing drops it).
-const SHIFTER_ROW = { [ENEMY_TYPE.BREACH_GUARDIAN]: 0, [ENEMY_TYPE.UNRAVELER]: 1 };
-const shifterFaces = new WeakMap();   // enemy -> column on the guardian sheet
-let playerSprite = null;    // { col, row }
-let enemySprites = {};      // { [enemyType]: { col, row } }
+let sprites = new Sprites(mainSheet, guardianSheet);
 
 // HUD skill hotbar size (keys 1-N). Must match the .skill-slot count in index.html.
 const SKILL_SLOTS = 5;
-
-// Assign sprites: player gets row 0 or 1, enemies get shuffled from rows 2-20
-function assignSprites() {
-    playerSprite = { col: Rando.int(0, SPRITE_COLS - 1), row: Rando.int(0, 1) };
-    const enemyRows = [];
-    for (let r = 2; r < SPRITE_ROWS; r++) enemyRows.push(r);
-    Rando.shuffle(enemyRows);
-    const allTypes = [...Object.values(ENEMY_TYPE), ...Object.keys(em.creatureDefs)];
-    enemySprites = {};
-    for (let i = 0; i < allTypes.length; i++) {
-        enemySprites[allTypes[i]] = { col: Rando.int(0, SPRITE_COLS - 1), row: enemyRows[i % enemyRows.length] };
-    }
-}
 
 // ---- Display constants ----
 const COUNTER_SIZE = 28;
@@ -334,7 +310,7 @@ const enemyAiCtx = {
         return x >= -HEX_SIZE * 2 && x <= canvas.width + HEX_SIZE * 2 &&
                y >= -HEX_SIZE * 2 && y <= canvas.height + HEX_SIZE * 2;
     },
-    enemyActing: (e) => shifterFaces.delete(e),
+    enemyActing: (e) => sprites.dropFace(e),
     // round bookkeeping
     tickGarrisons: () => tickGarrisons(),
     advanceTurn: () => advanceTurn(),
@@ -653,11 +629,10 @@ function drawCounter(cx, cy, color, label, hpPct, labelColor, stats, sprite, spr
     ctx.fillStyle = color; ctx.fill();
     ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
     // Sprite or label
-    const sheet = sprite && (sprite.sheet || mainSheet);
-    const spriteDrawn = sprite && sheet.isReady();
+    const spriteDrawn = sprite && sprite.isReady();
     if (spriteDrawn) {
         const ds = 16, dx = cx - ds / 2, dy = cy - ds / 2 - 2;
-        sheet.draw(ctx, sprite.col, sprite.row, dx, dy, ds, ds, spriteTint);
+        sprite.draw(ctx, dx, dy, ds, spriteTint);
     }
     if (!spriteDrawn) {
         ctx.fillStyle = textColor;
@@ -1452,11 +1427,6 @@ function endTurn() {
     resolveEndTurn();
 }
 
-function shifterSprite(enemy) {
-    if (!shifterFaces.has(enemy)) shifterFaces.set(enemy, Rando.int(0, GSPRITE_COLS - 1));
-    return { sheet: guardianSheet, col: shifterFaces.get(enemy), row: SHIFTER_ROW[enemy.type] };
-}
-
 async function runEnemyPhase() {
     await runEnemyAiPhase(enemyAiCtx);
 }
@@ -1526,7 +1496,7 @@ function saveGame() {
         world: world.toJSON(),
         enemies: em.toJSON(),
         equipment: ALL_EQUIPMENT,
-        playerSprite, enemySprites,
+        ...sprites.toJSON(),
         skillLibrary: skillLibrary.toJSON(),
         quests: quests.toJSON()
     };
@@ -1578,8 +1548,7 @@ function loadGame() {
     skillLibrary = SkillLibrary.fromJSON(data.skillLibrary);
     quests = Quests.fromJSON(data.quests, questCtx);
 
-    playerSprite = data.playerSprite;
-    enemySprites = data.enemySprites;
+    sprites = Sprites.fromJSON(data, mainSheet, guardianSheet);
 
     computeMawDistances(world);
     refreshVision();
@@ -1674,7 +1643,7 @@ function initGame() {
         (q, r) => pickSpawnPack(q, r, player, em),
         world.visible);
 
-    assignSprites();
+    sprites.assign([...Object.values(ENEMY_TYPE), ...Object.keys(em.creatureDefs)]);
 
     // Close panels and overlays
     closeAllPanels();
@@ -1940,8 +1909,8 @@ function drawScene() {
         const { x, y } = tokenScreenPos(enemy);
         const color = enemyColor(enemy.type);
         const effMaxHp = enemyEffectiveMaxHp(enemy);
-        const isGuardianSprite = enemy.type in SHIFTER_ROW;
-        const sprite = isGuardianSprite ? shifterSprite(enemy) : enemySprites[enemy.type];
+        const isGuardianSprite = sprites.isShifter(enemy.type);
+        const sprite = sprites.forEnemy(enemy);
         const chaosLabelColor = (def.chaosSpawned && enemy.type !== ENEMY_TYPE.PHASE_WRAITH && !isGuardianSprite) ? '#d580ff' : null;
         const spriteTint = (def.chaosSpawned && !isGuardianSprite) ? '#d580ff' : null;
         drawCounter(x, y, color, def.label, enemy.hp / effMaxHp, chaosLabelColor, { atk: enemyMeleeAttack(enemy, def), def: enemyDefense(enemy, def), mov: def.speed || 1 }, sprite, spriteTint);
@@ -1959,7 +1928,7 @@ function drawScene() {
         const wep = player.weapon();
         const pAtk = (wep ? wep.damage : 0) + (weaponIsRanged(wep) ? player.stats.reflex : player.stats.might);
         const pDef = playerDefense();
-        drawCounter(x, y, PLAYER_COLOR, 'C', player.hp / player.maxHP(), playerLabelColor, { atk: pAtk, def: pDef, mov: player.mp }, playerSprite);
+        drawCounter(x, y, PLAYER_COLOR, 'C', player.hp / player.maxHP(), playerLabelColor, { atk: pAtk, def: pDef, mov: player.mp }, sprites.forPlayer());
         if (selected) {
             const s = COUNTER_SIZE + 4;
             roundRect(ctx, x - s / 2, y - s / 2, s, s, 6);
