@@ -1934,7 +1934,7 @@ function renderShopDialog(poi, kind) {
     let bodyHtml = say(smith.greetKey, {});
     bodyHtml += `<div style="margin-bottom:8px;color:#ffc107" data-gold-display>${say('shop_gold', { gold: state.player.gold })}</div>`;
     bodyHtml += '<div class="shop-scroll">';
-    const owned = new Set([...Object.values(state.player.equipment).filter(Boolean), ...player.inventory]);
+    const owned = new Set([...Object.values(state.player.equipment).filter(Boolean), ...state.player.inventory]);
     for (const item of poi.shopItems) {
         const equip = ALL_EQUIPMENT[item.id];
         if (!equip) continue;
