@@ -261,7 +261,7 @@ armor_pierce (2/4), aether_siphon (1/2), burn (2/3/5), chain (2/3/5), chaos_bonu
 burning_aura (2/5), counter_deflect (50/70/90%), dodge_bonus (10/20/30%), heal_on_kill (5/8), high_def_mp_penalty (-1 MP; its +5 defense is not applied yet), last_stand (4/6), momentum (1/2/3), ranged_defense (+2/+4 defense vs ranged), ranged_immune, thorns (50/100%), wall_of_steel (2/4/6)
 
 #### Passive Effects (44 variants, artifacts and armor)
-aether_bonus (10/20), aether_discount (1/2/3 off every skill's Aether cost), aether_regen (1/2/3), aether_signet (3/5), blink_ring (range 4, +2 bonus), breach_jewel (4/6), chaos_attune (2/4 might, 2/3 def), chaos_circlet, chaos_defense (2/4), disengage, displacement_immune (no effect yet), heal (1/2/3 per turn), hp_bonus (10/20), mp_bonus (2/4), opportunist, ranger_defense (1/2/4), reveal_maw, revive (1/2 hp+ae), soul_harvest (2/4 XP), strider, threat_shroud, vigor_bonus (3/6/12), vision_bonus (2/4), wraith_immune
+aether_bonus (10/20), aether_discount (1/2/3 off every skill's Aether cost), aether_regen (1/2/3), aether_signet (3/5), blink_ring (range 4, +2 bonus), breach_jewel (4/6), chaos_attune (2/4 might, 2/3 def), chaos_circlet, chaos_defense (2/4), disengage, heal (1/2/3 per turn), hp_bonus (10/20), mp_bonus (2/4), opportunist, ranger_defense (1/2/4), reveal_maw, revive (1/2 hp+ae), soul_harvest (2/4 XP), strider, threat_shroud, vigor_bonus (3/6/12), vision_bonus (2/4), wraith_immune
 
 Armor can also roll any passive effect (from the combined armor + passive pool), giving armors access to passive effects like aether_regen or hp_bonus in addition to defensive specials. Passives on armor and artifact stack where they add up (vision_bonus, heal, hp_bonus, and the like).
 

@@ -972,7 +972,6 @@ const TEXT = (() => {
         spec_chaos_circlet: label('+1 AE/turn on corrupted'),
         spec_chaos_defense: label('+{chaosDefenseBonus} def on shattered/distressed'),
         spec_disengage: label('No engagement MP penalty'),
-        spec_displacement_immune: label('No displacement'),
         spec_heal: label('+{healPerTurn} HP/turn'),
         spec_hp_bonus: label('+{hpBonus} HP'),
         spec_mp_bonus: label('+{mpBonus} MP'),

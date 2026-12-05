@@ -499,13 +499,13 @@ special-looking hex but hold no other prize.
     armor and artifact dodge add up in `dodge()`. Weapons never carry it.
   - passives (armor or artifact): aether_bonus, aether_regen, aether_discount,
     aether_signet, blink_ring, breach_jewel, chaos_attune, chaos_circlet, chaos_defense,
-    disengage, displacement_immune, heal, hp_bonus, mp_bonus, opportunist, ranger_defense,
+    disengage, heal, hp_bonus, mp_bonus, opportunist, ranger_defense,
     reveal_maw, revive, soul_harvest, strider, threat_shroud, vigor_bonus, vision_bonus,
     wraith_immune.
   - ranged_defense (armor): its rangedDefenseBonus adds to defense against enemy ranged
     attacks only, summed over equipped items.
-  - Inert today [P, observed]: displacement_immune has no effect; high_def_mp_penalty
-    applies its MP penalty but not its defBonus (Q-1).
+  - Half-wired today [P, observed]: high_def_mp_penalty applies its MP penalty but not
+    its defBonus (Q-1).
 - **Melee with a ranged weapon** deals ceil(damage / RANGED_MELEE_DIVISOR) + Might.
 - **Unarmed** (no weapon): damage 1.
 
@@ -1368,10 +1368,9 @@ formalized from the code]
 
 Not yet settled. Recommendations are Claude's. A settled question leaves this list.
 
-### Q-1 Inert or half-wired gear effects
-displacement_immune and high_def_mp_penalty's defBonus exist in data or
-code but do nothing (or only part of what they say). Filed as a tracker idea for discussion.
-- **Options:** wire each one up; remove each one; mix per effect.
-- **Recommendation:** decide per effect; wire the ones whose text players see on items, drop
-  the rest.
+### Q-1 A half-wired gear effect
+high_def_mp_penalty applies its MP penalty but its defBonus does nothing. Filed as a
+tracker idea for discussion.
+- **Options:** wire the defBonus up; remove it.
+- **Recommendation:** wire it, since the item's text promises it.
 

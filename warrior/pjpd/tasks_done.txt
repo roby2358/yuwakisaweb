@@ -314,6 +314,20 @@ Done when: all test/*.js pass; a new game has exactly 12 huts with 12 different 
 ----
 Priority:   55
 Status: Done
+ID: nodisplace-h8ji
+Created: 2026-11-27T23:03:21Z
+Updated: 2026-12-05T00:17:43Z
+
+Remove the displacement_immune magic-item effect ("No displacement"). This breaks old saves.
+
+Goal: nothing in the game displaces the player (no knockback, pull or forced teleport), so an item with displacement_immune does nothing. The user has decided to drop it and not to add displacing enemies for its sake.
+
+Settled design: delete the displacement_immune row from the magic-effect pool in config.js, its row in the item name table in config.js, and spec_displacement_immune in text.js. No game logic reads the effect, so there is nothing else to remove in loaded code; leave origitems.js (an unloaded archive) alone. A saved item with this effect would throw when its text is looked up, so bump SAVE_VERSION by 1 and tell the user old saves will show "New Version". Update ONTOLOGY.md (the list of item effects, the note about inert effects and Q-1), DYNAMICS.md's effect list and md/MAGIC_ITEMS.md, and add a DECISIONS.md entry (alternatives: add an enemy that displaces the player, repurpose the effect).
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); displacement_immune appears in no loaded .js file and not in ONTOLOGY.md; SAVE_VERSION is one higher.
+----
+Priority:   55
+Status: Done
 ID: chaossprites-tkk2
 Created: 2026-11-27T23:01:55Z
 Updated: 2026-12-05T00:17:22Z

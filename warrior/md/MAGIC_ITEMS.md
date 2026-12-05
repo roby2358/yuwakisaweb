@@ -348,7 +348,6 @@ Utility and stat effects that are always active or non-combat.
 | `chaos_defense`       | +2 defense on shattered/distressed terrain              | Sheltering, Warding, Withering     | Sentinel, Warden, Zealot           |
 | `chaos_defense`       | +4 defense on shattered/distressed terrain              | Sheltering, Warding, Withering     | Sentinel, Warden, Zealot           |
 | `disengage`           | No MP penalty for enemy engagement                      | Stepping, Flickering, Drifting      | Scout, Wanderer, Ranger            |
-| `displacement_immune` | Immune to forced movement                               | Anchored, Warding, Sundering       | Sentinel, Warden, Navigator        |
 | `heal`                | +1 HP per turn                                          | Mending, Soothing, Warding          | Surgeon, Seer, Wanderer            |
 | `heal`                | +2 HP per turn                                          | Mending, Soothing, Warding          | Surgeon, Seer, Wanderer            |
 | `heal`                | +3 HP per turn                                          | Mending, Soothing, Warding          | Surgeon, Seer, Wanderer            |

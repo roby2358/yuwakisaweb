@@ -548,6 +548,21 @@ full-strength numbers whatever the player's HP.
 
 ### Code structure
 
+### D-34 No item grants immunity to displacement — *Decided*
+
+Magic items no longer roll displacement_immune ("No displacement"). Nothing in the game
+moves the player against their will (no knockback, pull or forced teleport), so the effect
+did nothing.
+- **Alternatives:** add an enemy that displaces the player, so the effect has something
+  to stop; repurpose the effect's names for another passive.
+- **Why:** an item whose text promises something that never happens is a wasted roll, and
+  the designer did not want displacing enemies added for its sake.
+- **Evidence:** no code read the effect.
+- **History:**
+  - 2026-12-05: decided and built. The effect's pool row and name row left config.js and
+    its spec text left text.js. A saved item carrying it would fail its text lookup, so
+    SAVE_VERSION was bumped. This settles the displacement_immune part of Q-1.
+
 ### D-17 Inline tunables get constant names — *Decided*
 A tunable number is a named top-level constant in config.js, under the name ONTOLOGY's
 Numbers table uses for it, and the code reads it by that name. Per-entry fields of the
