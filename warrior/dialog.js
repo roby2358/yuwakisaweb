@@ -9,6 +9,8 @@
 //   showTrainDialog()
 //   showOffers(poi)                the quest offers of a settlement
 //   settlementTitle(poiType)       the dialog title, with the settlement's symbol
+//   showDialog(title, bodyHtml, buttons)
+//   formatLootHtml(introHtml, loot)  the loot dialog's body
 //   skillBlurbHtml(skill)          a skill's name-less description block
 //   poiSymbol(poiType)             the glyph a place wears on the map
 
@@ -110,5 +112,36 @@ class HutDialog extends Dialog {
             { label: say('btn_train', {}), action: () => this.dctx.showTrainDialog() },
             this.leaveButton(),
         ]);
+    }
+}
+
+// A ruin. Stepping on one asks the engine what it came to: guardians still about (nothing
+// to show), a new or a quiet ruin to search, or its loot once the guardians are cleared.
+class RuinDialog extends Dialog {
+    open() {
+        const visit = this.engine.visitRuin(this.poi);
+        const show = {
+            guarded: () => {},
+            new: () => this.offerSearch('ruins_new', () => this.engine.searchNewRuin(this.poi)),
+            quiet: () => this.offerSearch('ruins_quiet', () => this.engine.searchQuietRuin(this.poi)),
+            loot: v => this.showLoot(v.loot),
+        };
+        show[visit.kind](visit);
+    }
+
+    title() {
+        return say('title_ruins', { symbol: this.dctx.poiSymbol(POI.RUIN) });
+    }
+
+    offerSearch(introKey, search) {
+        this.dctx.showDialog(this.title(), say(introKey, {}), [
+            { label: say('btn_search', {}), cls: 'primary', action: search },
+            this.leaveButton(),
+        ]);
+    }
+
+    showLoot(loot) {
+        const body = this.dctx.formatLootHtml(say('ruins_loot', {}), loot);
+        this.dctx.showDialog(this.title(), body, [{ label: say('btn_continue', {}), action: () => this.engine.finishRuinLoot() }]);
     }
 }

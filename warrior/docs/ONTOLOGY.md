@@ -351,7 +351,7 @@ and turns distressed if it can). `ChaosAI.tryTerrainShatter` calls the same pair
 is one place shattering is done. Setup spawns through
 `EnemyManager.freeHexesAround(world, q, r, radius, playerPos)` (passable, no enemy, not
 under the player) and `spawnToThreat(pickType, hexes, budget)`, which a ruin search
-(`spawnRuinCreatures`) uses for its guard: the hexes are filled in random order, each enemy
+(`GameEngine.spawnRuinCreatures`) uses for its guard: the hexes are filled in random order, each enemy
 with its own hex as home, until the summed attack reaches the budget or the hexes run out,
 at least one for a budget above 0, and the spawned enemies are returned. [D]
 
@@ -592,7 +592,7 @@ Built (the skill point rules; the main `ONTOLOGY.md` states them too, and `node 
 Built (the shared routines quest setup calls, described under the Clear template; chaos shattering and the ruin search behave as they did):
 
 - `GameWorld.canShatter(hex)` / `shatterHex(hex)` in world.js, called by `ChaosAI.tryTerrainShatter`.
-- `EnemyManager.freeHexesAround(world, q, r, radius, playerPos)` / `spawnToThreat(pickType, hexes, budget)` in enemies.js, called by `spawnRuinCreatures`.
+- `EnemyManager.freeHexesAround(world, q, r, radius, playerPos)` / `spawnToThreat(pickType, hexes, budget)` in enemies.js, called by `GameEngine.spawnRuinCreatures`.
 
 Built (POI ids, which slots, anchors and sources are keyed on; the main `ONTOLOGY.md` states them too, and `node test/quests.js` checks them):
 

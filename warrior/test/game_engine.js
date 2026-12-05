@@ -12,7 +12,7 @@ const { load } = require('./load.js');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
 const g = load(scripts.slice(0, scripts.indexOf('game_engine.js') + 1),
-    ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors', 'Rando', 'SKILLS']);
+    ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors', 'Rando', 'SKILLS', 'hexDistance']);
 
 // ---- a stub ui that records what the rules asked the display to do ----
 const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: 0, sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0, skillRefreshes: 0 };
@@ -275,6 +275,48 @@ assert.equal(state.player.hp, 1 + Math.max(1, Math.floor(state.player.maxHP() * 
 assert.equal(state.player.aether, Math.ceil(state.player.maxAether() * 0.5));
 assert.equal(state.player.mp, 0);
 
+// Ruins: guardians out first, the loot once they are cleared, and a quiet ruin that may stir again.
+const ruin = state.world.pois.find(p => p.type === g.POI.RUIN);
+const clearAround = () => { for (const e of state.em.enemies.slice()) if (g.hexDistance(e.q, e.r, ruin.q, ruin.r) <= 2) state.em.remove(e); };
+clearAround();
+ruin.ruinState = 'new';
+const logsBefore = seen.log.length;
+assert.deepEqual({ ...engine.visitRuin(ruin) }, { kind: 'new' });
+state.player.level = 3;
+state.player.mp = 3;
+engine.searchNewRuin(ruin);
+const guards = state.em.enemies.filter(e => g.hexDistance(e.q, e.r, ruin.q, ruin.r) <= 2);
+assert.ok(guards.length > 0, 'searching a new ruin stirs its guardians');
+assert.equal(ruin.ruinState, 'spawned');
+assert.equal(state.player.mp, 3, 'a search that stirs guardians keeps the MP');
+assert.deepEqual({ ...engine.visitRuin(ruin) }, { kind: 'guarded' }, 'guardians still about');
+assert.ok(seen.log.length > logsBefore);
+clearAround();
+const ruinsDone = state.victory.ruinsExplored;
+const claimed = engine.visitRuin(ruin);
+assert.equal(claimed.kind, 'loot');
+assert.ok(claimed.loot.goldFound >= 5 && claimed.loot.goldFound <= 20);
+assert.ok(claimed.loot.items.some(i => i.magical));
+assert.equal(ruin.ruinState, 'explored');
+assert.equal(state.victory.ruinsExplored, ruinsDone + 1);
+engine.finishRuinLoot();
+assert.equal(state.player.mp, 0);
+
+// An explored ruin is quiet: a search finds nothing (and spends the turn), or stirs it again.
+assert.deepEqual({ ...engine.visitRuin(ruin) }, { kind: 'quiet' });
+state.player.mp = 3;
+g.Rando.bool = () => false;
+engine.searchQuietRuin(ruin);
+assert.equal(state.player.mp, 0);
+assert.equal(ruin.ruinState, 'explored');
+state.player.mp = 3;
+g.Rando.bool = () => true;
+engine.searchQuietRuin(ruin);
+g.Rando.bool = realBool;
+assert.equal(ruin.ruinState, 'spawned', 'a lucky search stirs the ruin again');
+assert.equal(state.player.mp, 3);
+clearAround();
+
 // Ending the turn: the loop's wait is released once, and not once the game is over.
     let released = 0;
     const waiting = engine.waitForEndTurn().then(() => { released++; });
@@ -288,5 +330,5 @@ assert.equal(state.player.mp, 0);
     assert.equal(seen.turnEnds, 2, 'no end of turn in a finished game');
     state.gameOver = false;
 
-    console.log('game_engine ok: damage, kills, XP and levels, death, stun, the item rules, vision, reach, hex entry, breaches, the turn, ending it, garrisons, havens, villages and huts, with no display');
+    console.log('game_engine ok: damage, kills, XP and levels, death, stun, the item rules, vision, reach, hex entry, breaches, the turn, ending it, garrisons, havens, villages, huts and ruins, with no display');
 })();

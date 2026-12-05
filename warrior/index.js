@@ -79,17 +79,9 @@ const SKILL_SEEK_OFFERS = 3;
 
 // Huts, villages, shops, loot
 const SHOP_NEW_ITEM_CHANCE = 0.03;
-const RUIN_LOOT_GOLD = [5, 20];
 const BREACH_LOOT_GOLD = [50, 100];
 const GEM_DROP_RADIUS = 5;
 const GEM_SP_SPAN = 100;             // SP owned at which skill gems stop dropping
-
-// Ruins
-const RUIN_CLEAR_RADIUS = 2;
-const RUIN_MIGHT_PER_LEVEL = 10;
-const RUIN_RESTIR_CHANCE = 0.10;
-
-// Restore, sealing, corruption
 
 const mainSheet = new SpriteSheet('sprites.png', 48, 51);
 const guardianSheet = new SpriteSheet('sprites_guardians.png', 1024 / 5, 412 / 2);
@@ -298,6 +290,8 @@ const dialogCtx = {
     showShopDialog: (poi, kind) => showShopDialog(poi, kind),
     showTrainDialog: () => showTrainDialog(),
     showOffers: (poi) => questViews.showOffers(poi, ''),
+    showDialog: (...a) => showDialog(...a),
+    formatLootHtml: (introHtml, loot) => formatLootHtml(introHtml, loot),
     skillBlurbHtml: (skill) => skillBlurbHtml(skill),
     poiSymbol: (type) => POI_SYMBOLS[type],
     settlementTitle: (type) => say(SETTLEMENTS[type].titleKey, { symbol: POI_SYMBOLS[type] }),
@@ -991,7 +985,7 @@ function openPoiDialog(poi) {
     if (poi.type === POI.HAVEN) new HavenDialog(dialogCtx, poi).open();
     else if (poi.type === POI.VILLAGE) new VillageDialog(dialogCtx, poi).open();
     else if (poi.type === POI.HUT) new HutDialog(dialogCtx, poi).open();
-    else if (poi.type === POI.RUIN) tryRuinInteraction(poi);
+    else if (poi.type === POI.RUIN) new RuinDialog(dialogCtx, poi).open();
     else if (poi.type === POI.SCROLL) pickUpScroll(poi);
 }
 
@@ -2320,79 +2314,6 @@ function showTrainDialog() {
         lastTrainSkill = rowEl.dataset.row;
         root.querySelector('.train-info').innerHTML = trainInfoHtml(lastTrainSkill);
     }));
-}
-
-function ruinEnemiesNearby(poi) {
-    return state.em.enemies.some(e => hexDistance(e.q, e.r, poi.q, poi.r) <= RUIN_CLEAR_RADIUS);
-}
-
-// Ruins are deliberately tougher than the surrounding field: same Maw-distance
-// gradient as wildlife, biased up by RUIN_TIER_BIAS so the modal creature is
-// a rung above what's wandering nearby. The Gaussian tail still allows surprise
-// elite encounters even at far ruins.
-const RUIN_TIER_BIAS = 2;
-
-function spawnRuinCreatures(poi) {
-    if (Object.keys(state.em.creatureDefs).length === 0) return 0;
-    const spots = state.em.freeHexesAround(state.world, poi.q, poi.r, RUIN_CLEAR_RADIUS, state.player);
-    const peak = Math.min(NUM_CREATURE_TIERS - 1, mawDistancePeak(poi.q, poi.r) + RUIN_TIER_BIAS);
-    const weights = spawnTierWeights(state.em.creatureDefs, peak);
-    const budget = state.player.level * RUIN_MIGHT_PER_LEVEL;
-    return state.em.spawnToThreat(() => Rando.weighted(weights), spots, budget).length;
-}
-
-function activateRuinSpawn(poi, message) {
-    const spawned = spawnRuinCreatures(poi);
-    if (spawned > 0) {
-        poi.ruinState = 'spawned';
-        hud.log(message, 'log-info');
-    }
-    render();
-    return spawned;
-}
-
-function tryRuinInteraction(poi) {
-    if (ruinEnemiesNearby(poi)) {
-        hud.log(say('log_ruins_clear_first', {}), 'log-info');
-        return;
-    }
-
-    const ruinTitle = say('title_ruins', { symbol: POI_SYMBOLS[POI.RUIN] });
-
-    if (poi.ruinState === 'new') {
-        showDialog(ruinTitle, say('ruins_new', {}), [
-            { label: say('btn_search', {}), cls: 'primary', action: () => {
-                const spawned = activateRuinSpawn(poi, say('log_ruins_stir', {}));
-                if (spawned === 0) state.player.mp = 0;
-            }},
-            { label: say('btn_leave', {}) }
-        ]);
-    } else if (poi.ruinState === 'spawned') {
-        showRuinLootDialog(poi);
-    } else {
-        showDialog(ruinTitle, say('ruins_quiet', {}), [
-            { label: say('btn_search', {}), cls: 'primary', action: () => {
-                let spawned = 0;
-                if (Rando.bool(RUIN_RESTIR_CHANCE)) {
-                    spawned = activateRuinSpawn(poi, say('log_ruins_new_creatures', {}));
-                } else {
-                    hud.log(say('log_ruins_nothing', {}), 'log-info');
-                }
-                if (spawned === 0) state.player.mp = 0;
-            }},
-            { label: say('btn_leave', {}) }
-        ]);
-    }
-}
-
-function showRuinLootDialog(poi) {
-    poi.ruinState = 'explored';
-    state.victory.ruinsExplored++;
-    const loot = engine.rollPoiLoot(...RUIN_LOOT_GOLD);
-    const body = formatLootHtml(say('ruins_loot', {}), loot);
-    showDialog(say('title_ruins', { symbol: POI_SYMBOLS[POI.RUIN] }), body, [{ label: say('btn_continue', {}), action: () => {
-        state.player.mp = 0;
-    }}]);
 }
 
 // spGained: Skill Points the level-up granted (0 for Renew's stat refund).

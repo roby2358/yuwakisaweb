@@ -937,7 +937,7 @@ Maw; a Breach Guardian on each breach plus BREACH_CRAWLERS crawlers within
 BREACH_CRAWLER_RADIUS.
 
 ### Ruin search [D]
-*Serves:* "Living map", "Windfall". (`tryRuinInteraction`, `spawnRuinCreatures`; the fill is
+*Serves:* "Living map", "Windfall". (`GameEngine.visitRuin`, `spawnRuinCreatures`; the fill is
 `EnemyManager.freeHexesAround` / `spawnToThreat`)
 ```
 on entry: if any enemy within RUIN_CLEAR_RADIUS: log, stop
@@ -1236,12 +1236,12 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | KILL_GOLD | 1-5 (+ def.gold) | gold | game_engine.js; used in GameEngine.killEnemy |
 | OPPORTUNIST_CHANCE / opportunist gold | 0.25 / 3-8 | chance / gold | game_engine.js (the chance); both used in GameEngine.killEnemy, the gold range a literal there |
 | CHAOS_DROP_MUNDANE / CHAOS_DROP_MAGIC_CHANCE | 0-3 / 0.10 | | game_engine.js; used in GameEngine.killEnemy |
-| RUIN_LOOT_GOLD / BREACH_LOOT_GOLD | 5-20 / 50-100 | gold | index.js; used in index.js |
+| RUIN_LOOT_GOLD / BREACH_LOOT_GOLD | 5-20 / 50-100 | gold | game_engine.js (RUIN_LOOT_GOLD), index.js (BREACH_LOOT_GOLD); used in GameEngine.claimRuinLoot, index.js |
 | poi loot mundane count | 1-3 | items | GameEngine.rollPoiLoot |
-| RUIN_CLEAR_RADIUS | 2 | hexes | index.js; used in index.ruinEnemiesNearby |
-| RUIN_TIER_BIAS | 2 | tiers | index.js |
-| RUIN_MIGHT_PER_LEVEL | 10 | attack per level | index.js; used in index.spawnRuinCreatures |
-| RUIN_RESTIR_CHANCE | 0.10 | per search | index.js; used in index.tryRuinInteraction |
+| RUIN_CLEAR_RADIUS | 2 | hexes | game_engine.js; used in GameEngine.ruinEnemiesNearby |
+| RUIN_TIER_BIAS | 2 | tiers | game_engine.js |
+| RUIN_MIGHT_PER_LEVEL | 10 | attack per level | game_engine.js; used in GameEngine.spawnRuinCreatures |
+| RUIN_RESTIR_CHANCE | 0.10 | per search | game_engine.js; used in GameEngine.searchQuietRuin |
 | SETTLEMENT_REWARD_RADIUS | 3 | hexes | config.js; used in index.offerSettlementReward |
 | SETTLEMENTS reward | haven 5-20, village 1-10 | gold | index.js |
 | VILLAGE_REST_FRACTION | 0.5 | of max | game_engine.js; used in GameEngine.restAtVillage |

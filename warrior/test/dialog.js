@@ -10,12 +10,14 @@ const { load } = require('./load.js');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-const { HavenDialog, VillageDialog, HutDialog, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
+const { HavenDialog, VillageDialog, HutDialog, RuinDialog, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'RuinDialog', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
 
 const calls = [];
 const record = name => (...args) => { calls.push([name, ...args]); };
 const engine = { visitHaven: record('visitHaven'), restAtHaven: record('restAtHaven'), visitVillage: record('visitVillage'), restAtVillage: record('restAtVillage'),
     restAtHut: record('restAtHut'), learnHutLesson: record('learnHutLesson'),
+    searchNewRuin: record('searchNewRuin'), searchQuietRuin: record('searchQuietRuin'), finishRuinLoot: record('finishRuinLoot'),
+    visitRuin: ruin => { calls.push(['visitRuin', ruin]); return outcome; },
     visitHut: hut => { calls.push(['visitHut', hut]); return outcome; } };
 let outcome = null;
 let opened = null;
@@ -26,6 +28,8 @@ const dctx = {
     showTrainDialog: record('showTrainDialog'),
     showOffers: record('showOffers'),
     settlementTitle: type => 'title of ' + type,
+    showDialog: (title, body, buttons) => { opened = { title, body, buttons }; },
+    formatLootHtml: (intro, loot) => intro + '[loot ' + loot.goldFound + 'g]',
     skillBlurbHtml: skill => '[blurb of ' + skill.name + ']',
     poiSymbol: type => '<' + type + '>',
 };
@@ -88,4 +92,30 @@ outcome = { kind: 'nothing' };
 new HutDialog(dctx, hut).open();
 assert.deepEqual(labels(opened.buttons), hutLabels('btn_rest', 'btn_train', 'btn_leave'), 'no Learn with nothing to teach');
 
-console.log('dialog ok: the haven, village and hut menus, their buttons and what each calls');
+// A ruin: guardians about show nothing; new and quiet ruins offer a search; cleared ones show the loot.
+const ruin = { id: 20, type: 'ruin', q: 4, r: 4 };
+calls.length = 0;
+opened = null;
+outcome = { kind: 'guarded' };
+new RuinDialog(dctx, ruin).open();
+assert.equal(opened, null, 'guardians still about: no dialog');
+
+outcome = { kind: 'new' };
+new RuinDialog(dctx, ruin).open();
+assert.ok(opened.title.includes('<ruin>'));
+assert.deepEqual(labels(opened.buttons), [say('btn_search', {}), say('btn_leave', {})]);
+press(opened.buttons, say('btn_search', {}));
+outcome = { kind: 'quiet' };
+new RuinDialog(dctx, ruin).open();
+press(opened.buttons, say('btn_search', {}));
+assert.deepEqual(calls.filter(c => c[0] !== 'visitRuin'), [['searchNewRuin', ruin], ['searchQuietRuin', ruin]]);
+
+calls.length = 0;
+outcome = { kind: 'loot', loot: { goldFound: 12, items: [] } };
+new RuinDialog(dctx, ruin).open();
+assert.ok(opened.body.includes('[loot 12g]'));
+assert.deepEqual(labels(opened.buttons), [say('btn_continue', {})]);
+press(opened.buttons, say('btn_continue', {}));
+assert.deepEqual(calls.filter(c => c[0] !== 'visitRuin'), [['finishRuinLoot']]);
+
+console.log('dialog ok: the haven, village, hut and ruin dialogs, their buttons and what each calls');

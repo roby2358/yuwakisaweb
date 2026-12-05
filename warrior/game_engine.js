@@ -43,6 +43,15 @@ const HUT_GIFT_CHANCE = 0.02;
 const HUT_REROLL_CHANCE = 0.02;
 const HUT_REST_HP_FRACTION = 0.25;
 const HUT_REST_AE_FRACTION = 0.5;
+const RUIN_LOOT_GOLD = [5, 20];
+const RUIN_CLEAR_RADIUS = 2;
+const RUIN_MIGHT_PER_LEVEL = 10;
+const RUIN_RESTIR_CHANCE = 0.10;
+// Ruins are deliberately tougher than the surrounding field: same Maw-distance
+// gradient as wildlife, biased up by RUIN_TIER_BIAS so the modal creature is
+// a rung above what's wandering nearby. The Gaussian tail still allows surprise
+// elite encounters even at far ruins.
+const RUIN_TIER_BIAS = 2;
 
 const POI_DEFENSE_BONUS = {
     [POI.HAVEN]: 3,
@@ -790,5 +799,74 @@ class GameEngine {
                 if (this.state.player.skills[i] === skillId) this.state.player.skills[i] = null;
             }
         }
+    }
+
+    // ---- Ruins (RuinDialog in dialog.js) ----
+    // A ruin is 'new' (never searched), 'spawned' (its guardians are out; once they are
+    // cleared, stepping in claims the loot) or 'explored' (quiet; searching may stir it again).
+
+    // Stepping onto a ruin, and what it came to: { kind: 'guarded' } while enemies stand
+    // near (the log says to clear them first), { kind: 'new' } or { kind: 'quiet' } for a
+    // search to offer, or { kind: 'loot', loot } once the guardians are cleared.
+    visitRuin(ruin) {
+        if (this.ruinEnemiesNearby(ruin)) {
+            this.ui.log(say('log_ruins_clear_first', {}), 'log-info');
+            return { kind: 'guarded' };
+        }
+        if (ruin.ruinState === 'new') return { kind: 'new' };
+        if (ruin.ruinState === 'spawned') return this.claimRuinLoot(ruin);
+        return { kind: 'quiet' };
+    }
+
+    // The first search of a ruin always stirs its guardians; a search that finds none spends the turn.
+    searchNewRuin(ruin) {
+        const spawned = this.activateRuinSpawn(ruin, say('log_ruins_stir', {}));
+        if (spawned === 0) this.state.player.mp = 0;
+    }
+
+    // Searching an explored ruin stirs it again with RUIN_RESTIR_CHANCE; otherwise it finds nothing.
+    searchQuietRuin(ruin) {
+        let spawned = 0;
+        if (Rando.bool(RUIN_RESTIR_CHANCE)) {
+            spawned = this.activateRuinSpawn(ruin, say('log_ruins_new_creatures', {}));
+        } else {
+            this.ui.log(say('log_ruins_nothing', {}), 'log-info');
+        }
+        if (spawned === 0) this.state.player.mp = 0;
+    }
+
+    // The guardians are cleared: the ruin is explored, counted, and pays its loot.
+    claimRuinLoot(ruin) {
+        ruin.ruinState = 'explored';
+        this.state.victory.ruinsExplored++;
+        return { kind: 'loot', loot: this.rollPoiLoot(...RUIN_LOOT_GOLD) };
+    }
+
+    // The loot has been read: collecting it spends the turn's MP.
+    finishRuinLoot() {
+        this.state.player.mp = 0;
+    }
+
+    ruinEnemiesNearby(poi) {
+        return this.state.em.enemies.some(e => hexDistance(e.q, e.r, poi.q, poi.r) <= RUIN_CLEAR_RADIUS);
+    }
+
+    spawnRuinCreatures(poi) {
+        if (Object.keys(this.state.em.creatureDefs).length === 0) return 0;
+        const spots = this.state.em.freeHexesAround(this.state.world, poi.q, poi.r, RUIN_CLEAR_RADIUS, this.state.player);
+        const peak = Math.min(NUM_CREATURE_TIERS - 1, mawDistancePeak(poi.q, poi.r) + RUIN_TIER_BIAS);
+        const weights = spawnTierWeights(this.state.em.creatureDefs, peak);
+        const budget = this.state.player.level * RUIN_MIGHT_PER_LEVEL;
+        return this.state.em.spawnToThreat(() => Rando.weighted(weights), spots, budget).length;
+    }
+
+    activateRuinSpawn(poi, message) {
+        const spawned = this.spawnRuinCreatures(poi);
+        if (spawned > 0) {
+            poi.ruinState = 'spawned';
+            this.ui.log(message, 'log-info');
+        }
+        this.ui.render();
+        return spawned;
     }
 }
