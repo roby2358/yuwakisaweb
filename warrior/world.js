@@ -14,6 +14,7 @@ class GameWorld {
     constructor() {
         this.hexes = null;
         this.pois = [];
+        this.nextPoiId = 0;
         this.revealed = new Set();
         this.visible = new Set();
         this.breachesClosed = 0;
@@ -232,6 +233,7 @@ class GameWorld {
 
     _placePOIs() {
         this.pois = [];
+        this.nextPoiId = 0;
         const candidates = this.passableHexes();
         const used = new Set();
         const self = this;
@@ -252,8 +254,7 @@ class GameWorld {
                 }
                 if (tooClose) continue;
                 used.add(key);
-                hex.poi = type;
-                const poi = { q: hex.q, r: hex.r, type, id: self.pois.length };
+                const poi = self.addPoi(hex, type, {});
                 if (type === POI.HAVEN) poi.shopItems = self._generateShopItems();
                 // Villages have only a weaponsmith, so stock non-magical gear alone.
                 if (type === POI.VILLAGE) poi.shopItems = self._generateWeaponShopItems();
@@ -262,7 +263,6 @@ class GameWorld {
                 if (type === POI.MAW) { poi.closed = false; poi.guardianId = null; hex.terrain = TERRAIN.MAW; }
                 // HUT skills are assigned later by SkillLibrary.deal (a distinct
                 // learnable optional skill each), so the world doesn't pick one here.
-                self.pois.push(poi);
                 placed++;
             }
             return placed;
@@ -339,6 +339,23 @@ class GameWorld {
             !h.poi && reachable.has(hexKey(h.q, h.r)) && pred(h));
     }
 
+    // Creates a POI on a hex and lists it. Ids come from nextPoiId and are never
+    // reused, so an id held elsewhere (quest slots, anchors, sources) keeps meaning
+    // the same POI after others are removed.
+    addPoi(hex, type, fields) {
+        const poi = { q: hex.q, r: hex.r, type, id: this.nextPoiId++, ...fields };
+        hex.poi = type;
+        this.pois.push(poi);
+        return poi;
+    }
+
+    // The POI with this id. Ids are not list positions: removePoi shrinks the list.
+    poiById(id) {
+        const poi = this.pois.find(p => p.id === id);
+        if (!poi) throw new Error('No POI with id ' + id);
+        return poi;
+    }
+
     // Removes a POI from the map (a picked-up or unfilled scroll).
     removePoi(poi) {
         this.pois = this.pois.filter(p => p !== poi);
@@ -346,10 +363,7 @@ class GameWorld {
     }
 
     _makeScroll(skillId, hex) {
-        hex.poi = POI.SCROLL;
-        const poi = { q: hex.q, r: hex.r, type: POI.SCROLL, id: this.pois.length, skill: skillId };
-        this.pois.push(poi);
-        return poi;
+        return this.addPoi(hex, POI.SCROLL, { skill: skillId });
     }
 
     // World-gen story scroll: prefers plains — converting the chosen one to
@@ -398,6 +412,7 @@ class GameWorld {
         return {
             hexes: [...this.hexes.entries()],
             pois: this.pois,
+            nextPoiId: this.nextPoiId,
             revealed: [...this.revealed],
             breachesClosed: this.breachesClosed
         };
@@ -407,6 +422,7 @@ class GameWorld {
         const w = new GameWorld();
         w.hexes = new Map(data.hexes);
         w.pois = data.pois;
+        w.nextPoiId = data.nextPoiId;
         w.revealed = new Set(data.revealed);
         w.visible = new Set();
         w.breachesClosed = data.breachesClosed;

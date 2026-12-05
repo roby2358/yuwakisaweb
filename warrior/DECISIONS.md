@@ -641,6 +641,22 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — POI ids come from a counter and are never reused; save version 10
+
+A POI's id was `pois.length` when it was created, and `removePoi` shrinks the list, so a
+scroll or garrison made after a scroll was picked up could be given an id an earlier POI
+had. The quest system keys its slots, anchors and sources on POI ids, and the first-visit
+skill point is remembered by POI id too. `GameWorld` now carries `nextPoiId`, starting at
+0 and raised for every POI created, and one routine, `addPoi(hex, type, fields)`, makes
+every POI: `_placePOIs` at generation, `_makeScroll`, and `executeGarrison` (actions.js),
+which built its POI inline before. `poiById(id)` finds a POI by its `id` field and throws
+on an unknown id; nothing calls it yet, since no quest rule that reads an anchor or source
+is built. `toJSON` / `fromJSON` carry `nextPoiId`, so SAVE_VERSION went from 9 to 10 and
+older saves show "New Version". `node test/quests.js` checks that ids are unique and below
+the counter, that a removed POI's id is not given out again, that `poiById` throws on it,
+and that the counter survives the save round trip. ONTOLOGY gained the `nextPoiId` field,
+the POI id note and the invariant; docs/ONTOLOGY.md lists the change as built.
+
 ### 2026-12-05 — The quest system's state and arithmetic were built (quests.js); save version 9
 
 The first piece of the quest system proper (docs/ONTOLOGY.md): a new `quests.js`, loaded

@@ -1440,9 +1440,7 @@ function executeGarrison(action) {
         return action.abortSkillWithRefund(say('log_garrison_sight', {}));
     }
     player.gold -= skill.goldCost;
-    const poi = { q: player.q, r: player.r, type: POI.GARRISON_BUILD, id: world.pois.length };
-    world.pois.push(poi);
-    hex.poi = POI.GARRISON_BUILD;
+    world.addPoi(hex, POI.GARRISON_BUILD, {});
     logCombat(say('log_garrison_commissioned', {}), 'log-info');
 }
 

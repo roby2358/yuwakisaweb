@@ -10,7 +10,7 @@ Warrior is a single-player tactical hex RPG. Canvas rendering, plain `<script>` 
 
 No build or install step, and no server: double-click `index.html` (it must run from `file://`).
 
-Checks (Node, DOM-free): `node test/scripts.js` (the script includes load as one shared scope, no duplicate top-level names), `node test/fx.js`, `node test/skilllibrary.js` (skill-group dealing), `node test/text.js` (the text table's shape and fail-fast helper), `node test/creatures.js` (each wildlife tier's melee/ranged pair and the ranged spawn share), `node test/skillformulas.js` (the shared skill formulas and the previews cover the same skills), `node test/rend.js` (Dimensional Rend's HP cost never leaves the player below 1 HP and scales a short-paid strike), `node test/skillpoints.js` (skill points owned pass MAX_SP, free SP stops at MAX_SP applied, the save carries no per-player limit) and `node test/quests.js` (quest slots dealt, rolled and expired, offer levels, renown levels, the curve table, the windfall distribution, the save round trip).
+Checks (Node, DOM-free): `node test/scripts.js` (the script includes load as one shared scope, no duplicate top-level names), `node test/fx.js`, `node test/skilllibrary.js` (skill-group dealing), `node test/text.js` (the text table's shape and fail-fast helper), `node test/creatures.js` (each wildlife tier's melee/ranged pair and the ranged spawn share), `node test/skillformulas.js` (the shared skill formulas and the previews cover the same skills), `node test/rend.js` (Dimensional Rend's HP cost never leaves the player below 1 HP and scales a short-paid strike), `node test/skillpoints.js` (skill points owned pass MAX_SP, free SP stops at MAX_SP applied, the save carries no per-player limit) and `node test/quests.js` (quest slots dealt, rolled and expired, offer levels, renown levels, the curve table, the windfall distribution, the save round trip; POI ids unique, never reused and saved).
 
 ### Plain scripts, not modules
 
@@ -67,7 +67,7 @@ When you add a callback or piece of state that actions/AI need, wire it into the
 
 ### Game State (index.js module-level variables)
 
-- `world`: `GameWorld` instance — owns `hexes` (Map<"q,r", hex>), `pois`, `revealed`, `visible`, `breachesClosed`
+- `world`: `GameWorld` instance — owns `hexes` (Map<"q,r", hex>), `pois`, `nextPoiId` (POI ids come from this counter and are never reused; look one up with `poiById(id)`), `revealed`, `visible`, `breachesClosed`
 - `player`: `Player` instance — `{q, r, stats, hp, aether, xp, level, gold, equipment, skills, inventory, statPoints, ...}`
 - `em`: `EnemyManager` — owns `enemies` array, `creatureDefs`, `nextId`
 - `victory`: `Victory` — score counters

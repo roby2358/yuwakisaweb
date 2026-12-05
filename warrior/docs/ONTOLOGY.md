@@ -5,8 +5,8 @@ main `ONTOLOGY.md` in the project root and uses its tags: **[D]** decided by the
 **[P]** proposed by Claude pending review, **[T]** tunable number (value only in the Numbers
 table).
 
-**Built so far:** the skill point rules and the shared shatter and spawn-to-threat routines
-(the "Built" lists under "Changes to the main game"), and the quest system's state and
+**Built so far:** the skill point rules, the shared shatter and spawn-to-threat routines
+and POI ids that are never reused (the "Built" lists under "Changes to the main game"), and the quest system's state and
 arithmetic in `quests.js`: the `Quests` class with its slots, renown and levels, the curves
 and the windfall draw, saved with the game and checked by `node test/quests.js`. Those are
 marked **Built** where they are stated (§1 Quests and Slot, §3 Levels and Slot lifecycle,
@@ -62,7 +62,7 @@ from the source. They are described in `MISSIONS.md`.
 | Field | Type | Notes |
 |---|---|---|
 | renown | int | Points. Starts at 0; never below RENOWN_FLOOR. |
-| slots | Map<poi id, Slot[]> | One entry per haven and village; length from SLOTS_BY_POI. |
+| slots | Map<poi id, Slot[]> | One entry per haven and village; length from SLOTS_BY_POI. The key is the settlement's `id`, which no other POI ever gets. |
 | active | Quest \| null | The one accepted quest. |
 
 `toJSON()` / static `fromJSON(data, questCtx)`; the save record carries `quests` as
@@ -94,7 +94,7 @@ Built (the states are `SLOT_STATE` in `quests.js`); nothing puts a slot in state
 | wording | int 0..WORDING_RANGE-1 | Which variant of the brief the offer reads as; drawn once. |
 | magicItem | bool | Whether a magic item comes with the rewards; rolled once, at the reward level's chance. |
 | anchor | {q, r} | The point the goal is measured from, or the dropoff. |
-| anchorPoiId | poi id | The settlement at the anchor. |
+| anchorPoiId | poi id | The settlement at the anchor; read it with `world.poiById`. |
 | needsSetup | bool | False when identify found a target already on the map. |
 
 ### Quest (the active quest)
@@ -103,7 +103,7 @@ An Offer plus:
 
 | Field | Type | Notes |
 |---|---|---|
-| sourcePoiId | poi id | Where it was accepted. |
+| sourcePoiId | poi id | Where it was accepted; read it with `world.poiById`. |
 | timeoutTurn | int | |
 
 No `progress`: all five goals are conditions on the world or on where the warrior is.
@@ -417,6 +417,12 @@ Built (the shared routines quest setup calls, described under the Clear template
 - `GameWorld.canShatter(hex)` / `shatterHex(hex)` in world.js, called by `ChaosAI.tryTerrainShatter`.
 - `EnemyManager.freeHexesAround(world, q, r, radius, playerPos)` / `spawnToThreat(pickType, hexes, budget)` in enemies.js, called by `spawnRuinCreatures`.
 
+Built (POI ids, which slots, anchors and sources are keyed on; the main `ONTOLOGY.md` states them too, and `node test/quests.js` checks them):
+
+- `GameWorld.nextPoiId` starts at 0 and gives each POI its id as it is created; every POI, at generation or in play (scrolls, garrisons), is made by `GameWorld.addPoi(hex, type, fields)`. Removing a POI frees no id.
+- `GameWorld.poiById(id)` finds a POI by its `id` field and throws on an id no POI has. An id is not a position in `world.pois`.
+- `nextPoiId` is saved with the world.
+
 Built (the quest state): `quests` joins the game state and the save record, `initGame` deals
 the slots, `advanceTurn` expires them, and the main `ONTOLOGY.md` points to this file
 (GameState, Save record).
@@ -532,7 +538,7 @@ variants, labels and log lines carry one.
 
 Warrior has no CRITERIA.md; its checks are the Node scripts in `test/`. Tests are optional
 for this project. `test/quests.js` covers the first six items of this list (up to the save
-round trip); the rest is what it would cover as the rules are built, not a requirement:
+round trip) and the POI id rules; the rest is what it would cover as the rules are built, not a requirement:
 slot dealing, rolling and expiry; offerLevels and which can be accepted;
 renownLevel against the thresholds and the floor; the curve table above; the windfall
 distribution; the save round trip; identify, setup and goalMet of each quest against a

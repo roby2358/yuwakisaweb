@@ -108,6 +108,22 @@ Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build 
 
 Done when: every test in test/ passes (for f in test/*.js; do node $f; done), test/quests.js included; a new game saves and loads with quests in the record.
 ----
+Priority:   83
+Status: Done
+ID: poiids-uiik
+Created: 2026-12-05T00:29:54Z
+Updated: 2026-12-05T00:34:18Z
+
+POI ids come from a counter and are never reused.
+
+Goal: a POI's id is pois.length at creation, and removePoi shrinks the list, so a later scroll or garrison can be given an id an earlier POI had. The quest system keys slots, anchors and sources on POI ids.
+
+Settled design: GameWorld carries nextPoiId, starting at 0 and incremented on every POI created (map generation and anything added in play); it is written by toJSON and restored by fromJSON. Any lookup of a POI by id finds it by its id field, not by list position; add GameWorld.poiById(id), which throws on an unknown id. This changes the save shape: bump SAVE_VERSION by 1. Update the main ONTOLOGY.md (GameWorld fields, POI id note, invariants).
+
+Follow CLAUDE.md. Do not commit.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); no POI id is derived from pois.length.
+----
 Priority:   70
 Status: Done
 ID: recall-ctr-3yj3

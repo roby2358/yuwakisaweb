@@ -115,7 +115,8 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 | Field | Type | Notes |
 |---|---|---|
 | hexes | Map<hexKey, Hex> | MAP_COLS × MAP_ROWS axial hexes. |
-| pois | POI[] | Every point of interest, including scrolls and garrisons. |
+| pois | POI[] | Every point of interest, including scrolls and garrisons. Order and position carry no meaning; find a POI by id with `poiById(id)`, which throws on an unknown id. |
+| nextPoiId | int | The id the next POI gets. Starts at 0, rises by 1 for every POI created (`addPoi`: generation, scrolls, garrisons), never falls. Saved. |
 | revealed | Set<hexKey> | Ever seen. Persists. |
 | visible | Set<hexKey> | In current vision. Rebuilt on refreshVision; not saved. |
 | breachesClosed | int | Count of sealed breaches and Maw. |
@@ -144,7 +145,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 
 | Field | Type | Notes |
 |---|---|---|
-| q, r, id, type | | type is a `POI` value: haven, village, ruin, breach, maw, hut, scroll, garrison_build, garrison. |
+| q, r, id, type | | id is taken from `world.nextPoiId` at creation and never reused, even after the POI is removed. type is a `POI` value: haven, village, ruin, breach, maw, hut, scroll, garrison_build, garrison. |
 | shopItems | Item[] | Haven (magic + mundane) and village (mundane only). |
 | ruinState | 'new' \| 'spawned' \| 'explored' | Ruin only. |
 | closed | bool | Breach and Maw. |
@@ -296,6 +297,8 @@ with its label (`Victory.LABELS`) and points.
 
 - Exactly one Maw POI, one Player, one GameWorld per run. [D]
 - `hex.poi` equals the type of the POI at (q, r), or null; at most one POI per hex. [D]
+- POI ids are unique and never reused: every `poi.id < world.nextPoiId`, and removing a POI
+  frees no id. An id is not a position in `world.pois`. [D]
 - POIs placed at generation are at least POI_MIN_DIST apart. Scrolls and garrisons are
   placed later and are exempt. [D]
 - Every breach is reachable on foot from the Maw (placement filters on Maw distance). [D]
@@ -1289,7 +1292,7 @@ The quest system's numbers (config.js, under "Quests") are listed in `docs/ONTOL
 | DRAG_THRESHOLD | 4 | px | index.js |
 | LOG_FADE_MS | 4500 | ms | index.js |
 | TURN_METRICS_CAP | 1000 | turns | index.js |
-| SAVE_VERSION | 9 | | index.js |
+| SAVE_VERSION | 10 | | index.js |
 | Victory.WEIGHTS | per counter | points | victory.js |
 
 ---

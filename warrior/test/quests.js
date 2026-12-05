@@ -204,4 +204,20 @@ ctx.turn = Math.max(...restored.allSlots().map(s => s.expiresTurn));
 restored.expireSlots();
 for (const slot of restored.allSlots()) assert.ok(slot.expiresTurn > ctx.turn, 'a restored slot did not expire');
 
+// POI ids come from world.nextPoiId and are never reused, so a slot keyed on one
+// keeps meaning the same settlement after another POI is removed.
+assert.equal(new Set(world.pois.map(p => p.id)).size, world.pois.length, 'two POIs share an id');
+assert.ok(world.pois.every(p => p.id < world.nextPoiId), 'a POI id is not below nextPoiId');
+const spare = world.passableHexes().find(h => !h.poi);
+const scroll = world.addPoi(spare, POI.SCROLL, { skill: 'x' });
+assert.equal(scroll.id, world.nextPoiId - 1);
+assert.equal(world.poiById(scroll.id), scroll);
+world.removePoi(scroll);
+assert.throws(() => world.poiById(scroll.id), /No POI with id/);
+const later = world.addPoi(spare, POI.SCROLL, { skill: 'x' });
+assert.notEqual(later.id, scroll.id, 'a removed POI\'s id was given out again');
+for (const poi of settlements) assert.equal(world.poiById(poi.id), poi);
+assert.equal(GameWorld.fromJSON(plain(world.toJSON())).nextPoiId, world.nextPoiId, 'nextPoiId is not saved');
+world.removePoi(later);
+
 console.log('quests ok: ' + settlements.length + ' settlements, ' + allSlots().length + ' slots dealt, rolled and expired; levels, curves, windfall and the save round trip');
