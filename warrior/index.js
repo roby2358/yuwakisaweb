@@ -24,7 +24,6 @@
 // index.js — Warrior: Tactical Hex RPG
 
 
-const SELL_PRICE_RATIO = 0.4;
 
 const TERRAIN_NAMES = {
     [TERRAIN.WATER]: 'Water',
@@ -49,21 +48,6 @@ const TERRAIN_NAMES = {
     [TERRAIN.MAW]: 'Maw'
 };
 
-const STAT_POINTS_PER_LEVEL = 3;
-const MAX_STUN_CHANCE = 90;
-const STUN_DIVISOR_PRIMARY = 40;
-const STUN_DIVISOR_OTHER = 60;
-
-// ---- XP curve: 50 * level^1.8 rounded to nearest 10 ----
-function xpForLevel(level) {
-    return Math.round(50 * Math.pow(level, 1.8) / 10) * 10;
-}
-
-const POI_DEFENSE_BONUS = {
-    [POI.HAVEN]: 3,
-    [POI.VILLAGE]: 2,
-    [POI.GARRISON]: 3
-};
 
 const POI_SYMBOLS = {
     [POI.HAVEN]: '\u{1F3F0}', // 🏰 castle
@@ -90,7 +74,6 @@ const POI_COLORS = {
 };
 
 // Player
-const LEVEL_CAP = 10;
 const SKILL_SAFE_RADIUS = 2;         // non-combat skills need no enemy this close
 const SKILL_SEEK_OFFERS = 3;
 const ENGAGED_MP_DIVISOR = 2;
@@ -106,10 +89,6 @@ const VILLAGE_CROP_CHANCE = 0.25;
 const CROP_GOLD = [1, 3];
 const CROP_HEAL_DIVISOR = 10;        // eating a crop heals maxHP / this
 const SHOP_NEW_ITEM_CHANCE = 0.03;
-const KILL_GOLD = [1, 5];
-const OPPORTUNIST_CHANCE = 0.25;
-const CHAOS_DROP_MUNDANE = [0, 3];
-const CHAOS_DROP_MAGIC_CHANCE = 0.10;
 const RUIN_LOOT_GOLD = [5, 20];
 const BREACH_LOOT_GOLD = [50, 100];
 const GEM_DROP_RADIUS = 5;
@@ -122,8 +101,6 @@ const RUIN_RESTIR_CHANCE = 0.10;
 
 // Restore, sealing, corruption
 const MAW_SCROLL_RADIUS = 3;
-const CORRUPT_DEFENSE = 2;
-const CORRUPT_ATTACK = 3;
 
 const mainSheet = new SpriteSheet('sprites.png', 48, 51);
 const guardianSheet = new SpriteSheet('sprites_guardians.png', 1024 / 5, 412 / 2);
@@ -167,7 +144,7 @@ function specialPrizeHex(hex) {
 }
 
 // ---- Game state ----
-let state = new GameState();   // the run: world, player, enemies, quests, turn (game_state.js); replaced on a new game or a load
+const state = new GameState();   // the run: world, player, enemies, quests, turn (game_state.js); a new game or a load replaces its contents
 let selected = false;
 let reachable = null;       // Map<string, cost>
 let attackable = null;      // Set<string> — enemy hexes within melee reach
@@ -224,13 +201,13 @@ const actionCtx = {
     get sound() { return sound; },
     get reachable() { return reachable; },
     // combat callbacks
-    dealDamageToEnemy: (...a) => dealDamageToEnemy(...a),
-    rollPlayerStun: (...a) => rollPlayerStun(...a),
-    dealDamageToPlayer: (...a) => dealDamageToPlayer(...a),
-    killEnemy: (...a) => killEnemy(...a),
-    gainXP: (...a) => gainXP(...a),
-    enemyDefense: (...a) => enemyDefense(...a),
-    enemyMeleeAttack: (...a) => enemyMeleeAttack(...a),
+    dealDamageToEnemy: (...a) => engine.dealDamageToEnemy(...a),
+    rollPlayerStun: (...a) => engine.rollPlayerStun(...a),
+    dealDamageToPlayer: (...a) => engine.dealDamageToPlayer(...a),
+    killEnemy: (...a) => engine.killEnemy(...a),
+    gainXP: (...a) => engine.gainXP(...a),
+    enemyDefense: (...a) => engine.enemyDefense(...a),
+    enemyMeleeAttack: (...a) => engine.enemyMeleeAttack(...a),
     // orchestration
     logCombat: (...a) => hud.log(...a),
     refreshVision: () => refreshVision(),
@@ -249,7 +226,7 @@ const actionCtx = {
     deselectPlayer: () => deselectPlayer(),
     refreshSelectionAfterAction: () => refreshSelectionAfterAction(),
     playerMoveCost: (h) => playerMoveCost(h),
-    playerTerrain: () => playerTerrain(),
+    playerTerrain: () => engine.playerTerrain(),
     // module-state setters
     setCombatAlerted: (v) => { state.combatAlerted = v; },
     setThreatOverlay: (v) => { threatOverlay = v; },
@@ -293,15 +270,29 @@ const hudCtx = {
     get turn() { return state.turn; },
     get hoveredHex() { return hoveredHex; },
     get targeting() { return targeting; },
-    levelCap: LEVEL_CAP,
+    levelCap: GameEngine.LEVEL_CAP,
     isPlayerTurn: () => isPlayerTurn(),
     checkSkillUsage: (skill) => checkSkillUsage(skill),
-    enemyEffectiveMaxHp: (enemy) => enemyEffectiveMaxHp(enemy),
-    enemyRangedAttack: (enemy, def) => enemyRangedAttack(enemy, def),
+    enemyEffectiveMaxHp: (enemy) => engine.enemyEffectiveMaxHp(enemy),
+    enemyRangedAttack: (enemy, def) => engine.enemyRangedAttack(enemy, def),
     terrainName: (terrain) => TERRAIN_NAMES[terrain],
-    xpForLevel: (level) => xpForLevel(level),
+    xpForLevel: (level) => GameEngine.xpForLevel(level),
 };
 const hud = new Hud(hudCtx);
+
+// What game_engine.js reaches of the display (see its header).
+const engineUi = {
+    log: (msg, cls) => hud.log(msg, cls),
+    sound,
+    damageFloat: (q, r, n, who) => spawnDamageFloat(q, r, n, who === 'enemy' ? FLOAT_COLOR_ENEMY : FLOAT_COLOR_PLAYER),
+    hitFlash: (q, r) => spawnHitFlash(q, r),
+    showDialog: (...a) => showDialog(...a),
+    levelUp: (spGained) => setTimeout(() => showLevelUpDialog(spGained), 300),
+    endGame: (won) => endGame(won),
+    trySpawnSkillGem: (q, r) => trySpawnSkillGem(q, r),
+    offerSettlementReward: (hexes) => offerSettlementReward(hexes),
+};
+const engine = new GameEngine(state, engineUi);
 
 // ---- Enemy AI context: see enemy_ai.js header for the contract ----
 const enemyAiCtx = {
@@ -313,18 +304,18 @@ const enemyAiCtx = {
     // predicates
     combatAlerted: () => state.combatAlerted,
     isGameOver: () => state.gameOver,
-    playerInForest: () => playerInForest(),
-    playerTerrain: () => playerTerrain(),
+    playerInForest: () => engine.playerInForest(),
+    playerTerrain: () => engine.playerTerrain(),
     // combat math (still owned by index.js)
-    enemyMeleeAttack: (e, d) => enemyMeleeAttack(e, d),
-    enemyRangedAttack: (e, d) => enemyRangedAttack(e, d),
-    enemyDefense: (e, d) => enemyDefense(e, d),
-    enemyEffectiveMaxHp: (e) => enemyEffectiveMaxHp(e),
-    enemyOnCorruptedTerrain: (e, d) => enemyOnCorruptedTerrain(e, d),
+    enemyMeleeAttack: (e, d) => engine.enemyMeleeAttack(e, d),
+    enemyRangedAttack: (e, d) => engine.enemyRangedAttack(e, d),
+    enemyDefense: (e, d) => engine.enemyDefense(e, d),
+    enemyEffectiveMaxHp: (e) => engine.enemyEffectiveMaxHp(e),
+    enemyOnCorruptedTerrain: (e, d) => engine.enemyOnCorruptedTerrain(e, d),
     // side-effects
-    dealDamageToPlayer: (...a) => dealDamageToPlayer(...a),
-    killEnemy: (...a) => killEnemy(...a),
-    gainXP: (...a) => gainXP(...a),
+    dealDamageToPlayer: (...a) => engine.dealDamageToPlayer(...a),
+    killEnemy: (...a) => engine.killEnemy(...a),
+    gainXP: (...a) => engine.gainXP(...a),
     logCombat: (...a) => hud.log(...a),
     render: () => render(),
     animDelay: (ms) => animDelay(ms),
@@ -353,10 +344,6 @@ window.addEventListener('resize', resize);
 function hexToScreen(q, r) { const p = hexToPixel(q, r); return { x: p.x + panX, y: p.y + panY }; }
 function screenToHex(sx, sy) { return pixelToHex(sx - panX, sy - panY); }
 
-function playerTerrain() { return state.world.getHex(state.player.q, state.player.r)?.terrain; }
-function playerInForest() { const t = playerTerrain(); return t === TERRAIN.FOREST || t === TERRAIN.DISTRESSED_FOREST; }
-function playerPoiDefense() { const poi = state.world.poiAt(state.player.q, state.player.r); return poi ? (POI_DEFENSE_BONUS[poi.type] || 0) : 0; }
-function playerDefense() { return state.player.defense(playerTerrain()) + playerPoiDefense(); }
 
 // ---- Drawing helpers ----
 function roundRect(ctx, x, y, w, h, r) {
@@ -715,284 +702,19 @@ function refreshVision() {
 // COMBAT
 // ================================================================
 
-function enemyOnCorruptedTerrain(enemy, def) {
-    if (!def.chaosSpawned) return false;
-    const hex = state.world.getHex(enemy.q, enemy.r);
-    return hex && (UNSHATTERED_VERSION[hex.terrain] !== undefined || UNDISTRESSED_VERSION[hex.terrain] !== undefined);
-}
 
-function enemyEffectiveMaxHp(enemy) {
-    const bonus = mawProximityBonus(enemy.q, enemy.r);
-    return enemy.maxHp + bonus.hp;
-}
 
-function enemyDefense(enemy, def) {
-    let d = def.defense + mawProximityBonus(enemy.q, enemy.r).defense;
-    if (enemy.defReduction) d = Math.max(0, d - enemy.defReduction);
-    if (enemyOnCorruptedTerrain(enemy, def)) d += CORRUPT_DEFENSE;
-    return d;
-}
 
-function enemyMeleeAttack(enemy, def) {
-    let atk = def.attack + mawProximityBonus(enemy.q, enemy.r).attack;
-    if (enemyOnCorruptedTerrain(enemy, def)) atk += CORRUPT_ATTACK;
-    return atk;
-}
 
-function enemyRangedAttack(enemy, def) {
-    let atk = def.rangedAttack + mawProximityBonus(enemy.q, enemy.r).attack;
-    if (enemyOnCorruptedTerrain(enemy, def)) atk += CORRUPT_ATTACK;
-    return atk;
-}
 
-function dealDamageToEnemy(enemy, damage, source, opts) {
-    const def = state.em.getDef(enemy.type);
-    const rolled = Rando.bellCurve(damage);
-    let eDef = opts.ignoreDefense ? 0 : enemyDefense(enemy, def);
-    if (opts.pierceAmount) eDef = Math.max(0, eDef - opts.pierceAmount);
-    const dealt = Math.max(1, rolled - eDef);
-    enemy.hp -= dealt;
-    state.victory.damageDealt += dealt;
-    hud.log(say('log_dmg_to_enemy', { source, dmg: dealt, name: def.name }), 'log-dmg');
-    sound.hitEnemy();
-    spawnDamageFloat(enemy.q, enemy.r, dealt, FLOAT_COLOR_ENEMY);
-    spawnHitFlash(enemy.q, enemy.r);
-    const stunned = rollPlayerStun(enemy, rolled, opts.stunBucket, opts.stunBonus || 0);
-    const killed = enemy.hp <= 0;
-    if (killed) killEnemy(enemy, {});
-    return { dealt, killed, stunned };
-}
 
-// One stun roll per enemy per player turn (enemy.stunRolledThisTurn gates this).
-// bucket: 'primary' = melee/Might-coded (damage/40 + melee weapon stun affix),
-//         'other'   = ranged/Reflex/Warding (damage/60, no weapon bonus).
-// bonusPct: flat skill-driven addition to the chance (e.g. Stun skill = +50).
-// Falsy bucket = no stun roll. Cap 90%. Dead enemies skip.
-function rollPlayerStun(enemy, rolledDmg, bucket, bonusPct) {
-    if (!bucket || !enemy || enemy.hp <= 0 || enemy.stunRolledThisTurn) return false;
-    enemy.stunRolledThisTurn = true;
-    const divisor = bucket === 'primary' ? STUN_DIVISOR_PRIMARY : STUN_DIVISOR_OTHER;
-    let pct = rolledDmg / divisor * 100;
-    if (bucket === 'primary') {
-        const wep = state.player.weapon();
-        if (wep && wep.special === 'stun') pct += wep.stunBonus;
-    }
-    pct += bonusPct;
-    pct = Math.min(pct, MAX_STUN_CHANCE);
-    if (Rando.bool(pct / 100)) {
-        enemy.stunnedNextTurn = true;
-        hud.log(say('log_stunned', {}), 'log-info');
-        return true;
-    }
-    return false;
-}
 
-function dealDamageToPlayer(damage, source, opts) {
-    if (opts.isRanged && state.player.equipped('ranged_immune')) {
-        hud.log(say('log_ranged_negated', {}), 'log-info');
-        return { dealt: 0, avoided: true };
-    }
-    if (state.player.warpShieldTurns > 0) {
-        const ws = effectiveSkill(SKILLS.warp_shield, state.player.rankOf('warp_shield'));
-        if (Rando.bool(ws.effectStrength / 10)) {
-            hud.log(say('log_warp_absorbed', {}), 'log-info');
-            return { dealt: 0, avoided: true };
-        }
-        hud.log(say('log_warp_flickers', {}), 'log-info');
-    }
-    if (Rando.bool(state.player.dodge() / 100)) {
-        hud.log(say('log_dodged', {}), 'log-info');
-        return { dealt: 0, avoided: true };
-    }
-    const rolled = Rando.bellCurve(damage);
-    let defense = playerDefense();
-    if (opts.isRanged) defense += state.player.sumEquipped('ranged_defense', 'rangedDefenseBonus');
-    let dealt = Math.max(1, rolled - defense);
-    let reflected = 0;
-    if (state.player.reflectTurns > 0 && opts.attacker && !opts.isRanged) {
-        const r = effectiveSkill(SKILLS.reflect, state.player.rankOf('reflect'));
-        if (Rando.bool(r.effectStrength / 10)) {
-            reflected = Math.max(1, Math.round(dealt * r.reflectPercent / 100));
-            dealt = Math.max(1, Math.round(dealt * r.takePercent / 100));
-        } else {
-            hud.log(say('log_reflect_fails', {}), 'log-info');
-        }
-    }
-    state.player.hp -= dealt;
-    state.victory.damageTaken += dealt;
-    hud.log(say('log_dmg_to_you', { source, dmg: dealt }), 'log-dmg');
-    sound.hitPlayer();
-    spawnDamageFloat(state.player.q, state.player.r, dealt, FLOAT_COLOR_PLAYER);
-    spawnHitFlash(state.player.q, state.player.r);
-    if (reflected > 0) {
-        opts.attacker.hp -= reflected;
-        hud.log(say('log_reflect_hit', { dmg: reflected, name: state.em.getDef(opts.attacker.type).name }), 'log-dmg');
-        sound.hitEnemy();
-        if (opts.attacker.hp <= 0) killEnemy(opts.attacker, {});
-    }
 
-    if (opts.attacker && !opts.isRanged && opts.attacker.hp > 0) {
-        const thornsItem = state.player.equipped('thorns');
-        if (thornsItem) {
-            const thornDmg = Math.round(dealt * thornsItem.thornsPercent / 100);
-            opts.attacker.hp -= thornDmg;
-            hud.log(say('log_thorns', { dmg: thornDmg, name: state.em.getDef(opts.attacker.type).name }), 'log-dmg');
-            sound.hitEnemy();
-            if (opts.attacker.hp <= 0) killEnemy(opts.attacker, {});
-        }
-        const burnAura = state.player.equipped('burning_aura');
-        if (burnAura) {
-            for (const n of hexNeighbors(state.player.q, state.player.r)) {
-                const adj = state.em.enemies.find(e => e.q === n.q && e.r === n.r);
-                if (adj) {
-                    adj.burnDamage = (adj.burnDamage || 0) + burnAura.burnAuraDamage;
-                    hud.log(say('log_burning_aura', { name: state.em.getDef(adj.type).name }), 'log-dmg');
-                }
-            }
-        }
-    }
-    if (state.player.hp <= 0) { state.player.hp = 0; endGame(false); }
-    return { dealt, avoided: false };
-}
 
-function killEnemy(enemy, opts) {
-    const def = state.em.getDef(enemy.type);
-    state.em.remove(enemy);
-    // Unraveler hunt: first kill respawns it in place of a random chaos unit
-    if (enemy.type === ENEMY_TYPE.UNRAVELER) {
-        const chaosTargets = state.em.enemies.filter(e => state.em.getDef(e.type)?.chaosSpawned);
-        if (chaosTargets.length > 0) {
-            const target = Rando.choice(chaosTargets);
-            const tq = target.q, tr = target.r;
-            state.em.remove(target);
-            const respawned = state.em.spawn(ENEMY_TYPE.UNRAVELER, tq, tr, tq, tr);
-            if (respawned) {
-                respawned.noSpawn = true;
-                const maw = state.world.pois.find(p => p.type === POI.MAW);
-                if (maw) maw.guardianId = respawned.id;
-                hud.log(say('log_unraveler_reforms', {}), 'log-dmg');
-            }
-            gainXP(def.xp);
-            sound.killEnemy();
-            showDialog(say('title_unraveler', {}), say('unraveler_jumped', {}), [{ label: say('btn_ok', {}), cls: 'btn-primary' }]);
-            return;
-        }
-        showDialog(say('title_unraveler_vanquished', {}), say('unraveler_vanquished', {}), [{ label: say('btn_ok', {}), cls: 'btn-primary' }]);
-        sound.victory(2);
-    }
-    state.victory.enemiesDefeated++;
-    if (enemy.type === ENEMY_TYPE.BREACH_GUARDIAN) {
-        state.victory.guardiansDefeated++;
-        sound.victory();
-    } else if (enemy.type !== ENEMY_TYPE.UNRAVELER) {
-        sound.killEnemy();
-    }
-    if (opts.byGarrison) state.victory.garrisonKills++;
-    const goldGain = Rando.int(...KILL_GOLD) + (def.gold || 0);
-    state.player.gold += goldGain;
-    state.victory.goldCollected += goldGain;
-    hud.log(say('log_defeated', { name: def.name }), 'log-info');
-    hud.log(say('log_gold', { gold: goldGain }), 'log-gold');
-    if (def.chaosSpawned) {
-        state.player.aether = Math.min(state.player.maxAether(), state.player.aether + 1);
-        hud.log(say('log_one_ae', {}), 'log-info');
-    }
-    // Heal on kill
-    const healKill = state.player.equipped('heal_on_kill');
-    if (healKill) {
-        state.player.hp = Math.min(state.player.maxHP(), state.player.hp + healKill.healOnKill);
-        hud.log(say('log_heal_on_kill', { n: healKill.healOnKill }), 'log-heal');
-    }
-    gainXP(def.xp);
-    // Soul Harvest: bonus XP on kill
-    const soulXP = state.player.sumEquipped('soul_harvest', 'soulHarvestXP');
-    if (soulXP) {
-        gainXP(soulXP);
-        hud.log(say('log_soul_harvest', { n: soulXP }), 'log-xp');
-    }
-    // Opportunist: chance for bonus gold on kill
-    if (state.player.equipped('opportunist') && Rando.bool(OPPORTUNIST_CHANCE)) {
-        const bonusGold = Rando.int(3, 8);
-        state.player.gold += bonusGold;
-        state.victory.goldCollected += bonusGold;
-        hud.log(say('log_opportunist', { gold: bonusGold }), 'log-gold');
-    }
 
-    // Skill gem drop: likelier the further SP sits below its ceiling.
-    trySpawnSkillGem(enemy.q, enemy.r);
 
-    // Settlement bounty: felling a monster or ruins-guardian near a haven/village rewards the player
-    if (def.behavior === 'monster' || def.behavior === 'ruins-guardian') {
-        offerSettlementReward([{ q: enemy.q, r: enemy.r }]);
-    }
 
-    // Crawler and Guardian drops: CHAOS_DROP_MUNDANE non-magical + CHAOS_DROP_MAGIC_CHANCE magical
-    if (enemy.type === ENEMY_TYPE.BREACH_CRAWLER || enemy.type === ENEMY_TYPE.BREACH_GUARDIAN) {
-        const nmDrops = rollNonMagicalDrops(...CHAOS_DROP_MUNDANE);
-        for (const item of nmDrops) {
-            state.player.inventory.push(item.id);
-            hud.log(say('found_item', { item: item.name }), 'log-gold');
-        }
-        if (Rando.bool(CHAOS_DROP_MAGIC_CHANCE)) {
-            const magicalDrop = MagicItems.roll();
-            state.player.inventory.push(magicalDrop.id);
-            hud.log(say('found_magic_item', { item: magicalDrop.name }), 'log-gold');
-        }
-    }
 
-    // Check if breach can be closed
-    for (const poi of state.world.pois) {
-        if ((poi.type === POI.BREACH || poi.type === POI.MAW) && poi.guardianId === enemy.id) {
-            poi.guardianDefeated = true;
-            hud.log(say('log_guardian_falls', {}), 'log-info');
-        }
-    }
-}
-
-function sellPrice(item) { return Math.max(1, Math.floor(item.price * SELL_PRICE_RATIO)); }
-
-function guessSlot(item) {
-    if (item.damage !== undefined) return EQUIP_SLOT.WEAPON;
-    if (item.defense !== undefined) return EQUIP_SLOT.ARMOR;
-    return EQUIP_SLOT.ARTIFACT;
-}
-
-function playerHasItem(id) {
-    return state.player.inventory.includes(id) ||
-        state.player.equipment.weapon === id ||
-        state.player.equipment.armor === id ||
-        state.player.equipment.artifact === id;
-}
-
-function rollNonMagicalDrops(min, max) {
-    const count = Rando.int(min, max);
-    const pool = [...NON_MAGICAL_ITEMS];
-    Rando.shuffle(pool);
-    return pool.slice(0, count);
-}
-
-// Roll loot for a POI search/seal: 1-3 unique non-magical + 1 magical item,
-// plus gold in [goldMin, goldMax]. Mutates player + victory; returns dialog data.
-function rollPoiLoot(goldMin, goldMax) {
-    const goldFound = Rando.int(goldMin, goldMax);
-    state.player.gold += goldFound;
-    state.victory.goldCollected += goldFound;
-
-    const items = [];
-    const available = NON_MAGICAL_ITEMS.filter(i => !playerHasItem(i.id));
-    Rando.shuffle(available);
-    const nonMagicalCount = Math.min(Rando.int(1, 3), available.length);
-    for (let i = 0; i < nonMagicalCount; i++) {
-        state.player.inventory.push(available[i].id);
-        items.push({ name: available[i].name, magical: false });
-    }
-
-    const magicalDrop = MagicItems.roll();
-    state.player.inventory.push(magicalDrop.id);
-    items.push({ name: magicalDrop.name, magical: true });
-
-    return { goldFound, items };
-}
 
 // introHtml: an already-rendered narration line from the text table.
 function formatLootHtml(introHtml, loot) {
@@ -1021,25 +743,6 @@ function rangedAttack(targetQ, targetR) {
     playerAct(new RangedAction(actionCtx, targetQ, targetR));
 }
 
-function gainXP(amount) {
-    state.player.xp += amount;
-    hud.log(say('log_xp', { n: amount }), 'log-xp');
-    const needed = xpForLevel(state.player.level + 1);
-    if (state.player.xp >= needed && state.player.level < LEVEL_CAP) {
-        state.player.level++;
-        state.player.xp -= needed;
-        state.player.hp = state.player.maxHP();
-        state.player.aether = state.player.maxAether();
-        state.player.statPoints += STAT_POINTS_PER_LEVEL;
-        hud.log(say('log_level_up', { level: state.player.level }), 'log-info');
-        // Skills come only from places and actions; levelling grants a Skill Point.
-        const spGained = 1;
-        state.player.gainSP(spGained);
-        hud.log(say('log_skill_point', { n: spGained }), 'log-info');
-        // Show level-up dialog after a short delay
-        setTimeout(() => showLevelUpDialog(spGained), 300);
-    }
-}
 
 // ================================================================
 // SKILL EXECUTION  (handlers live in actions.js)
@@ -1118,7 +821,7 @@ function moveAdjacentForSkill(targetQ, targetR) {
 function effectiveSkillRange(skill) {
     if (skill.weaponClass === 'ranged' && weaponIsRanged(state.player.weapon())) {
         const poi = state.world.poiAt(state.player.q, state.player.r);
-        return state.player.weaponRange(playerTerrain(), poi ? poi.type : null);
+        return state.player.weaponRange(engine.playerTerrain(), poi ? poi.type : null);
     }
     return skill.range || 4;
 }
@@ -1143,7 +846,7 @@ function getSkillTargets(skillId) {
             break;
         }
         case SKILL_TARGET.MELEE_EXECUTE: {
-            const isExec = enemy => enemy && enemy.hp <= enemyEffectiveMaxHp(enemy) / 2;
+            const isExec = enemy => enemy && enemy.hp <= engine.enemyEffectiveMaxHp(enemy) / 2;
             for (const k of meleeSkillTargets(isExec)) targets.add(k);
             break;
         }
@@ -1305,7 +1008,7 @@ function computeRangedAttackable() {
     const cost = (!wep.magical || wep.special === 'free_ranged' || wep.special === 'channel') ? 0 : 1;
     if (state.player.aether < cost) return new Set();
     const playerPoi = state.world.poiAt(state.player.q, state.player.r);
-    return visibleRangedTargets(state.player.weaponRange(playerTerrain(), playerPoi ? playerPoi.type : null));
+    return visibleRangedTargets(state.player.weaponRange(engine.playerTerrain(), playerPoi ? playerPoi.type : null));
 }
 
 function computeMeleeAttackable(enemyKeys) {
@@ -1420,7 +1123,7 @@ function sealMaw(maw) {
 }
 
 function showBreachLootDialog() {
-    const loot = rollPoiLoot(...BREACH_LOOT_GOLD);
+    const loot = engine.rollPoiLoot(...BREACH_LOOT_GOLD);
     const body = formatLootHtml(say('breach_loot', {}), loot);
     showDialog(say('title_breach_sealed', {}), body, [{ label: say('btn_continue', {}), cls: 'btn-primary' }]);
 }
@@ -1535,7 +1238,7 @@ function loadGame() {
     state.gameOver = true;
     resolveEndTurn();
 
-    state = GameState.fromJSON(data, questCtx);
+    state.replaceWith(GameState.fromJSON(data, questCtx));
     selected = false;
     reachable = null;
     attackable = null;
@@ -1569,7 +1272,7 @@ function initGame() {
     state.gameOver = true;
     resolveEndTurn();
 
-    state = new GameState();
+    state.replaceWith(new GameState());
     selected = false;
     reachable = null;
     attackable = null;
@@ -1837,12 +1540,12 @@ function drawScene() {
         if (!def) { console.warn('Missing def for enemy type:', enemy.type); continue; }
         const { x, y } = tokenScreenPos(enemy);
         const color = enemyColor(enemy.type);
-        const effMaxHp = enemyEffectiveMaxHp(enemy);
+        const effMaxHp = engine.enemyEffectiveMaxHp(enemy);
         const isGuardianSprite = sprites.isShifter(enemy.type);
         const sprite = sprites.forEnemy(enemy);
         const chaosLabelColor = (def.chaosSpawned && enemy.type !== ENEMY_TYPE.PHASE_WRAITH && !isGuardianSprite) ? '#d580ff' : null;
         const spriteTint = (def.chaosSpawned && !isGuardianSprite) ? '#d580ff' : null;
-        drawCounter(x, y, color, def.label, enemy.hp / effMaxHp, chaosLabelColor, { atk: enemyMeleeAttack(enemy, def), def: enemyDefense(enemy, def), mov: def.speed || 1 }, sprite, spriteTint);
+        drawCounter(x, y, color, def.label, enemy.hp / effMaxHp, chaosLabelColor, { atk: engine.enemyMeleeAttack(enemy, def), def: engine.enemyDefense(enemy, def), mov: def.speed || 1 }, sprite, spriteTint);
         if (enemyIsRanged(def)) drawRangedMarker(x, y);
         if (enemy.stunnedNextTurn) drawStunOverlay(x, y);
         floatGain(enemy, 'hp');
@@ -1856,7 +1559,7 @@ function drawScene() {
         const playerLabelColor = phase === 'player' ? '#000' : '#b8941a';
         const wep = state.player.weapon();
         const pAtk = (wep ? wep.damage : 0) + (weaponIsRanged(wep) ? state.player.stats.reflex : state.player.stats.might);
-        const pDef = playerDefense();
+        const pDef = engine.playerDefense();
         drawCounter(x, y, PLAYER_COLOR, 'C', state.player.hp / state.player.maxHP(), playerLabelColor, { atk: pAtk, def: pDef, mov: state.player.mp }, sprites.forPlayer());
         if (selected) {
             const s = COUNTER_SIZE + 4;
@@ -2053,7 +1756,7 @@ function updateCharPanel() {
     const wep = state.player.weapon();
     derived.innerHTML = `<div class="derived-section">
         <div>${say('char_attack', { wpn: wep ? wep.damage : 0, stat: weaponIsRanged(wep) ? state.player.stats.reflex : state.player.stats.might })}</div>
-        <div>${say('char_defense', { n: playerDefense() })}</div>
+        <div>${say('char_defense', { n: engine.playerDefense() })}</div>
         <div>${say('char_dodge', { n: state.player.dodge() })}</div>
         <div>${say('char_vision', { n: state.player.vision() })}</div>
         <div>${say('char_mp', { n: state.player.maxMP() })}</div>
@@ -2616,7 +2319,7 @@ function renderShopDialog(poi, kind) {
     if (sellable.length > 0) {
         bodyHtml += `<div style="margin-top:12px;border-top:1px solid #333;padding-top:8px"><strong>${say('shop_sell', {})}</strong></div>`;
         if (smith.sellAll) {
-            const sellAllTotal = sellable.reduce((sum, id) => sum + sellPrice(ALL_EQUIPMENT[id]), 0);
+            const sellAllTotal = sellable.reduce((sum, id) => sum + engine.sellPrice(ALL_EQUIPMENT[id]), 0);
             bodyHtml += `<div class="shop-item">
                 <div style="color:#aaa">${say('shop_sell_all_items', {})}</div>
                 <button data-sell-all-nm data-price="${sellAllTotal}">${say('btn_sell_all', { gold: sellAllTotal })}</button>
@@ -2627,7 +2330,7 @@ function renderShopDialog(poi, kind) {
             const item = ALL_EQUIPMENT[id];
             if (!item) continue;
             if (!smith.itemFilter(item)) continue;
-            const sp = sellPrice(item);
+            const sp = engine.sellPrice(item);
             bodyHtml += `<div class="shop-item" data-detail="${id}">
                 <div class="${hud.itemRarityClass(item)}">${item.name}</div>
                 <span class="shop-actions">
@@ -3032,7 +2735,7 @@ function tryRuinInteraction(poi) {
 function showRuinLootDialog(poi) {
     poi.ruinState = 'explored';
     state.victory.ruinsExplored++;
-    const loot = rollPoiLoot(...RUIN_LOOT_GOLD);
+    const loot = engine.rollPoiLoot(...RUIN_LOOT_GOLD);
     const body = formatLootHtml(say('ruins_loot', {}), loot);
     showDialog(say('title_ruins', { symbol: POI_SYMBOLS[POI.RUIN] }), body, [{ label: say('btn_continue', {}), action: () => {
         state.player.mp = 0;
@@ -3361,7 +3064,7 @@ function tickGarrisons() {
         const nearest = inRange.filter(e => hexDistance(poi.q, poi.r, e.q, e.r) === nearestDist);
         const target = Rando.choice(nearest);
         const def = state.em.getDef(target.type);
-        killEnemy(target, { byGarrison: true });
+        engine.killEnemy(target, { byGarrison: true });
         if (state.world.visible.has(hexKey(poi.q, poi.r)) || state.world.visible.has(hexKey(target.q, target.r))) {
             hud.log(say('log_garrison_slays', { name: def.name }), 'log-dmg');
         }
@@ -3386,7 +3089,7 @@ function activateRangedWeapon() {
     const cost = (!wep.magical || wep.special === 'free_ranged' || wep.special === 'channel') ? 0 : 1;
     if (state.player.aether < cost) { hud.log(say('log_not_enough_aether', {}), 'log-info'); return; }
     const playerPoi = state.world.poiAt(state.player.q, state.player.r);
-    const validHexes = visibleRangedTargets(state.player.weaponRange(playerTerrain(), playerPoi ? playerPoi.type : null));
+    const validHexes = visibleRangedTargets(state.player.weaponRange(engine.playerTerrain(), playerPoi ? playerPoi.type : null));
     if (validHexes.size === 0) { hud.log(say('log_no_targets_in_range', {}), 'log-info'); return; }
     targeting = { skill: '__ranged__', validHexes };
     deselectPlayer();

@@ -1203,17 +1203,17 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | STARTING_STATS | might 3, reflex 3, warding 2, vigor 3 | | config.js |
 | maxHP(vigor) | 50 + 10 × vigor | HP | config.js |
 | maxAether(warding) | 5 + 2 × warding | AE | player.js |
-| STAT_POINTS_PER_LEVEL | 3 | points | index.js |
-| xpForLevel(L) | round(50 × L^1.8 / 10) × 10 | XP to reach level L | index.js |
-| LEVEL_CAP | 10 | level | index.js; used in index.gainXP |
+| STAT_POINTS_PER_LEVEL | 3 | points | game_engine.js |
+| xpForLevel(L) | round(50 × L^1.8 / 10) × 10 | XP to reach level L | game_engine.js |
+| LEVEL_CAP | 10 | level | game_engine.js; used in GameEngine.gainXP |
 | VIGOR_PER_DEFENSE / MIGHT_PER_DEFENSE | 3 / 5 | stat per +1 def | player.js; used in player.defense |
 | DODGE_PER_REFLEX | 2 | % per Reflex | player.js; used in player.dodge |
 | MAX_DODGE | 90 | % | player.js |
 | Dodge skill bonus by rank | 20 / 30 / 40 / 50 / 60 | % dodge | skills.js (`SKILLS.dodge.tiers`) |
 | DODGE_MP_DIVISOR | 2 | | actions.js; a 'half' MP cost spends floor(current MP / this) |
 | REND_HP_COST_OFFSET | 4 | HP | actions.js; used in actions.rendHpCost (Dimensional Rend's full HP cost = effectStrength − this) |
-| MAX_STUN_CHANCE | 90 | % | index.js |
-| STUN_DIVISOR_PRIMARY / STUN_DIVISOR_OTHER | 40 / 60 | damage per 100% | index.js |
+| MAX_STUN_CHANCE | 90 | % | game_engine.js |
+| STUN_DIVISOR_PRIMARY / STUN_DIVISOR_OTHER | 40 / 60 | damage per 100% | game_engine.js |
 | RANGED_MELEE_DIVISOR | 4 | | player.js; used in player.meleeDamage |
 | RIPOSTE_DIVISOR | 2 | | enemy_ai.js; used in the riposte melee reply (enemy_ai.js) |
 | STARTING_SP / MAX_SP | 5 / 50 | SP | player.js (STARTING_SP, used in the Player constructor), config.js (MAX_SP, the most points applied to skills) in player.freeSP and the SP readouts |
@@ -1229,15 +1229,15 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | GEM_DROP_PEAK_CHANCE | 0.25 | | index.js |
 | GEM_DROP_RADIUS | 5 | hexes | index.js; used in index.trySpawnSkillGem |
 | GEM_SP_SPAN | 100 | SP | index.js; used in index.skillGemDropChance (SP owned at which skill gems stop dropping; the chance peaks at half of it) |
-| SELL_PRICE_RATIO | 0.4 | | index.js |
+| SELL_PRICE_RATIO | 0.4 | | game_engine.js |
 | SHOP_NEW_ITEM_CHANCE | 0.03 | per shop open | index.js; used in index.showShopDialog |
 | MAGIC_DAMAGE / MAGIC_RANGE / MAGIC_DEFENSE | 2-6 / 3-5 / 2-6 | | magic_items.js; used in MagicItems |
 | magic item price | melee (dmg+1)×60×value; ranged (dmg+range+1)×30×value; armor (def+1)×60×value; artifact (two rolls of 0-100, summed)×value | gold | config.MagicItems |
-| KILL_GOLD | 1-5 (+ def.gold) | gold | index.js; used in index.killEnemy |
-| OPPORTUNIST_CHANCE / opportunist gold | 0.25 / 3-8 | chance / gold | index.js (the chance); both used in index.killEnemy, the gold range a literal there |
-| CHAOS_DROP_MUNDANE / CHAOS_DROP_MAGIC_CHANCE | 0-3 / 0.10 | | index.js; used in index.killEnemy |
+| KILL_GOLD | 1-5 (+ def.gold) | gold | game_engine.js; used in GameEngine.killEnemy |
+| OPPORTUNIST_CHANCE / opportunist gold | 0.25 / 3-8 | chance / gold | game_engine.js (the chance); both used in GameEngine.killEnemy, the gold range a literal there |
+| CHAOS_DROP_MUNDANE / CHAOS_DROP_MAGIC_CHANCE | 0-3 / 0.10 | | game_engine.js; used in GameEngine.killEnemy |
 | RUIN_LOOT_GOLD / BREACH_LOOT_GOLD | 5-20 / 50-100 | gold | index.js; used in index.js |
-| poi loot mundane count | 1-3 | items | index.rollPoiLoot |
+| poi loot mundane count | 1-3 | items | GameEngine.rollPoiLoot |
 | RUIN_CLEAR_RADIUS | 2 | hexes | index.js; used in index.ruinEnemiesNearby |
 | RUIN_TIER_BIAS | 2 | tiers | index.js |
 | RUIN_MIGHT_PER_LEVEL | 10 | attack per level | index.js; used in index.spawnRuinCreatures |
@@ -1260,7 +1260,7 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | ground weeps threat radius | 3 | hexes | actions.executeGroundWeeps |
 | GARRISON_BUILD_CHANCE / GARRISON_KILL_RANGE | 0.10 / 5 | per turn / hexes | index.js |
 | SHATTER_CHANCE / SHATTER_RADIUS | 0.02 / 3 | per chaos turn / hexes | enemy_ai.js (SHATTER_CHANCE), config.js (SHATTER_RADIUS); used in enemy_ai.tryTerrainShatter / world.shatterHex |
-| CORRUPT_DEFENSE / CORRUPT_ATTACK / CORRUPT_REGEN | 2 / 3 / 1 | | index.js (CORRUPT_DEFENSE, CORRUPT_ATTACK), enemy_ai.js (CORRUPT_REGEN); used in index.enemyDefense/Attack, ChaosAI |
+| CORRUPT_DEFENSE / CORRUPT_ATTACK / CORRUPT_REGEN | 2 / 3 / 1 | | game_engine.js (CORRUPT_DEFENSE, CORRUPT_ATTACK), enemy_ai.js (CORRUPT_REGEN); used in GameEngine.enemyDefense/Attack, ChaosAI |
 | MAW_PROXIMITY_FRACTION | 0.5 | of mawMaxDist | enemy_ai.js; used in enemy_ai.mawProximityBonus |
 | MAW_PROXIMITY_ATTACK / MAW_PROXIMITY_DEFENSE / MAW_PROXIMITY_HP | 20 / 10 / 20 | at the Maw | enemy_ai.js; used in enemy_ai.mawProximityBonus |
 | NUM_CREATURE_TIERS | 12 | tiers | enemies.js |

@@ -3,7 +3,7 @@
 Structural regrets worth pursuing when the codebase gets a breather. Not a
 roadmap; a checklist of known sharp edges. Finished items are removed.
 
-## 1. `index.js` is about 3,600 lines
+## 1. `index.js` is about 3,200 lines
 
 It is still the orchestrator, the renderer, the input router, the dialog
 factory, the HUD updater *and* the save/load layer. The
@@ -22,11 +22,12 @@ Every time `actions.js` needs to reach into `index.js` state, another
 arrow-wrapped passthrough gets added, and callbacks lose their identity for
 stack traces. Two cleaner shapes:
 
-- (a) Hoist combat resolution (`dealDamageToEnemy`, `killEnemy`,
-  `enemyDefense`, `rollPlayerStun`) into a `combat.js` that both sides use.
-- (b) Make the state the context: `GameState` (game_state.js) now holds the run's
-  data, and a `GameEngine` that owns the rules and holds it would let the gctx *be*
-  the engine instead of a curtain over `index.js`.
+Combat resolution (`dealDamageToEnemy`, `killEnemy`, `enemyDefense`,
+`rollPlayerStun`) now lives in `GameEngine` (game_engine.js), and `GameState`
+(game_state.js) holds the run's data. What is left is the passthroughs: hand
+`actions.js` and `enemy_ai.js` the engine itself, once it owns the rest of the rules
+they reach for (movement, vision, the dialog rules), so the gctx *is* the engine
+instead of a curtain over `index.js`.
 
 ## 3. `Action` base class is doing two jobs
 

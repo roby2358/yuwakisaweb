@@ -22,6 +22,12 @@ class GameState {
         this.combatAlerted = false;  // set when the player attacks; nearby enemies ignore forest stealth
     }
 
+    // Put another state's contents in this one, so every holder of this object sees
+    // the new run (a new game, a load) and none keeps a stale copy.
+    replaceWith(other) {
+        Object.assign(this, other);
+    }
+
     toJSON() {
         return {
             version: GameState.SAVE_VERSION,
