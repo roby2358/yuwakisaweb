@@ -102,7 +102,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 | combatAlerted | bool | Set by any attack or skill; cleared at player-turn start. Cancels forest stealth nearby. |
 | threatOverlay | Map<hexKey, number> \| null | Ground Weeps heat map until dismissed. |
 | showingWorldMap, hoveredHex, panX/panY, panning, dragCandidate, pan origin | view state | UI only. |
-| playerSprite, enemySprites | sprite cells | Chosen at new game; saved. enemySprites has no entry for the Drudge and the Brute, which draw from the fixed cells in `FIXED_ENEMY_SPRITES` (index.js; the token draw looks there first). |
+| playerSprite, enemySprites | sprite cells | Chosen at new game; saved. |
 | ALL_EQUIPMENT | {id: Item} | Global item registry (config.js); mundane items plus every magic item rolled this run. Saved. |
 | mawDistances, mawMaxDist | Map<hexKey, cost>, number | In `enemy_ai.js`. Movement-cost distance from the Maw; rebuilt by computeMawDistances at new game and load. Derived, not saved. |
 | turnTimesAll, turnTimesNonPoi | number[] | Turn-time metrics (capped at TURN_METRICS_CAP), shown on the Character panel. Not saved. |

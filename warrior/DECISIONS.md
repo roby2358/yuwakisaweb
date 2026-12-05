@@ -384,7 +384,7 @@ CHAOS_SPAWN_POOL is two slots of Flux Archer and one each of Void Stalker, Breac
 Phase Wraith, Drudge and Brute, so two spawns in seven shoot and the Stalker is one in
 seven. Each spawn roll still makes one enemy; the Drudge does not come in groups. The
 opening scatter, the crawlers around breaches and WRAITH_CAP are unchanged. The Drudge and
-the Brute draw from fixed cells on the main sprite sheet, for now, with no standout look.
+the Brute get a random sprite row each run like every other enemy, with no standout look.
 - **Alternatives:** reweighting the old pool only, which leaves the Stalker shooting and
   has too few melee types to fill the slots; capping the number of archers on the map;
   softening the archer (shorter range or a weaker shot).
@@ -394,6 +394,8 @@ the Brute draw from fixed cells on the main sprite sheet, for now, with no stand
   disengaged from, so it should be uncommon, with ordinary ground units filling the pool.
 - **Evidence:** play felt ranged-heavy (designer's playtest); the new mix is not measured.
 - **History:**
+  - 2026-12-05: `FIXED_ENEMY_SPRITES` removed; `assignSprites` gives the Drudge and the
+    Brute a cell and `enemySprites` saves it. SAVE_VERSION bumped.
   - 2026-11-27: decided and built. In config.js the Void Stalker def lost `range` and
     `rangedAttack`, ENEMY_TYPE and ENEMY_DEFS gained the Drudge and the Brute, and
     CHAOS_SPAWN_POOL was rewritten. index.js gained `FIXED_ENEMY_SPRITES` (the two fixed

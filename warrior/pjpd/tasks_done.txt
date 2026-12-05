@@ -314,6 +314,20 @@ Done when: all test/*.js pass; a new game has exactly 12 huts with 12 different 
 ----
 Priority:   55
 Status: Done
+ID: chaossprites-tkk2
+Created: 2026-11-27T23:01:55Z
+Updated: 2026-12-05T00:17:22Z
+
+Give the Drudge and the Brute their sprites the same way every other enemy type gets one. This breaks old saves.
+
+Goal: the Drudge and Brute chaos enemies were added with fixed sprite cells in a small table in index.js, and assignSprites skips them, so that the saved enemySprites map kept its shape and old saves kept loading. That was a stopgap. Every other enemy type is given a random sheet row per run by assignSprites and stored in enemySprites.
+
+Settled design: delete the fixed-cell table and its lookup in the token draw, and stop skipping the two types in assignSprites, so they are assigned and saved like the rest. An old save then has no sprite for them, so bump SAVE_VERSION by 1 and tell the user old saves will show "New Version". Update ONTOLOGY.md or CLAUDE.md if they mention the fixed cells.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); no enemy type has a hardcoded sprite cell in index.js; SAVE_VERSION is one higher.
+----
+Priority:   55
+Status: Done
 ID: deadturns-395r
 Created: 2026-11-27T19:35:00Z
 Updated: 2026-12-05T00:17:19Z
