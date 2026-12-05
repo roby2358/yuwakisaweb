@@ -1,3 +1,81 @@
+Priority:   72
+Status: ToDo
+ID: lowreach-f4ud
+Created: 2026-12-05T02:28:42Z
+Updated: 2026-12-05T02:28:42Z
+
+Quest reach at levels 0 and 1 is LOW_REACH hexes, not sight range.
+
+Goal: reach at the two lowest quest levels is BASE_VISION (6 hexes), which makes a low-level quest a single step from its giver. The designer wants it longer for every quest.
+
+Settled design: a new constant LOW_REACH = 10 in config.js; QUEST_CURVES.reach returns it at levels 0 and 1 and is otherwise unchanged. A settlement exactly that far away can now be the anchor of a low-level quest, deliveries included; that is accepted. Update the reach tests in test/quests.js, the curve tables and reach wording in docs/ONTOLOGY.md and docs/MISSIONS.md (including the statements that low-level clear quests are always about the source and that deliveries start at level 2), and add a dated Record to DECISIONS.md. No save change.
+
+Follow CLAUDE.md. Do not commit.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); reach(0) and reach(1) are LOW_REACH.
+----
+Priority:   68
+Status: ToDo
+ID: fetchquest-mt6u
+Created: 2026-12-05T02:28:42Z
+Updated: 2026-12-05T02:28:42Z
+
+Add the Fetch quest template and the Fetch quest: go to a marked hex, take what is there, bring it back.
+
+Goal: a quest a low-level warrior can take: out to one marked hex within reach and back to the giver.
+
+Settled design (docs/ONTOLOGY.md, "Fetch template", the Fetch row): QUEST_TEMPLATES.fetch with identify, identifyAt, setup, goalMet, goalFacts and rangeHexes, written so a def's parameters carry the pickup count (a function of level), the guard shares and the clear radius a pickup needs (0 for Fetch), because two more quests will use the same template. The offer carries pickups (hexes) and guard (drawn uniformly from FETCH_GUARD_SHARES, never shown anywhere); the active quest adds taken, one flag per pickup; all saved, so bump SAVE_VERSION by 1. Pickup hexes are passable, hold no POI and no prize, can be walked to from the giver, and lie between FETCH_MIN_REACH_SHARE of the reach and the reach. Setup spawns wildlife around the level's peak tier within FETCH_GUARD_RADIUS of each pickup to threatBudget x guard, at least one creature per pickup when the guard is above 0, never on a settlement hex. Entering a pickup hex takes it (checked wherever the goal is checked) with a log line. The goal is every pickup taken and the warrior on the giver's hex; rewards are the level's normal ones. The timeout's travel is twice the path cost to the farthest pickup. Screen: the offer card gives distance and direction to the farthest pickup; the journal's goal line counts pickups left and then reads "return to" the giver, and its distance and direction follow the nearest pickup not yet taken, then the giver; the map and world map ring every pickup not yet taken, then the giver. Quest name, goal lines, log line and a 20-variant brief in text.js. Add the new constants to config.js.
+
+Reference: docs/ONTOLOGY.md, section "Fetch template" (build from it; the rest of that file describes the built quest system) and quests.js, where the Clear and Haul templates show the pattern (QUEST_DEFS, QUEST_TEMPLATES, dispatch through questTemplate(id), never an if on the quest id). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js, player-facing text in text.js via say() (flavor briefs carry 20 variants with the same placeholders, no vampire imagery), randomness through Rando, no inline defaults or optional parameters. Extend test/quests.js for the rules and test/text.js for new text. Update docs/ONTOLOGY.md to describe what is built as coded, and add a dated Record to DECISIONS.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); a Fetch can be offered at level 0, and walking to its hex and back to the giver completes it.
+----
+Priority:   64
+Status: ToDo
+ID: gatherquest-y6jb
+Created: 2026-12-05T02:28:42Z
+Updated: 2026-12-05T02:28:42Z
+
+Add the Gather quest: several marked hexes to visit before returning.
+
+Goal: a fetch quest that grows with level.
+
+Settled design (docs/ONTOLOGY.md, "Fetch template", the Gather row): a QUEST_DEFS entry on the fetch template whose pickup count is gatherCount(level) = GATHER_BASE + floor(level / GATHER_LEVELS_PER_ITEM) (new constants 2 and 2), guard shares FETCH_GUARD_SHARES with the budget split evenly over the pickups, pickups taken in any order. Identify offers nothing when fewer usable hexes than the count lie in the reach band. The offer card names the count. Quest name, goal lines and a 20-variant brief in text.js. No save-shape change beyond what the fetch template already saves.
+
+Reference: docs/ONTOLOGY.md, section "Fetch template" (build from it; the rest of that file describes the built quest system) and quests.js, where the Clear and Haul templates show the pattern (QUEST_DEFS, QUEST_TEMPLATES, dispatch through questTemplate(id), never an if on the quest id). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js, player-facing text in text.js via say() (flavor briefs carry 20 variants with the same placeholders, no vampire imagery), randomness through Rando, no inline defaults or optional parameters. Extend test/quests.js for the rules and test/text.js for new text. Update docs/ONTOLOGY.md to describe what is built as coded, and add a dated Record to DECISIONS.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); a level 0 Gather has 2 pickups and a level 10 Gather has 7, and it completes only after all are taken and the warrior is back at the giver.
+----
+Priority:   60
+Status: ToDo
+ID: rescuequest-e2vt
+Created: 2026-12-05T02:28:42Z
+Updated: 2026-12-05T02:28:42Z
+
+Add the Rescue quest: a stranded party with monsters around it, cleared and led home.
+
+Goal: a fetch quest with a fight at the far end.
+
+Settled design (docs/ONTOLOGY.md, "Fetch template", the Rescue row): a QUEST_DEFS entry on the fetch template with one pickup, guard shares RESCUE_GUARD_SHARES (0.5 or 1, never none) and a clear radius of RESCUE_RADIUS: stepping onto the party's hex takes them only when no enemy stands within that radius; otherwise a log line says to clear the way first (at most once per turn). The party cannot be harmed and enemies ignore it; the timeout is the normal one. While the party is not yet taken, the map draws a figure on its hex (a simple drawn figure or an unused cell of the main sprite sheet, visible only when the hex is visible or revealed) and the quest mark is a circle taking in RESCUE_RADIUS through the template's rangeHexes; once taken the figure is gone and the ring is on the giver. Quest name, goal lines ("clear the way", "lead them home to"), log lines and a 20-variant brief in text.js.
+
+Reference: docs/ONTOLOGY.md, section "Fetch template" (build from it; the rest of that file describes the built quest system) and quests.js, where the Clear and Haul templates show the pattern (QUEST_DEFS, QUEST_TEMPLATES, dispatch through questTemplate(id), never an if on the quest id). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js, player-facing text in text.js via say() (flavor briefs carry 20 variants with the same placeholders, no vampire imagery), randomness through Rando, no inline defaults or optional parameters. Extend test/quests.js for the rules and test/text.js for new text. Update docs/ONTOLOGY.md to describe what is built as coded, and add a dated Record to DECISIONS.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); the party is not taken while an enemy stands within RESCUE_RADIUS, is taken once it is clear, and the quest pays at the giver.
+----
+Priority:   56
+Status: ToDo
+ID: fetchport-9gic
+Created: 2026-12-05T02:29:52Z
+Updated: 2026-12-05T02:29:52Z
+
+Port the fetch quests to Star Warrior as an idea in its tracker.
+
+Goal: Warrior's quest system is a fantasy copy of Star Warrior's mission system, and Warrior has now moved up three fetch quests (Fetch, Gather, Rescue) plus a longer low-level reach. Star Warrior should carry the same idea so it can be taken up there.
+
+Settled design: add one idea to ../starwarrior/pjpd/ideas.txt by editing the file directly (the designer has allowed this once; Warrior's pjpd tools only write Warrior's own tracker). Match that file's record format exactly (read the existing records: the Score, ID, Created and Updated header lines, the blank line, the description, the ---- separator); give it a tag-style ID in the same form as its neighbours with a fresh 4-character suffix, today's UTC timestamps, and a score of 60. The idea's text is self-contained and in Star Warrior's words (mission, reputation, ship, starbase, outpost, fauna, credits, xenotech item), not Warrior's: three missions on one new template that goes out to marked hexes and returns to the giver. Fetch has one pickup; Gather has 2 + level/2; Rescue is a stranded crew shown as a figure, taken only once no enemy is within 2 hexes, then brought home. The guard is rolled once per offer as none, half or the full threat budget and never shown (Rescue: half or full). Pickups lie in the outer half of the reach and are taken by entering the hex. The stranded crew cannot be harmed. Rewards are the level's normal ones, paid at the giver. The timeout counts the trip both ways. Reach at levels 0 and 1 grows from 6 hexes to 10 for every mission. Say that Warrior's docs/ONTOLOGY.md ("Fetch template") and quests.js hold the worked-out rules and, once built, the code to model it on, and list what Star Warrior would still need to decide (what the pickup is in its fiction, how its existing Rescue, Collect and Evacuate notes in missions/MISSIONS.md change). Change nothing else in ../starwarrior. In Warrior, change nothing but pjpd.
+
+Done when: ../starwarrior/pjpd/ideas.txt holds the new idea in the file's own format and its other records are byte-for-byte unchanged (git diff shows only added lines).
+----
 Priority:   50
 Status: ToDo
 ID: failfastai-ywjt

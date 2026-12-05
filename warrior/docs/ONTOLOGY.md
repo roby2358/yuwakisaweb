@@ -359,6 +359,46 @@ A settlement is never removed, so a haul offer is never withdrawn.
 Built: `QUEST_TEMPLATES.haul` in `quests.js`. `identifyAt` always finds the dropoff;
 `goalFacts` gives nothing.
 
+### Fetch template [D, unbuilt]
+
+*Serves:* G-3, "Windfall"; the gentle quest for a low-level warrior. Decided 2026-12-05.
+
+Three quests go out to one or more marked hexes and come back to the giver:
+
+| Quest | Pickups | Guard share | Pickup needs | On the map |
+|---|---|---|---|---|
+| Fetch | 1 | one of FETCH_GUARD_SHARES | stepping on the hex | a ring on the hex |
+| Gather | gatherCount(level) | one of FETCH_GUARD_SHARES, split over the pickups | stepping on each hex | a ring on each hex not yet taken |
+| Rescue | 1 (a stranded party) | one of RESCUE_GUARD_SHARES (never none) | stepping on the hex with no enemy within RESCUE_RADIUS | a figure on the hex and a circle taking in RESCUE_RADIUS |
+
+Offered by havens and villages at every level. The anchor is the giver itself (the dropoff).
+
+```
+identify(def, poi, level):
+  hexes = passable hexes with no POI and no prize, the warrior can walk to from poi,
+          at distance FETCH_MIN_REACH_SHARE × reach(level) .. reach(level) from poi
+          (unlimited reach counts as MAP_REACH_LEVEL × POI_SPAN for the lower bound)
+  fewer than the def's pickup count → nothing
+  pickups = that many, drawn at random; guard = uniform draw from the def's guard shares
+  needsSetup = guard > 0
+setup (on accept): around each pickup, spawn wildlife around peakTier(level) on free hexes
+  within FETCH_GUARD_RADIUS until Σattack ≥ threatBudget(level) × guard / pickups, at least one each
+on entering a pickup hex not yet taken (checked with the goal):
+  rescue: only if no enemy stands within RESCUE_RADIUS
+  taken; log line
+goalMet: every pickup taken and the warrior is on the giver's hex
+```
+
+- The offer carries `pickups` and `guard`; the active quest adds `taken` (one flag per pickup). All saved, so the save shape changes.
+- The guard share is rolled once with the offer and never shown: not on the card, not in the journal. [D]
+- The stranded party cannot be harmed and enemies ignore it; the quest fails only by its timeout, the normal one. After it is taken the figure leaves the map and the party is simply with the warrior. [D]
+- Rewards are the level's normal ones, paid at the giver. [D]
+- Timeout: travel is twice the path cost to the farthest pickup. [P]
+- The card names the count for a Gather and gives distance and direction to the farthest pickup. The journal's goal line counts pickups left, then reads "return to" the giver; its distance and direction, and the marker, follow the nearest pickup not yet taken, then the giver. [P]
+- Identify runs again at accept: a pickup hex that is no longer usable withdraws the offer. [P]
+
+Numbers [T]: LOW_REACH 10 (reach at levels 0 and 1, in place of BASE_VISION, for every quest [D]); FETCH_MIN_REACH_SHARE 0.5; FETCH_GUARD_SHARES 0, 0.5, 1; RESCUE_GUARD_SHARES 0.5, 1; FETCH_GUARD_RADIUS 2; RESCUE_RADIUS 2; gatherCount(level) = GATHER_BASE (2) + floor(level / GATHER_LEVELS_PER_ITEM (2)).
+
 ### Accept [D]
 
 ```
