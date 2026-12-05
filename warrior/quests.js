@@ -1,7 +1,7 @@
 'use strict';
 // quests.js — the quest system's state and arithmetic: renown, the standing
 // offer slots of every haven and village, the one active quest, and the level
-// curves. Reference: docs/ONTOLOGY.md. The numbers are in config.js.
+// curves. Reference: docs/ONTOLOGY.md. The numbers are at the top of this file.
 //
 // Loaded before index.js and never reaches into its state: a Quests instance
 // receives `questCtx` (built in index.js, like actionCtx), which exposes the
@@ -18,6 +18,54 @@
 // completed and paid (checkQuest), given up (abandon) or lapses (checkTimeout).
 // It writes no log line and opens no dialog: each of those returns what
 // happened, and index.js says it.
+
+// Enemy AI
+const QUEST_LEVEL_MAX = 10;          // lowest is 0
+const RENOWN_FLOOR = -1;             // points; reads as renown level -1
+const SLOTS_BY_POI = { [POI.HAVEN]: 3, [POI.VILLAGE]: 2 };
+const SLOT_RANDOM_CHANCE = 0.17;     // a rolled slot is 'random', else 'none'
+const OFFER_TURNS = [45, 75];        // how long a slot keeps its state; ranges, so slots drift apart
+const RANDOM_TURNS = [45, 75];
+const NONE_TURNS = [15, 25];
+const WORDING_RANGE = 1000;          // an offer's wording is 0..this-1, wrapped to the brief's variants
+
+// The boost a windfall adds to an offer's reward level; weights are percentages.
+const WINDFALL_BOOSTS = [
+    { item: 0, weight: 62 },
+    { item: 1, weight: 20 },
+    { item: 2, weight: 10 },
+    { item: 3, weight: 5 },
+    { item: 4, weight: 2 },
+    { item: 5, weight: 1 },
+];
+
+// Enemy AI
+const LOW_REACH = 10;                // hexes of reach at levels 0 and 1
+const POI_SPAN = POI_MIN_DIST + 1;   // hexes of reach per level, from level 2
+const MAP_REACH_LEVEL = 9;           // from here reach is unlimited
+const CLEANSE_RADIUS = 3;            // matches SHATTER_RADIUS and SETTLEMENT_REWARD_RADIUS
+const RELIEVE_RADIUS = 3;
+const CULL_RADIUS = 5;
+const CLEANSE_HEX_BASE = 4;
+const CLEANSE_CHAOS_SHARE = 0.5;     // of the threat budget
+const THREAT_BASE = 6;               // summed attack at level 0
+const THREAT_GROWTH = 1.4;           // per level
+const GOLD_BASE = 10;
+const GOLD_POWER = 1.5;
+const ITEM_CHANCE_PER_LEVEL = 0.04;
+const QUESTS_PER_LEVEL = 3;          // sets RENOWN_FOR_LEVEL
+const TIMEOUT_TRAVEL_FACTOR = 10;
+const TIMEOUT_BASE = 50;
+const TIGHT_TRAVEL_FACTOR = 2;       // Courier
+const TIGHT_BASE = 5;
+const TIGHT_GOLD_FACTOR = 1.5;
+const FETCH_MIN_REACH_SHARE = 0.5;   // a pickup lies from this share of the reach out to the reach
+const FETCH_GUARD_SHARES = [0, 0.5, 1];   // of the threat budget; one is drawn per offer, never shown
+const FETCH_GUARD_RADIUS = 2;        // hexes around a pickup its guard is spawned in
+const GATHER_BASE = 2;               // pickups of a level 0 Gather
+const GATHER_LEVELS_PER_ITEM = 2;    // quest levels per pickup more
+const RESCUE_GUARD_SHARES = [0.5, 1];     // of the threat budget; a Rescue is never unguarded
+const RESCUE_RADIUS = 2;             // hexes around a stranded party that must hold no enemy before it will come
 
 const SLOT_STATE = { NONE: 'none', RANDOM: 'random', OFFER: 'offer' };
 // How long a slot lasts from the moment it enters a state.

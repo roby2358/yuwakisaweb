@@ -14,7 +14,7 @@ const path = require('path');
 const { load } = require('./load.js');
 const { TEXT, TEXT_RENDER, say, sayVariant, sayCount, textVarsFrom, itemSpecialText, ALL_EQUIPMENT, rollMagicItem,
     SKILLS, NON_MAGICAL_ITEMS, MELEE_EFFECTS, RANGED_EFFECTS, ARMOR_EFFECTS, PASSIVE_EFFECTS } = load(
-    ['rando.js', 'colortheory.js', 'config.js', 'text.js'],
+    ['rando.js', 'colortheory.js', 'config.js', 'skills.js', 'magic_items.js', 'text.js'],
     ['TEXT', 'TEXT_RENDER', 'say', 'sayVariant', 'sayCount', 'textVarsFrom', 'itemSpecialText', 'ALL_EQUIPMENT', 'rollMagicItem',
         'SKILLS', 'NON_MAGICAL_ITEMS', 'MELEE_EFFECTS', 'RANGED_EFFECTS', 'ARMOR_EFFECTS', 'PASSIVE_EFFECTS']);
 

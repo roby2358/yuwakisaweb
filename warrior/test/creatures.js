@@ -8,7 +8,7 @@ const assert = require('assert');
 const { load } = require('./load');
 
 const { EnemyManager, enemyIsRanged, spawnTierWeights, NUM_CREATURE_TIERS, ENEMY_DEFS } = load(
-    ['rando.js', 'colortheory.js', 'config.js', 'hex.js', 'enemies.js'],
+    ['rando.js', 'colortheory.js', 'config.js', 'skills.js', 'magic_items.js', 'hex.js', 'enemies.js'],
     ['EnemyManager', 'enemyIsRanged', 'spawnTierWeights', 'NUM_CREATURE_TIERS', 'ENEMY_DEFS']);
 
 const em = new EnemyManager();

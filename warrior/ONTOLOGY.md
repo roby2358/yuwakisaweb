@@ -5,7 +5,7 @@ carries, how things relate, the rules as short pseudocode, the enemy agents, eve
 tunable number, and the de facto interface between the rules and the screen. The code
 is the source of truth: where this doc and the code disagree, the code wins and the doc
 gets fixed. Content tables (each skill, each item, each fixed enemy) stay in
-`config.js` and `enemies.js`; this doc describes their templates and names the table.
+`config.js`, `skills.js`, `magic_items.js` and `enemies.js`; this doc describes their templates and names the table.
 The design story (theme, drivers, strategies) lives in `DYNAMICS.md`; decisions, their
 reasoning and history live in `DECISIONS.md`. Open questions (`Q-n`) are the last section here.
 
@@ -209,7 +209,7 @@ All fields are saved (the enemy list is saved whole).
 
 ### EnemyDef (template)
 
-*Serves:* G-2, G-5. Fixed chaos defs live in `ENEMY_DEFS` (config.js): Void Stalker,
+*Serves:* G-2, G-5. Fixed chaos defs live in `ENEMY_DEFS` (enemies.js): Void Stalker,
 Breach Crawler, Flux Archer, Phase Wraith, Drudge, Brute, Breach Guardian, The Unraveler.
 Wildlife defs are generated per run into `em.creatureDefs` (see Wildlife tiers).
 
@@ -246,9 +246,9 @@ Wildlife defs are generated per run into `em.creatureDefs` (see Wildlife tiers).
 | aetherCost | int | Heavy magic ranged weapons. |
 
 Mundane items: `WEAPONS` and `ARMORS` in config.js. Magic items: rolled by
-`rollMagicItem(category)` and registered in ALL_EQUIPMENT.
+`rollMagicItem(category)` (magic_items.js) and registered in ALL_EQUIPMENT.
 
-### Skill def (template, `SKILLS` in config.js)
+### Skill def (template, `SKILLS` in skills.js)
 
 *Serves:* G-2, G-3.
 
@@ -1180,115 +1180,115 @@ literal or formula written in place in the function it cites.
 Content-table numbers (each skill's tiers and costs, each item's stats, each fixed enemy's
 stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pools and
 `ENEMY_DEFS`. Decisions about these numbers, as they are written up, live in DECISIONS.md.
-The quest system's numbers (config.js, under "Quests") are listed in `docs/ONTOLOGY.md` §6, not here.
+The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not here.
 
 | Name | Value | Unit | Code |
 |---|---|---|---|
 | HEX_SIZE | 24 | px | config.js |
 | MAP_COLS × MAP_ROWS | 100 × 100 | hexes | config.js |
-| HEIGHTMAP_SIZE / HEIGHTMAP_ROUGHNESS | 129 / 0.55 | | config.js; used in world._generateRectGrid |
-| WATER_PCT / PLAINS_PCT / HILLS_PCT | 0.25 / 0.85 / 0.95 | elevation percentile | config.js; used in world._assignTerrain |
-| FOREST_SHARE | 0.10 | of interior | config.js; used in world._assignTerrain |
-| QUARRY_SHARE / QUARRY_MIN | 0.02 / 2 | of interior / hexes | config.js; used in world._assignTerrain |
-| PRIZE_SHARE | 0.01 | of interior, split 3 ways | config.js; used in world._placeSpecialHexes |
-| PRIZE_WEIGHTS | gold 7, gem 2, magic item 1 | weight | config.js; used in world._placePrizes |
-| PRIZE_GOLD | 10-20 | gold | config.js; used in world._placePrizes |
-| MAP_ATTEMPTS | 20 | tries | config.js; used in world.generate |
+| HEIGHTMAP_SIZE / HEIGHTMAP_ROUGHNESS | 129 / 0.55 | | world.js; used in world._generateRectGrid |
+| WATER_PCT / PLAINS_PCT / HILLS_PCT | 0.25 / 0.85 / 0.95 | elevation percentile | world.js; used in world._assignTerrain |
+| FOREST_SHARE | 0.10 | of interior | world.js; used in world._assignTerrain |
+| QUARRY_SHARE / QUARRY_MIN | 0.02 / 2 | of interior / hexes | world.js; used in world._assignTerrain |
+| PRIZE_SHARE | 0.01 | of interior, split 3 ways | world.js; used in world._placeSpecialHexes |
+| PRIZE_WEIGHTS | gold 7, gem 2, magic item 1 | weight | world.js; used in world._placePrizes |
+| PRIZE_GOLD | 10-20 | gold | world.js; used in world._placePrizes |
+| MAP_ATTEMPTS | 20 | tries | world.js; used in world.generate |
 | POI_MIN_DIST | 10 | hexes | config.js; used in world._placePOIs |
-| HAVEN_COUNT / VILLAGE_COUNT / RUIN_COUNT / BREACH_COUNT | 4-6 / 8-12 / 12-20 / 6-8 | | config.js; used in world._placePOIs |
+| HAVEN_COUNT / VILLAGE_COUNT / RUIN_COUNT / BREACH_COUNT | 4-6 / 8-12 / 12-20 / 6-8 | | world.js; used in world._placePOIs |
 | HUT_COUNT | 12 | huts | world.js |
-| HAVEN_MAGIC_STOCK / HAVEN_MUNDANE_STOCK / VILLAGE_STOCK | 2-3 / 2-3 / 2-3 | items | config.js; used in world shop generators |
-| BASE_VISION | 6 | hexes | config.js |
+| HAVEN_MAGIC_STOCK / HAVEN_MUNDANE_STOCK / VILLAGE_STOCK | 2-3 / 2-3 / 2-3 | items | world.js; used in world shop generators |
+| BASE_VISION | 6 | hexes | player.js |
 | PLAYER_MP | 4 | MP | config.js |
 | STARTING_STATS | might 3, reflex 3, warding 2, vigor 3 | | config.js |
 | maxHP(vigor) | 50 + 10 × vigor | HP | config.js |
-| maxAether(warding) | 5 + 2 × warding | AE | config.js |
-| STAT_POINTS_PER_LEVEL | 3 | points | config.js |
-| xpForLevel(L) | round(50 × L^1.8 / 10) × 10 | XP to reach level L | config.js |
-| LEVEL_CAP | 10 | level | config.js; used in index.gainXP |
-| VIGOR_PER_DEFENSE / MIGHT_PER_DEFENSE | 3 / 5 | stat per +1 def | config.js; used in player.defense |
-| DODGE_PER_REFLEX | 2 | % per Reflex | config.js; used in player.dodge |
-| MAX_DODGE | 90 | % | config.js |
-| Dodge skill bonus by rank | 20 / 30 / 40 / 50 / 60 | % dodge | config.js (`SKILLS.dodge.tiers`) |
-| DODGE_MP_DIVISOR | 2 | | config.js; a 'half' MP cost spends floor(current MP / this) |
-| REND_HP_COST_OFFSET | 4 | HP | config.js; used in actions.rendHpCost (Dimensional Rend's full HP cost = effectStrength − this) |
-| MAX_STUN_CHANCE | 90 | % | config.js |
-| STUN_DIVISOR_PRIMARY / STUN_DIVISOR_OTHER | 40 / 60 | damage per 100% | config.js |
-| RANGED_MELEE_DIVISOR | 4 | | config.js; used in player.meleeDamage |
-| RIPOSTE_DIVISOR | 2 | | config.js; used in the riposte melee reply (enemy_ai.js) |
-| STARTING_SP / MAX_SP | 5 / 50 | SP | config.js; STARTING_SP used in the Player constructor, MAX_SP (the most points applied to skills) in player.freeSP and the SP readouts |
+| maxAether(warding) | 5 + 2 × warding | AE | player.js |
+| STAT_POINTS_PER_LEVEL | 3 | points | index.js |
+| xpForLevel(L) | round(50 × L^1.8 / 10) × 10 | XP to reach level L | index.js |
+| LEVEL_CAP | 10 | level | index.js; used in index.gainXP |
+| VIGOR_PER_DEFENSE / MIGHT_PER_DEFENSE | 3 / 5 | stat per +1 def | player.js; used in player.defense |
+| DODGE_PER_REFLEX | 2 | % per Reflex | player.js; used in player.dodge |
+| MAX_DODGE | 90 | % | player.js |
+| Dodge skill bonus by rank | 20 / 30 / 40 / 50 / 60 | % dodge | skills.js (`SKILLS.dodge.tiers`) |
+| DODGE_MP_DIVISOR | 2 | | actions.js; a 'half' MP cost spends floor(current MP / this) |
+| REND_HP_COST_OFFSET | 4 | HP | actions.js; used in actions.rendHpCost (Dimensional Rend's full HP cost = effectStrength − this) |
+| MAX_STUN_CHANCE | 90 | % | index.js |
+| STUN_DIVISOR_PRIMARY / STUN_DIVISOR_OTHER | 40 / 60 | damage per 100% | index.js |
+| RANGED_MELEE_DIVISOR | 4 | | player.js; used in player.meleeDamage |
+| RIPOSTE_DIVISOR | 2 | | enemy_ai.js; used in the riposte melee reply (enemy_ai.js) |
+| STARTING_SP / MAX_SP | 5 / 50 | SP | player.js (STARTING_SP, used in the Player constructor), config.js (MAX_SP, the most points applied to skills) in player.freeSP and the SP readouts |
 | SKILL_SLOTS | 5 | slots | index.js |
-| SKILL_MAX_RANK | 5 | rank | config.js |
-| SKILL_SAFE_RADIUS | 2 | hexes | config.js; used in index.checkSkillUsage |
+| SKILL_MAX_RANK | 5 | rank | skills.js |
+| SKILL_SAFE_RADIUS | 2 | hexes | index.js; used in index.checkSkillUsage |
 | SKILL_HELD_OUT_FRACTION | 0.5 | | skilllibrary.js |
 | STORY_SCROLL_SKILLS | 6 | scrolls | skilllibrary.js |
 | CHANNEL_SCROLL_RADIUS / NEAR_CORE_SCROLL_RADIUS | 11 / 50 | hexes | skilllibrary.js |
-| HUT_GIFT_CHANCE / HUT_REROLL_CHANCE | 0.02 / 0.02 | per hut per turn | config.js; used in index.js |
-| HUT_REST_HP_FRACTION / HUT_REST_AE_FRACTION | 0.25 / 0.5 | of max (hp floored, min 1; ae rounded up) | config.js; used in index.js |
-| SKILL_SEEK_OFFERS | 3 | skills | config.js; used in index.showSkillChoiceDialog |
+| HUT_GIFT_CHANCE / HUT_REROLL_CHANCE | 0.02 / 0.02 | per hut per turn | index.js (HUT_GIFT_CHANCE), config.js (HUT_REROLL_CHANCE); used in index.js |
+| HUT_REST_HP_FRACTION / HUT_REST_AE_FRACTION | 0.25 / 0.5 | of max (hp floored, min 1; ae rounded up) | index.js; used in index.js |
+| SKILL_SEEK_OFFERS | 3 | skills | index.js; used in index.showSkillChoiceDialog |
 | GEM_DROP_PEAK_CHANCE | 0.25 | | index.js |
-| GEM_DROP_RADIUS | 5 | hexes | config.js; used in index.trySpawnSkillGem |
-| GEM_SP_SPAN | 100 | SP | config.js; used in index.skillGemDropChance (SP owned at which skill gems stop dropping; the chance peaks at half of it) |
-| SELL_PRICE_RATIO | 0.4 | | config.js |
-| SHOP_NEW_ITEM_CHANCE | 0.03 | per shop open | config.js; used in index.showShopDialog |
-| MAGIC_DAMAGE / MAGIC_RANGE / MAGIC_DEFENSE | 2-6 / 3-5 / 2-6 | | config.js; used in config.rollMagicItem |
+| GEM_DROP_RADIUS | 5 | hexes | index.js; used in index.trySpawnSkillGem |
+| GEM_SP_SPAN | 100 | SP | index.js; used in index.skillGemDropChance (SP owned at which skill gems stop dropping; the chance peaks at half of it) |
+| SELL_PRICE_RATIO | 0.4 | | index.js |
+| SHOP_NEW_ITEM_CHANCE | 0.03 | per shop open | index.js; used in index.showShopDialog |
+| MAGIC_DAMAGE / MAGIC_RANGE / MAGIC_DEFENSE | 2-6 / 3-5 / 2-6 | | magic_items.js; used in rollMagicItem |
 | magic item price | melee (dmg+1)×60×value; ranged (dmg+range+1)×30×value; armor (def+1)×60×value; artifact (two rolls of 0-100, summed)×value | gold | config.rollMagicItem |
-| KILL_GOLD | 1-5 (+ def.gold) | gold | config.js; used in index.killEnemy |
-| OPPORTUNIST_CHANCE / opportunist gold | 0.25 / 3-8 | chance / gold | config.js (the chance); both used in index.killEnemy, the gold range a literal there |
-| CHAOS_DROP_MUNDANE / CHAOS_DROP_MAGIC_CHANCE | 0-3 / 0.10 | | config.js; used in index.killEnemy |
-| RUIN_LOOT_GOLD / BREACH_LOOT_GOLD | 5-20 / 50-100 | gold | config.js; used in index.js |
+| KILL_GOLD | 1-5 (+ def.gold) | gold | index.js; used in index.killEnemy |
+| OPPORTUNIST_CHANCE / opportunist gold | 0.25 / 3-8 | chance / gold | index.js (the chance); both used in index.killEnemy, the gold range a literal there |
+| CHAOS_DROP_MUNDANE / CHAOS_DROP_MAGIC_CHANCE | 0-3 / 0.10 | | index.js; used in index.killEnemy |
+| RUIN_LOOT_GOLD / BREACH_LOOT_GOLD | 5-20 / 50-100 | gold | index.js; used in index.js |
 | poi loot mundane count | 1-3 | items | index.rollPoiLoot |
-| RUIN_CLEAR_RADIUS | 2 | hexes | config.js; used in index.ruinEnemiesNearby |
+| RUIN_CLEAR_RADIUS | 2 | hexes | index.js; used in index.ruinEnemiesNearby |
 | RUIN_TIER_BIAS | 2 | tiers | index.js |
-| RUIN_MIGHT_PER_LEVEL | 10 | attack per level | config.js; used in index.spawnRuinCreatures |
-| RUIN_RESTIR_CHANCE | 0.10 | per search | config.js; used in index.tryRuinInteraction |
+| RUIN_MIGHT_PER_LEVEL | 10 | attack per level | index.js; used in index.spawnRuinCreatures |
+| RUIN_RESTIR_CHANCE | 0.10 | per search | index.js; used in index.tryRuinInteraction |
 | SETTLEMENT_REWARD_RADIUS | 3 | hexes | config.js; used in index.offerSettlementReward |
 | SETTLEMENTS reward | haven 5-20, village 1-10 | gold | index.js |
-| VILLAGE_REST_FRACTION | 0.5 | of max | config.js; used in index.showVillageDialog |
-| VILLAGE_CROP_CHANCE / CROP_GOLD | 0.25 / 1-3 | | config.js; used in index.trySpawnVillageCrop |
-| CROP_HEAL_DIVISOR | 10 | maxHP / n | config.js; used in index.eatCrop |
-| SETTLEMENT_MOVE_COST | 1 | MP | config.js; used in index.playerMoveCost |
-| ENGAGED_MP_DIVISOR | 2 | | config.js; used in index.advanceTurn |
-| NEAR_DEATH_FRACTION | 0.10 | of max HP | config.js; used in index.startPlayerTurn |
-| PLAYER_REGEN | 1 | HP per turn | config.js; used in enemy_ai.regenPlayerAtPhaseStart |
+| VILLAGE_REST_FRACTION | 0.5 | of max | index.js; used in index.showVillageDialog |
+| VILLAGE_CROP_CHANCE / CROP_GOLD | 0.25 / 1-3 | | index.js; used in index.trySpawnVillageCrop |
+| CROP_HEAL_DIVISOR | 10 | maxHP / n | index.js; used in index.eatCrop |
+| SETTLEMENT_MOVE_COST | 1 | MP | index.js; used in index.playerMoveCost |
+| ENGAGED_MP_DIVISOR | 2 | | index.js; used in index.advanceTurn |
+| NEAR_DEATH_FRACTION | 0.10 | of max HP | index.js; used in index.startPlayerTurn |
+| PLAYER_REGEN | 1 | HP per turn | enemy_ai.js; used in enemy_ai.regenPlayerAtPhaseStart |
 | RESTORE_BASE_RANGE / RESTORE_LEVELS_PER_RANGE | 1 / 3 | | config.js; used in actions.executeRestore |
-| RESTORE_GOLD_CHANCE / RESTORE_XP_PER_HEX | 0.16 / 3 | | config.js; used in actions.executeRestore |
-| BREACH_SEAL_CHANCE / MAW_SEAL_CHANCE | 0.40 / 0.20 | per Restore | config.js; used in actions.executeRestore |
-| MAW_SCROLL_RADIUS | 3 | hexes | config.js; used in index.sealMaw |
+| RESTORE_GOLD_CHANCE / RESTORE_XP_PER_HEX | 0.16 / 3 | | actions.js; used in actions.executeRestore |
+| BREACH_SEAL_CHANCE / MAW_SEAL_CHANCE | 0.40 / 0.20 | per Restore | actions.js; used in actions.executeRestore |
+| MAW_SCROLL_RADIUS | 3 | hexes | index.js; used in index.sealMaw |
 | prospect strike chance / strike radius / deposit | 0.2 / 4 / 10 | per cast / hexes / gold | actions.executeProspect |
 | salvage gold per hex | 1-10 | gold | actions.executeSalvage |
 | ground weeps threat radius | 3 | hexes | actions.executeGroundWeeps |
 | GARRISON_BUILD_CHANCE / GARRISON_KILL_RANGE | 0.10 / 5 | per turn / hexes | index.js |
-| SHATTER_CHANCE / SHATTER_RADIUS | 0.02 / 3 | per chaos turn / hexes | config.js; used in enemy_ai.tryTerrainShatter / world.shatterHex |
-| CORRUPT_DEFENSE / CORRUPT_ATTACK / CORRUPT_REGEN | 2 / 3 / 1 | | config.js; used in index.enemyDefense/Attack, ChaosAI |
-| MAW_PROXIMITY_FRACTION | 0.5 | of mawMaxDist | config.js; used in enemy_ai.mawProximityBonus |
-| MAW_PROXIMITY_ATTACK / MAW_PROXIMITY_DEFENSE / MAW_PROXIMITY_HP | 20 / 10 / 20 | at the Maw | config.js; used in enemy_ai.mawProximityBonus |
+| SHATTER_CHANCE / SHATTER_RADIUS | 0.02 / 3 | per chaos turn / hexes | enemy_ai.js (SHATTER_CHANCE), config.js (SHATTER_RADIUS); used in enemy_ai.tryTerrainShatter / world.shatterHex |
+| CORRUPT_DEFENSE / CORRUPT_ATTACK / CORRUPT_REGEN | 2 / 3 / 1 | | index.js (CORRUPT_DEFENSE, CORRUPT_ATTACK), enemy_ai.js (CORRUPT_REGEN); used in index.enemyDefense/Attack, ChaosAI |
+| MAW_PROXIMITY_FRACTION | 0.5 | of mawMaxDist | enemy_ai.js; used in enemy_ai.mawProximityBonus |
+| MAW_PROXIMITY_ATTACK / MAW_PROXIMITY_DEFENSE / MAW_PROXIMITY_HP | 20 / 10 / 20 | at the Maw | enemy_ai.js; used in enemy_ai.mawProximityBonus |
 | NUM_CREATURE_TIERS | 12 | tiers | enemies.js |
-| CREATURE_ATTACK_BASE / CREATURE_ATTACK_SPAN | 3 / 11 | atk = base × 10^(i/span) | config.js; used in enemies.generateCreatureTypes |
-| CREATURE_DETECT_BASE / CREATURE_DETECT_MAX / CREATURE_AGGRO_MIN | 4 / 7 / 3 | hexes | config.js; used in enemies.generateCreatureTypes |
-| CREATURE_XP_PER_ATTACK / CREATURE_HP_PER_ATTACK | 2 / 4 (±3) | | config.js; used in enemies.generateCreatureTypes |
-| RANGED_CREATURE_ATTACK_RATIO / RANGED_CREATURE_HP_PER_ATTACK / RANGED_CREATURE_HP_MIN | 0.75 / 2.5 (±2) / 4 | | config.js; used in enemies.rangedCreatureDef |
+| CREATURE_ATTACK_BASE / CREATURE_ATTACK_SPAN | 3 / 11 | atk = base × 10^(i/span) | enemies.js; used in enemies.generateCreatureTypes |
+| CREATURE_DETECT_BASE / CREATURE_DETECT_MAX / CREATURE_AGGRO_MIN | 4 / 7 / 3 | hexes | enemies.js; used in enemies.generateCreatureTypes |
+| CREATURE_XP_PER_ATTACK / CREATURE_HP_PER_ATTACK | 2 / 4 (±3) | | enemies.js; used in enemies.generateCreatureTypes |
+| RANGED_CREATURE_ATTACK_RATIO / RANGED_CREATURE_HP_PER_ATTACK / RANGED_CREATURE_HP_MIN | 0.75 / 2.5 (±2) / 4 | | enemies.js; used in enemies.rangedCreatureDef |
 | RANGED_CREATURE_SPAWN_WEIGHT | 0.25 | | enemies.js |
 | RANGED_CREATURE_BANDS | ranges 2 / 3 / 4, four tiers each | hexes | enemies.js |
-| MONSTER_ATTACK / RUINS_GUARDIAN_ATTACK | 20 / 30 | attack | config.js; used in enemies.wildlifeBehaviorFor |
-| SPAWN_TIER_SIGMA | 2 | tiers | config.js; used in enemies.spawnTierWeights |
-| WILDLIFE_MIGHT_CAP / WILDLIFE_SPAWN_CHANCE | 1000 / 0.20 | attack sum / per turn | config.js; used in enemies.js |
-| SPAWN_SAFE_DISTANCE / PACK_RADIUS | 6 / 2 | hexes | config.js; used in enemies.js |
-| INITIAL_STALKERS / INITIAL_ARCHERS / INITIAL_SAFE_DISTANCE | 2d4 / 1d3 / 5 | | config.js; used in enemies.spawnInitial |
-| BREACH_CRAWLERS / BREACH_CRAWLER_RADIUS | 1-2 / 2 | | config.js; used in enemies.spawnInitial |
-| CHAOS_MIGHT_CAP / CHAOS_SPAWN_CHANCE | 500 / 0.5 | attack sum / one roll per turn | config.js; used in enemy_ai.spawnChaos |
+| MONSTER_ATTACK / RUINS_GUARDIAN_ATTACK | 20 / 30 | attack | enemies.js; used in enemies.wildlifeBehaviorFor |
+| SPAWN_TIER_SIGMA | 2 | tiers | enemies.js; used in enemies.spawnTierWeights |
+| WILDLIFE_MIGHT_CAP / WILDLIFE_SPAWN_CHANCE | 1000 / 0.20 | attack sum / per turn | enemies.js; used in enemies.js |
+| SPAWN_SAFE_DISTANCE / PACK_RADIUS | 6 / 2 | hexes | enemies.js; used in enemies.js |
+| INITIAL_STALKERS / INITIAL_ARCHERS / INITIAL_SAFE_DISTANCE | 2d4 / 1d3 / 5 | | enemies.js; used in enemies.spawnInitial |
+| BREACH_CRAWLERS / BREACH_CRAWLER_RADIUS | 1-2 / 2 | | enemies.js; used in enemies.spawnInitial |
+| CHAOS_MIGHT_CAP / CHAOS_SPAWN_CHANCE | 500 / 0.5 | attack sum / one roll per turn | enemy_ai.js; used in enemy_ai.spawnChaos |
 | CHAOS_SPAWN_POOL | archer ×2, stalker ×1, crawler ×1, wraith ×1, drudge ×1, brute ×1 | repeats in a uniform draw | config.js; used in enemy_ai.chaosSpawnPool and by Cleanse's setup (quests.js) |
 | WRAITH_CAP | 10 | wraiths | config.js; used in enemy_ai.js (the per-turn chaos spawn only) |
-| GUARDIAN_RESPAWN_CHANCE / GUARDIAN_PRESENCE_RADIUS | 0.3 / 3 | per turn / hexes | config.js; used in enemy_ai.respawnGuardians |
-| UNRAVELER_LEASH | 11 | hexes | config.js; used in enemy_ai.respawnGuardians |
-| FOREST_STEALTH / THREAT_SHROUD_REDUCTION / ALERT_RADIUS | 2 / 2 / 5 | hexes | config.js; used in enemy_ai.js |
-| ALARM_RADIUS / HUNT_COLD_RADIUS | 2 / 3 | hexes | config.js; used in enemy_ai.js |
-| WILDLIFE_WANDER_CHANCE / WANDER_CHANCE / GUARDIAN_WANDER_CHANCE | 0.3 / 0.5 / 0.5 | | config.js; used in enemy_ai.js |
-| MONSTER_LURK_RADIUS / RUIN_PATROL_RADIUS / RUIN_PATROL_CHANCE | 2 / 2 / 0.3 | | config.js; used in enemy_ai.js |
-| SETTLEMENT_HUNT_FACTOR | 2 | × aggro | config.js; used in enemy_ai.js |
-| KITE_FIRE_CHANCE | 0.5 | | config.js; used in enemy_ai.js |
-| KITE_MIN_DIST / KITE_MAX_DIST | 2 / 3 | hexes | config.js; used in ChaosAI.moveEnemyStep |
-| SWARM_ALLIES / SWARM_RADIUS / SWARM_WEIGHTS | 5 / 3 / 20, 10, 5, 5 | | config.js; used in ChaosAI swarm |
+| GUARDIAN_RESPAWN_CHANCE / GUARDIAN_PRESENCE_RADIUS | 0.3 / 3 | per turn / hexes | enemy_ai.js; used in enemy_ai.respawnGuardians |
+| UNRAVELER_LEASH | 11 | hexes | enemy_ai.js; used in enemy_ai.respawnGuardians |
+| FOREST_STEALTH / THREAT_SHROUD_REDUCTION / ALERT_RADIUS | 2 / 2 / 5 | hexes | enemy_ai.js; used in enemy_ai.js |
+| ALARM_RADIUS / HUNT_COLD_RADIUS | 2 / 3 | hexes | enemy_ai.js; used in enemy_ai.js |
+| WILDLIFE_WANDER_CHANCE / WANDER_CHANCE / GUARDIAN_WANDER_CHANCE | 0.3 / 0.5 / 0.5 | | enemy_ai.js; used in enemy_ai.js |
+| MONSTER_LURK_RADIUS / RUIN_PATROL_RADIUS / RUIN_PATROL_CHANCE | 2 / 2 / 0.3 | | enemy_ai.js; used in enemy_ai.js |
+| SETTLEMENT_HUNT_FACTOR | 2 | × aggro | enemy_ai.js; used in enemy_ai.js |
+| KITE_FIRE_CHANCE | 0.5 | | enemy_ai.js; used in enemy_ai.js |
+| KITE_MIN_DIST / KITE_MAX_DIST | 2 / 3 | hexes | enemy_ai.js; used in ChaosAI.moveEnemyStep |
+| SWARM_ALLIES / SWARM_RADIUS / SWARM_WEIGHTS | 5 / 3 / 20, 10, 5, 5 | | enemy_ai.js; used in ChaosAI swarm |
 | enemy animation delays | 80 move / 100 teleport / 150 attack | ms | enemy_ai.js (`gctx.animDelay` calls) |
 | SLIDE_MS / FLOAT_MS | 90 / 420 | ms | fx.js |
 | HIT_FLASH_MS | 100 | ms | index.js |

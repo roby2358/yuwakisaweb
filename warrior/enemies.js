@@ -1,5 +1,74 @@
 'use strict';
 
+const ENEMY_DEFS = {
+    [ENEMY_TYPE.VOID_STALKER]: {
+        name: 'Void Stalker', label: 'V', hp: 15, attack: 5, defense: 1,
+        speed: 2, detectRange: 5, xp: 15, gold: 2, behavior: 'chase',
+        chaosSpawned: true
+    },
+    [ENEMY_TYPE.BREACH_CRAWLER]: {
+        name: 'Breach Crawler', label: 'C', hp: 30, attack: 8, defense: 4,
+        speed: 1, detectRange: 3, xp: 30, gold: 4, behavior: 'chase',
+        chaosSpawned: true
+    },
+    [ENEMY_TYPE.FLUX_ARCHER]: {
+        name: 'Flux Archer', label: 'A', hp: 12, attack: 6, rangedAttack: 6, defense: 1,
+        speed: 1, detectRange: 5, xp: 20, gold: 3, behavior: 'kite',
+        range: 4, chaosSpawned: true
+    },
+    [ENEMY_TYPE.PHASE_WRAITH]: {
+        name: 'Phase Wraith', label: 'W', hp: 10, attack: 5, defense: 1,
+        speed: 2, detectRange: 4, aggroRange: 30, xp: 25, gold: 3, behavior: 'teleport',
+        teleportRange: 3, teleportChance: 0.3, chaosSpawned: true
+    },
+    [ENEMY_TYPE.DRUDGE]: {
+        name: 'Drudge', label: 'D', hp: 6, attack: 2, defense: 0,
+        speed: 1, detectRange: 4, xp: 8, gold: 1, behavior: 'chase',
+        chaosSpawned: true
+    },
+    [ENEMY_TYPE.BRUTE]: {
+        name: 'Brute', label: 'B', hp: 20, attack: 7, defense: 1,
+        speed: 1, detectRange: 4, xp: 25, gold: 3, behavior: 'chase',
+        chaosSpawned: true
+    },
+    [ENEMY_TYPE.BREACH_GUARDIAN]: {
+        name: 'Breach Guardian', label: 'G', hp: 50, attack: 10, rangedAttack: 8, defense: 5,
+        speed: 1, detectRange: 6, xp: 80, gold: 10, behavior: 'guard',
+        range: 5, guardRadius: 2, chaosSpawned: true
+    },
+    [ENEMY_TYPE.UNRAVELER]: {
+        name: 'The Unraveler', label: '\u{1F480}', hp: 100, attack: 12, rangedAttack: 6, defense: 6,
+        speed: 1, detectRange: 6, xp: 200, gold: 0, behavior: 'boss',
+        range: 6, chaosSpawned: true
+    }
+};
+
+// Wildlife
+const CREATURE_ATTACK_BASE = 3;      // tier attack = base * 10^(tier / span)
+const CREATURE_ATTACK_SPAN = 11;
+const CREATURE_DETECT_BASE = 4;
+const CREATURE_DETECT_MAX = 7;
+const CREATURE_AGGRO_MIN = 3;
+const CREATURE_XP_PER_ATTACK = 2;
+const CREATURE_HP_PER_ATTACK = 4;
+const RANGED_CREATURE_ATTACK_RATIO = 0.75;
+const RANGED_CREATURE_HP_PER_ATTACK = 2.5;
+const RANGED_CREATURE_HP_MIN = 4;
+const MONSTER_ATTACK = 20;           // tier attack at which wildlife behaves as a monster
+const RUINS_GUARDIAN_ATTACK = 30;
+const SPAWN_TIER_SIGMA = 2;
+const WILDLIFE_MIGHT_CAP = 1000;
+const WILDLIFE_SPAWN_CHANCE = 0.20;
+const SPAWN_SAFE_DISTANCE = 6;
+const PACK_RADIUS = 2;
+
+// Chaos
+const INITIAL_STALKERS = { dice: 2, sides: 4 };
+const INITIAL_ARCHERS = { dice: 1, sides: 3 };
+const INITIAL_SAFE_DISTANCE = 5;
+const BREACH_CRAWLERS = [1, 2];
+const BREACH_CRAWLER_RADIUS = 2;
+
 function wildlifeBehaviorFor(attack) {
     if (attack >= RUINS_GUARDIAN_ATTACK) return 'ruins-guardian';
     if (attack >= MONSTER_ATTACK) return 'monster';

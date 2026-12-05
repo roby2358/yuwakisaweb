@@ -39,15 +39,15 @@ base that `MoveAction` and `SkillAction` also inherit. Either move them onto
 `SKILL_HANDLERS[id](action)` sidesteps the class system used for actions.
 Either skills become `class ImmolateAction extends SkillAction` and
 self-register, or data-driven dispatch extends to all actions. Today skill
-behavior lives in three places: data in `config.js`, the handler and formula in
+behavior lives in three places: data in `skills.js`, the handler and formula in
 `actions.js`, the dispatch in `SkillAction.execute`.
 
-## 5. `config.js` (about 1,200 lines) is several config files in a trenchcoat
+## 5. `config.js` still mixes terrain, enemy types, POI rules and mundane equipment
 
-Terrain tables, equipment catalog, enemy defs, skill defs, POI rules, balance
-constants. They change at different rates and for different reasons. Splitting
-into `terrain_config.js`, `equipment.js`, `enemy_defs.js`, `skills.js`,
-`balance.js` would keep designer-iteration commits off shared files.
+What is left (about 200 lines, with the skills and magic items split out) changes
+for different reasons. Splitting terrain, equipment and the enemy-type tables into
+their own files would keep designer-iteration commits off shared files; worth doing
+only if it keeps growing.
 
 ## 6. Dead code is still in the tree
 

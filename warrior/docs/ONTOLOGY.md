@@ -16,7 +16,7 @@ and the windfall draw, saved with the game, the Clear template with its three qu
 marked **Built** where they are stated (§1 Quests, Slot and QuestDef, §3 Levels, Quest catalogue and Slot lifecycle,
 §4 New game, Rolling and expiring slots, Opening the offer panel, Working out an offer, Windfall, Clear template, Haul template, Fetch template,
 Accept, Timeout, Checking the goal, Complete, Abandon and timeout, Curves, the §6 constants in
-`config.js`, and §7 openQuests, acceptOffer, questJournal, abandonQuest, "What an offer card shows", "What the journal shows", the quest marker, and the reward and lapse dialogs with the owed quest notices behind them). Nothing of the quest system is unbuilt.
+`quests.js`, and §7 openQuests, acceptOffer, questJournal, abandonQuest, "What an offer card shows", "What the journal shows", the quest marker, and the reward and lapse dialogs with the owed quest notices behind them). Nothing of the quest system is unbuilt.
 The system is a fantasy-themed copy of Star Warrior's `missions/missions.js`. The code wins where it and this file disagree.
 
 `MISSIONS.md` beside this file is the design discussion: every quest type considered, the
@@ -410,7 +410,7 @@ goalMet: every pickup taken and the warrior is on the giver's hex
 - The card names the count for a Gather and gives distance and direction to the farthest pickup. The journal's goal line counts pickups left, then reads "return to" the giver; its distance and direction, and the marker, follow the nearest pickup not yet taken, then the giver. [P]
 - Identify runs again at accept: a pickup hex that is no longer usable withdraws the offer. [P]
 
-Numbers [T]: FETCH_MIN_REACH_SHARE, FETCH_GUARD_SHARES and FETCH_GUARD_RADIUS are in `config.js` and the §6 table. So are Gather's GATHER_BASE and GATHER_LEVELS_PER_ITEM: gatherCount(level) = GATHER_BASE + floor(level / GATHER_LEVELS_PER_ITEM), which is 2 pickups at levels 0 and 1 and 7 at level 10. So are Rescue's RESCUE_GUARD_SHARES (0.5, 1) and RESCUE_RADIUS (2).
+Numbers [T]: FETCH_MIN_REACH_SHARE, FETCH_GUARD_SHARES and FETCH_GUARD_RADIUS are in `quests.js` and the §6 table. So are Gather's GATHER_BASE and GATHER_LEVELS_PER_ITEM: gatherCount(level) = GATHER_BASE + floor(level / GATHER_LEVELS_PER_ITEM), which is 2 pickups at levels 0 and 1 and 7 at level 10. So are Rescue's RESCUE_GUARD_SHARES (0.5, 1) and RESCUE_RADIUS (2).
 
 Built: `QUEST_TEMPLATES.fetch`, `QUEST_DEFS.fetch`, `QUEST_DEFS.gather` and `QUEST_DEFS.rescue` in `quests.js`. The template reads everything that differs
 between its three quests from the def's params: `pickupCount(level)` (Fetch: 1; Gather: `QUEST_CURVES.gatherCount`), `guardShares` (FETCH_GUARD_SHARES for those two, RESCUE_GUARD_SHARES for Rescue), `guardMinDistance`,
@@ -622,7 +622,7 @@ AI, with their spawn hex as home.
 
 Star Warrior's first guesses, kept where Warrior's scales match (map size, POI spacing,
 sight, MP, tier attacks, the price of the best mundane weapon). Playtest, then halve or
-double. Every constant here is defined in `config.js` (under "Quests"); only those the built
+double. Every constant here is defined in `quests.js`; only those the built
 rules read are used so far.
 
 | Name | Value | Unit | Notes |
@@ -654,7 +654,7 @@ rules read are used so far.
 | RESCUE_RADIUS | 2 | hexes | Around a stranded party: it comes only when no enemy stands this near. |
 | GATHER_BASE | 2 | pickups | A level 0 Gather's count. |
 | GATHER_LEVELS_PER_ITEM | 2 | quest levels | One more pickup per this many levels: 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7 over levels 0 to 10. |
-| GEM_SP_SPAN | 100 | SP | SP owned at which skill gems stop dropping. Built; config.js. |
+| GEM_SP_SPAN | 100 | SP | SP owned at which skill gems stop dropping. Built; index.js. |
 
 The curves worked out:
 

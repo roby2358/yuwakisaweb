@@ -4,6 +4,36 @@
 
 // Wise Man's Huts per map: one per dealt hut skill (SkillLibrary.deal gives
 // each a distinct learnable optional skill).
+
+// Shattered <-> normal terrain lookups
+const SHATTERED_VERSION = {
+    [TERRAIN.PLAINS]: TERRAIN.SHATTERED_PLAINS,
+    [TERRAIN.HILLS]: TERRAIN.SHATTERED_HILLS,
+    [TERRAIN.FOREST]: TERRAIN.SHATTERED_FOREST,
+    [TERRAIN.QUARRY]: TERRAIN.SHATTERED_QUARRY
+};
+
+// Map generation
+const HEIGHTMAP_SIZE = 129;          // diamond-square grid side (2^n + 1)
+const HEIGHTMAP_ROUGHNESS = 0.55;
+const WATER_PCT = 0.25;              // elevation percentile below which a hex is water
+const PLAINS_PCT = 0.85;
+const HILLS_PCT = 0.95;
+const FOREST_SHARE = 0.10;           // of interior hexes
+const QUARRY_SHARE = 0.02;
+const QUARRY_MIN = 2;
+const PRIZE_SHARE = 0.01;            // of interior hexes, split across the three prize terrains
+const PRIZE_WEIGHTS = { gold: 7, gem: 2, magicItem: 1 };
+const PRIZE_GOLD = [10, 20];
+const MAP_ATTEMPTS = 20;
+const HAVEN_COUNT = [4, 6];
+const VILLAGE_COUNT = [8, 12];
+const RUIN_COUNT = [12, 20];
+const BREACH_COUNT = [6, 8];
+const HAVEN_MAGIC_STOCK = [2, 3];
+const HAVEN_MUNDANE_STOCK = [2, 3];
+const VILLAGE_STOCK = [2, 3];
+
 const HUT_COUNT = 12;
 
 const SPECIAL_TERRAINS = new Set([

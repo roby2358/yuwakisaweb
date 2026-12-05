@@ -28,6 +28,17 @@
 // MP cost tiers: 0 (free), 1 (natural melee), 2 (ranged), 'all' (zeroes MP),
 // 'half' (skills only: floor(current MP / DODGE_MP_DIVISOR)).
 // 'free_action' magical affix forces 0 regardless of weapon type.
+
+// Player
+const DODGE_MP_DIVISOR = 2;          // a 'half' MP cost (the Dodge skill) spends floor(current MP / this)
+const REND_HP_COST_OFFSET = 4;       // Dimensional Rend's full HP cost is its effectStrength minus this
+
+// Restore, sealing, corruption
+const RESTORE_GOLD_CHANCE = 0.16;
+const RESTORE_XP_PER_HEX = 3;
+const BREACH_SEAL_CHANCE = 0.40;
+const MAW_SEAL_CHANCE = 0.20;
+
 function weaponMpCost(wep) {
     if (!wep) return 1;
     if (wep.special === 'free_action') return 0;

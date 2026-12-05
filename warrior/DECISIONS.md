@@ -596,7 +596,7 @@ did nothing.
     SAVE_VERSION was bumped. This settles the displacement_immune part of Q-1.
 
 ### D-17 Inline tunables get constant names — *Decided*
-A tunable number is a named top-level constant in config.js, under the name ONTOLOGY's
+A tunable number is a named top-level constant, in config.js when more than one file reads it and otherwise at the top of the file that does, under the name ONTOLOGY's
 Numbers table uses for it, and the code reads it by that name. Per-entry fields of the
 content tables (skills, enemies, items) stay in their tables.
 - **Alternatives:** leave them inline.

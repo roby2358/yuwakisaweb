@@ -20,6 +20,45 @@
 // scaling both key off it. Index.js reads via the exports below.
 // ================================================================
 
+// Player
+const RIPOSTE_DIVISOR = 2;           // a riposte reply rolls full strength, then divides by this
+const PLAYER_REGEN = 1;              // HP per turn
+
+// Restore, sealing, corruption
+const SHATTER_CHANCE = 0.02;
+const CORRUPT_REGEN = 1;
+const MAW_PROXIMITY_FRACTION = 0.5;  // of mawMaxDist
+const MAW_PROXIMITY_ATTACK = 20;     // bonus at the Maw itself
+const MAW_PROXIMITY_DEFENSE = 10;
+const MAW_PROXIMITY_HP = 20;
+
+// Chaos
+const CHAOS_MIGHT_CAP = 500;
+const CHAOS_SPAWN_CHANCE = 0.5;
+const GUARDIAN_RESPAWN_CHANCE = 0.3;
+const GUARDIAN_PRESENCE_RADIUS = 3;
+const UNRAVELER_LEASH = 11;
+
+// Enemy AI
+const FOREST_STEALTH = 2;            // aggro lost while the player stands in forest
+const THREAT_SHROUD_REDUCTION = 2;
+const ALERT_RADIUS = 5;              // an alerted fight this close ignores forest stealth
+const ALARM_RADIUS = 2;
+const HUNT_COLD_RADIUS = 3;
+const WILDLIFE_WANDER_CHANCE = 0.3;
+const WANDER_CHANCE = 0.5;
+const GUARDIAN_WANDER_CHANCE = 0.5;
+const MONSTER_LURK_RADIUS = 2;
+const RUIN_PATROL_RADIUS = 2;
+const RUIN_PATROL_CHANCE = 0.3;
+const SETTLEMENT_HUNT_FACTOR = 2;    // x aggro
+const KITE_FIRE_CHANCE = 0.5;
+const KITE_MIN_DIST = 2;
+const KITE_MAX_DIST = 3;
+const SWARM_ALLIES = 5;
+const SWARM_RADIUS = 3;
+const SWARM_WEIGHTS = [20, 10, 5, 5];  // by nearness: nearest settlement first
+
 let mawDistances = null;
 let mawMaxDist = 1;
 

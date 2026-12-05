@@ -14,7 +14,7 @@
 //   speech    — spoken lines: quoted paragraphs (the call site may wrap them in a colour)
 // In the three prose kinds **text** is bold. Functional text (labels, mechanical
 // log lines) keeps one variant so the UI stays learnable. Skill names and item
-// names are data in config.js and arrive through placeholders.
+// names are data in skills.js, magic_items.js and config.js and arrive through placeholders.
 
 const TEXT = (() => {
     const entry = kind => (...variants) => ({ kind, variants });

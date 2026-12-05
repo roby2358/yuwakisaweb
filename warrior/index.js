@@ -25,6 +25,108 @@
 
 
 // ---- Sprite sheets ----
+
+const SELL_PRICE_RATIO = 0.4;
+
+const TERRAIN_NAMES = {
+    [TERRAIN.WATER]: 'Water',
+    [TERRAIN.PLAINS]: 'Plains',
+    [TERRAIN.HILLS]: 'Hills',
+    [TERRAIN.MOUNTAIN]: 'Mountain',
+    [TERRAIN.FOREST]: 'Forest',
+    [TERRAIN.QUARRY]: 'Quarry',
+    [TERRAIN.SPECIAL_PLAINS]: 'Verdant Glade',
+    [TERRAIN.SPECIAL_FOREST]: 'Hallowed Grove',
+    [TERRAIN.SPECIAL_HILLS]: 'Gilded Rise',
+    [TERRAIN.SHATTERED_PLAINS]: 'Shattered Plains',
+    [TERRAIN.SHATTERED_HILLS]: 'Shattered Hills',
+    [TERRAIN.SHATTERED_FOREST]: 'Shattered Forest',
+    [TERRAIN.SHATTERED_QUARRY]: 'Shattered Quarry',
+    [TERRAIN.DISTRESSED_PLAINS]: 'Distressed Plains',
+    [TERRAIN.DISTRESSED_HILLS]: 'Distressed Hills',
+    [TERRAIN.DISTRESSED_FOREST]: 'Distressed Forest',
+    [TERRAIN.DISTRESSED_QUARRY]: 'Distressed Quarry',
+    [TERRAIN.RUINS]: 'Ruins',
+    [TERRAIN.BREACH]: 'Breach',
+    [TERRAIN.MAW]: 'Maw'
+};
+
+const STAT_POINTS_PER_LEVEL = 3;
+const MAX_STUN_CHANCE = 90;
+const STUN_DIVISOR_PRIMARY = 40;
+const STUN_DIVISOR_OTHER = 60;
+
+// ---- XP curve: 50 * level^1.8 rounded to nearest 10 ----
+function xpForLevel(level) {
+    return Math.round(50 * Math.pow(level, 1.8) / 10) * 10;
+}
+
+const POI_DEFENSE_BONUS = {
+    [POI.HAVEN]: 3,
+    [POI.VILLAGE]: 2,
+    [POI.GARRISON]: 3
+};
+
+const POI_SYMBOLS = {
+    [POI.HAVEN]: '\u{1F3F0}', // 🏰 castle
+    [POI.VILLAGE]: '\u{1F3E1}', // 🏡 house with garden
+    [POI.RUIN]: '\u26EB',    // ⛫ castle ruins
+    [POI.BREACH]: '\u058D',  // ֍ swirl
+    [POI.MAW]: '\u2738',     // ✸ pulsing star
+    [POI.HUT]: '\u2302',     // ⌂ house
+    [POI.SCROLL]: '\u{1F4DC}', // 📜 scroll
+    [POI.GARRISON_BUILD]: '\u{1F6A7}', // 🚧 construction sign
+    [POI.GARRISON]: '\u265C'  // ♜ black rook
+};
+
+const POI_COLORS = {
+    [POI.HAVEN]: '#4fc3f7',
+    [POI.VILLAGE]: '#ffb74d',
+    [POI.RUIN]: '#b0bec5',
+    [POI.BREACH]: '#e040fb',
+    [POI.MAW]: '#ff1744',
+    [POI.HUT]: '#b0bec5',
+    [POI.SCROLL]: '#d8c690',
+    [POI.GARRISON_BUILD]: '#ffb74d',
+    [POI.GARRISON]: '#fff'
+};
+
+// Player
+const LEVEL_CAP = 10;
+const SKILL_SAFE_RADIUS = 2;         // non-combat skills need no enemy this close
+const SKILL_SEEK_OFFERS = 3;
+const ENGAGED_MP_DIVISOR = 2;
+const NEAR_DEATH_FRACTION = 0.10;
+const SETTLEMENT_MOVE_COST = 1;
+
+// Huts, villages, shops, loot
+const HUT_GIFT_CHANCE = 0.02;
+const HUT_REST_HP_FRACTION = 0.25;
+const HUT_REST_AE_FRACTION = 0.5;
+const VILLAGE_REST_FRACTION = 0.5;
+const VILLAGE_CROP_CHANCE = 0.25;
+const CROP_GOLD = [1, 3];
+const CROP_HEAL_DIVISOR = 10;        // eating a crop heals maxHP / this
+const SHOP_NEW_ITEM_CHANCE = 0.03;
+const KILL_GOLD = [1, 5];
+const OPPORTUNIST_CHANCE = 0.25;
+const CHAOS_DROP_MUNDANE = [0, 3];
+const CHAOS_DROP_MAGIC_CHANCE = 0.10;
+const RUIN_LOOT_GOLD = [5, 20];
+const BREACH_LOOT_GOLD = [50, 100];
+const GEM_DROP_RADIUS = 5;
+const GEM_SP_SPAN = 100;             // SP owned at which skill gems stop dropping
+
+// Ruins
+const RUIN_CLEAR_RADIUS = 2;
+const RUIN_MIGHT_PER_LEVEL = 10;
+const RUIN_RESTIR_CHANCE = 0.10;
+
+// Restore, sealing, corruption
+const MAW_SCROLL_RADIUS = 3;
+const CORRUPT_DEFENSE = 2;
+const CORRUPT_ATTACK = 3;
+
 const SPRITE_COLS = 5;
 const SPRITE_ROWS = 20;
 const mainSheet = new SpriteSheet('sprites.png', 48, 51);

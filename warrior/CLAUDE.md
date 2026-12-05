@@ -21,7 +21,9 @@ Every file is a classic script listed in `index.html` in dependency order; a top
 ### Module Dependency Graph
 ```
 index.js (orchestrator: rendering, input, UI, save/load, combat math, dialogs)
-  ├─ config.js       (constants, terrain, enemy/equipment/skill/POI defs; uses rando)
+  ├─ config.js       (shared constants (those more than one file reads), terrain, POI and mundane equipment defs; uses rando. A constant only one file reads lives at the top of that file)
+  ├─ skills.js       (`SKILLS` defs, `SKILL_TARGET`, `SKILL_USAGE`, `SKILL_MAX_RANK`, `effectiveSkill`; loaded right after config.js)
+  ├─ magic_items.js  (the random magic item generator: name and effect pools, `rollMagicItem`; loaded after config.js)
   ├─ hex.js          (axial hex math, BFS/Dijkstra, A*, draw helpers; uses HEX_SIZE)
   ├─ rando.js        (Rando: shuffle, choice, int, float, gaussian, bellCurve, weighted, bool; the only caller of `Math.random`)
   ├─ player.js       (Player class: stats, equipment, skills, inventory, toJSON/fromJSON)

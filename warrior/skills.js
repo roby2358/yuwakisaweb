@@ -1,0 +1,264 @@
+'use strict';
+// skills.js — the skill defs (SKILLS), their target and usage kinds, ranks and
+// effectiveSkill. Loaded after config.js.
+
+// ---- Skills ----
+const SKILL_TARGET = {
+    SELF: 'self',
+    MELEE: 'melee',       // must be adjacent
+    MELEE_EXECUTE: 'melee_execute', // adjacent + enemy below 50% HP
+    RANGED: 'ranged',     // pick enemy within range
+    RANGED_AOE: 'ranged_aoe', // pick any visible hex within range (damages area)
+    AOE_SELF: 'aoe_self', // centered on self
+    TELEPORT: 'teleport',  // pick any visible hex in range
+    TELEPORT_REVEALED: 'teleport_revealed', // pick any revealed hex in range
+    WATER_SKIP: 'water_skip', // land->water, water->water, or water->land
+    MOUNTAIN_SKIP: 'mountain_skip' // land->mountain, mountain->mountain, or mountain->land
+};
+
+const SKILL_USAGE = {
+    PRISTINE: 'pristine',       // no enemies within 2, non-shattered hex
+    NON_COMBAT: 'non_combat',   // no enemies within 2
+    ANYTIME: 'anytime'          // no restrictions
+};
+
+const SKILLS = {
+    // ---- Combat skills (anytime) ----
+    restore: {
+        id: 'restore', name: 'Restore', cost: 0, target: SKILL_TARGET.AOE_SELF, usage: SKILL_USAGE.NON_COMBAT,
+        desc: 'Restore shattered terrain and attempt to seal breaches. Gain 1 AE per hex restored.', panelInvoke: true, minLevel: 0
+    },
+    void_strike: {
+        id: 'void_strike', name: 'Void Strike', cost: 1, target: SKILL_TARGET.MELEE, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'melee', scales: ['effectStrength'], tiers: [[5], [6], [8], [9], [10]],
+        desc: 'Melee: weapon + Might + Warding. No counter-attack.', minLevel: 1
+    },
+    sweep: {
+        id: 'sweep', name: 'Sweep', cost: 3, target: SKILL_TARGET.MELEE, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'melee', scales: ['hitCount'], tiers: [[3], [3], [4], [4], [5]],
+        desc: 'Melee: hit the target, then more adjacent enemies. No counter.', minLevel: 2
+    },
+    stun_blow: {
+        id: 'stun_blow', name: 'Stun', cost: 3, target: SKILL_TARGET.MELEE, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'melee', scales: ['effectStrength'], tiers: [[50], [60], [70], [85], [100]],
+        desc: 'Melee strike with a bonus stun chance. No counter.', minLevel: 2
+    },
+    phase_step: {
+        id: 'phase_step', name: 'Phase Step', cost: 1, mpCost: 0, target: SKILL_TARGET.TELEPORT, usage: SKILL_USAGE.ANYTIME,
+        scales: ['range'], tiers: [[2], [3], [4], [5], [6]], desc: 'Teleport to a visible hex nearby.', minLevel: 2
+    },
+    water_skip: {
+        id: 'water_skip', name: 'Water Skip', cost: 3, mpCost: 1, target: SKILL_TARGET.WATER_SKIP, usage: SKILL_USAGE.ANYTIME,
+        core: true, scales: ['range'], tiers: [[4], [4], [5], [5], [6]], desc: 'Skip to a nearby water hex. From water, may skip to water or land.', minLevel: 2
+    },
+    mountain_skip: {
+        id: 'mountain_skip', name: 'Mountain Skip', cost: 3, mpCost: 1, target: SKILL_TARGET.MOUNTAIN_SKIP, usage: SKILL_USAGE.ANYTIME,
+        core: true, scales: ['range'], tiers: [[4], [4], [5], [5], [6]], desc: 'Skip to a nearby mountain hex. From mountain, may skip to mountain or land.', minLevel: 2
+    },
+    sprint: {
+        id: 'sprint', name: 'Sprint', cost: 2, mpCost: 0, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.ANYTIME,
+        scales: ['effectStrength'], tiers: [[1], [2], [4], [6], [8]], desc: 'Gain bonus MP this turn. Once per turn.', minLevel: 2
+    },
+    dodge: {
+        id: 'dodge', name: 'Dodge', cost: 0, mpCost: 'half', target: SKILL_TARGET.SELF, usage: SKILL_USAGE.ANYTIME,
+        scales: ['effectStrength'], tiers: [[20], [30], [40], [50], [60]],
+        desc: 'Spend half your current MP (rounded down) to raise your dodge until your next turn. Once per turn.', minLevel: 2
+    },
+    cosmic_bolt: {
+        id: 'cosmic_bolt', name: 'Cosmic Bolt', cost: 3, target: SKILL_TARGET.RANGED, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'direct', scales: ['baseDamage', 'range'], tiers: [[8, 4], [10, 4], [12, 5], [14, 5], [16, 6]], desc: 'Ranged bolt; damage scales with Warding.', minLevel: 2
+    },
+    shockwave: {
+        id: 'shockwave', name: 'Shockwave', cost: 2, target: SKILL_TARGET.AOE_SELF, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'direct', scales: ['baseDamage', 'range'], tiers: [[4, 2], [6, 2], [8, 2], [10, 3], [12, 3]], desc: 'AoE around you; scales with Might and pushes each enemy back a hex.', minLevel: 2
+    },
+    siphon_strike: {
+        id: 'siphon_strike', name: 'Siphon Strike', cost: 2, target: SKILL_TARGET.MELEE, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'melee', scales: ['effectStrength'], tiers: [[5], [6], [8], [9], [10]],
+        desc: 'Melee: weapon + Might. Heal HP equal to damage dealt. No counter.', minLevel: 2
+    },
+    piercing_shot: {
+        id: 'piercing_shot', name: 'Penetrating Shot', cost: 2, target: SKILL_TARGET.RANGED, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'ranged', range: 4, scales: ['baseDamage'], tiers: [[6], [8], [10], [12], [14]], desc: 'Ranged shot that ignores defense; scales with Reflex.', minLevel: 2
+    },
+    warp_shield: {
+        id: 'warp_shield', name: 'Warp Shield', cost: 5, mpCost: 1, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.ANYTIME,
+        duration: 1, scales: ['effectStrength'], tiers: [[5], [6], [8], [9], [10]],
+        desc: 'Chance to block all enemy damage for one turn.', minLevel: 4
+    },
+    reflect: {
+        id: 'reflect', name: 'Reflect', cost: 3, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.ANYTIME,
+        duration: 1, takePercent: 10, reflectPercent: 90, scales: ['effectStrength'], tiers: [[4], [5], [7], [8], [9]],
+        desc: 'Next enemy turn (melee only): a chance to take 10% (min 1) and reflect 90% (min 1); otherwise you eat full damage.',
+        minLevel: 4
+    },
+    channel: {
+        id: 'channel', name: 'Channel Aether', cost: 0, mpCost: 0, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.ANYTIME,
+        scales: ['effectStrength'], tiers: [[4], [4], [4], [4], [4]], // freeAttune: locked at rank 1, kept flat at 4 HP/AE
+        desc: 'Burn HP for AE, up to filling AE or half current HP. Min 1 AE — blood from a stone.',
+        core: true, panelInvoke: true, freeAttune: true,
+        minLevel: 2
+    },
+    breach_pulse: {
+        id: 'breach_pulse', name: 'Breach Pulse', cost: 3, target: SKILL_TARGET.AOE_SELF, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'direct', scales: ['baseDamage', 'range'], tiers: [[5, 2], [7, 2], [9, 2], [11, 3], [13, 3]], desc: 'AoE around you; scales with Warding.', minLevel: 4
+    },
+    chain_lightning: {
+        id: 'chain_lightning', name: 'Chain Lightning', cost: 3, target: SKILL_TARGET.RANGED, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'direct', range: 3, scales: ['baseDamage', 'hitCount', 'effectStrength'], tiers: [[6, 2, 2], [8, 2, 2], [10, 3, 2], [12, 3, 3], [14, 4, 3]],
+        desc: 'Ranged bolt; chains to nearby enemies for full damage. Scales with Warding.', minLevel: 4
+    },
+    immolate: {
+        id: 'immolate', name: 'Immolate', cost: 1, target: SKILL_TARGET.MELEE, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'melee', scales: ['effectStrength'], tiers: [[6], [8], [10], [12], [14]], desc: 'Melee strike; the target burns next turn. No counter.', minLevel: 4
+    },
+    mending_light: {
+        id: 'mending_light', name: 'Mending Light', cost: 2, mpCost: 1, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.ANYTIME,
+        scales: ['effectStrength'], tiers: [[10], [14], [18], [22], [26]], desc: 'Heal yourself; scales with Vigor. Costs 1 MP.', minLevel: 2
+    },
+    gravity_well: {
+        id: 'gravity_well', name: 'Gravity Well', cost: 3, mpCost: 1, target: SKILL_TARGET.AOE_SELF, usage: SKILL_USAGE.ANYTIME,
+        scales: ['range'], tiers: [[5], [5], [6], [6], [7]], desc: 'Pull nearby enemies one hex closer.', minLevel: 6
+    },
+    sundering_blow: {
+        id: 'sundering_blow', name: 'Shredding Blow', cost: 2, target: SKILL_TARGET.MELEE, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'melee', scales: ['effectStrength'], tiers: [[3], [4], [5], [6], [7]], desc: 'Melee strike that permanently shreds enemy defense. No counter.', minLevel: 6
+    },
+    meteor: {
+        id: 'meteor', name: 'Meteor', cost: 4, target: SKILL_TARGET.RANGED_AOE, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'direct', scales: ['baseDamage', 'range', 'effectStrength'], tiers: [[8, 4, 1], [10, 4, 1], [12, 5, 1], [14, 5, 2], [16, 6, 2]], desc: 'Strike a target hex and all enemies in its blast; scales with Warding.', minLevel: 6
+    },
+    dimensional_rend: {
+        id: 'dimensional_rend', name: 'Dimensional Rend', cost: 0, target: SKILL_TARGET.MELEE, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'melee', scales: ['effectStrength'], tiers: [[5], [8], [10], [12], [15]],
+        desc: 'Melee: weapon + Vigor, drawn from your own HP. No counter.', minLevel: 8
+    },
+    execute: {
+        id: 'execute', name: 'Execute', cost: 3, target: SKILL_TARGET.MELEE_EXECUTE, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'melee', scales: ['effectStrength'], tiers: [[20], [28], [35], [43], [50]],
+        desc: 'Melee: weapon + Might. Only targets enemies below 50% HP.', minLevel: 8
+    },
+    ricochet: {
+        id: 'ricochet', name: 'Ricochet', cost: 3, target: SKILL_TARGET.RANGED, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'ranged', range: 4, baseDamage: 5,
+        scales: ['effectStrength', 'hitCount'], tiers: [[3, 2], [3, 3], [4, 3], [4, 4], [5, 5]],
+        desc: 'Ranged shot that bounces to nearby enemies; scales with Reflex.', minLevel: 8
+    },
+    starfall: {
+        id: 'starfall', name: 'Starfall', cost: 5, target: SKILL_TARGET.AOE_SELF, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'direct', scales: ['baseDamage', 'range'], tiers: [[15, 3], [18, 3], [21, 3], [24, 4], [28, 4]], desc: 'Wide AoE around you; scales heavily with Warding.', minLevel: 10
+    },
+    void_salvo: {
+        id: 'void_salvo', name: 'Void Salvo', cost: 4, target: SKILL_TARGET.RANGED, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'ranged', range: 3, scales: ['baseDamage', 'hitCount'], tiers: [[5, 3], [6, 3], [7, 4], [8, 4], [10, 5]], desc: 'Fire a volley at one target; each shot scales with Reflex.', minLevel: 10
+    },
+    recall: {
+        id: 'recall', name: 'Recall', cost: 5, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.ANYTIME,
+        desc: 'Teleport to nearest haven.', panelInvoke: true, minLevel: 10
+    },
+    // ---- Non-combat skills ----
+    aether_tap: {
+        id: 'aether_tap', name: 'Aether Tap', cost: 0, target: SKILL_TARGET.AOE_SELF, usage: SKILL_USAGE.PRISTINE,
+        scales: ['range', 'effectStrength'], tiers: [[1, 2], [2, 3], [3, 4], [4, 4], [5, 5]],
+        desc: 'Draw Aether from clean land, water, and mountains in range — more clean hexes, more AE.', panelInvoke: true, minLevel: 2
+    },
+    farsight: {
+        id: 'farsight', name: 'Farsight', cost: 2, mpCost: 0, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.NON_COMBAT,
+        scales: ['range'], tiers: [[12], [14], [16], [18], [20]], desc: 'Reveal all hexes around you.', panelInvoke: true, minLevel: 2
+    },
+    prospect: {
+        id: 'prospect', name: 'Prospect', cost: 1, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.PRISTINE,
+        scales: ['range'], tiers: [[8], [9], [10], [11], [12]], desc: 'Reveal nearby gold hexes. 20% chance to discover a gold deposit.', panelInvoke: true, minLevel: 4
+    },
+    salvage: {
+        id: 'salvage', name: 'Salvage', cost: 0, target: SKILL_TARGET.AOE_SELF, usage: SKILL_USAGE.PRISTINE,
+        scales: ['range'], tiers: [[1], [1], [2], [2], [3]], desc: 'Restore nearby shattered hexes and reveal gold.', panelInvoke: true, minLevel: 4
+    },
+    skill_seek: {
+        id: 'skill_seek', name: 'Skill Seek', cost: 3, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.PRISTINE,
+        scales: ['effectStrength'], tiers: [[5], [9], [13], [16], [20]],
+        desc: 'Meditate: a chance to learn a new skill.', panelInvoke: true, minLevel: 6
+    },
+    spirit_walk: {
+        id: 'spirit_walk', name: 'Spirit Walk', cost: 3, target: SKILL_TARGET.TELEPORT_REVEALED, usage: SKILL_USAGE.NON_COMBAT,
+        core: true, scales: ['range'], tiers: [[6], [8], [10], [12], [14]], desc: 'Teleport to any revealed hex nearby.', panelInvoke: true, minLevel: 2
+    },
+    ground_weeps: {
+        id: 'ground_weeps', name: 'Ground Weeps', cost: 4, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.NON_COMBAT,
+        desc: 'Show enemy threat heatmap over entire map. Press Space/click to dismiss.', panelInvoke: true, minLevel: 8
+    },
+    sanctuary: {
+        id: 'sanctuary', name: 'Sanctuary', cost: 0, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.PRISTINE,
+        scales: ['effectStrength'], tiers: [[4], [4], [3], [3], [2]],
+        desc: 'Conjure a fleeting village and rest at once: heal a fraction of HP/AE. Must be non-POI terrain, neither shattered nor distressed.', panelInvoke: true, minLevel: 8
+    },
+    // ---- Special combat skills ----
+    loot: {
+        id: 'loot', name: 'Loot', cost: 0, target: SKILL_TARGET.MELEE, usage: SKILL_USAGE.ANYTIME,
+        scales: ['effectStrength'], tiers: [[8], [14], [19], [25], [30]],
+        desc: "Take gold from an adjacent enemy instead of dealing damage.", minLevel: 2
+    },
+    havens_light: {
+        id: 'havens_light', name: "Haven's Light", cost: 3, target: SKILL_TARGET.AOE_SELF, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'direct', scales: ['baseDamage', 'range'], tiers: [[20, 3], [24, 3], [28, 3], [32, 4], [36, 4]], desc: "Powerful AoE around you. Only usable at a haven or village.", minLevel: 6
+    },
+    // ---- Peaceful skills ----
+    aether_blast: {
+        id: 'aether_blast', name: 'Aether Blast', cost: 2, target: SKILL_TARGET.AOE_SELF, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'direct', aetherPerHit: 3, scales: ['baseDamage', 'range'], tiers: [[3, 2], [4, 2], [5, 2], [6, 3], [7, 3]],
+        desc: 'AoE around you; gain AE per enemy hit.', minLevel: 4
+    },
+    lifedrain_blast: {
+        id: 'lifedrain_blast', name: 'Lifedrain Blast', cost: 2, mpCost: 2, target: SKILL_TARGET.AOE_SELF, usage: SKILL_USAGE.ANYTIME,
+        hpPerHit: 2, scales: ['baseDamage', 'range'], tiers: [[3, 2], [4, 2], [5, 2], [6, 3], [7, 3]],
+        desc: 'AoE around you; heal HP per enemy hit.', minLevel: 4
+    },
+    bountiful_harvest: {
+        id: 'bountiful_harvest', name: 'Bountiful Harvest', cost: 4, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.PRISTINE,
+        scales: ['range'], tiers: [[2], [2], [3], [3], [4]], desc: 'Sprout crops (1-3g each) on nearby healthy hexes.', panelInvoke: true, minLevel: 4
+    },
+    // ---- Shop-only skills (not in random skill pools) ----
+    commune: {
+        id: 'commune', name: 'Commune', cost: 2, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.PRISTINE,
+        shopPrice: 2000, shopOnly: true, scales: ['range'], tiers: [[38], [66], [94], [122], [150]],
+        desc: 'Reveal POI locations within range.', minLevel: 4
+    },
+    respec: {
+        id: 'respec', name: 'Renew', cost: 3, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.PRISTINE,
+        core: true, panelInvoke: true,
+        desc: 'Refund all spent stat points and reallocate them. Requires clean hex, no enemies.', minLevel: 2
+    },
+    retrain: {
+        id: 'retrain', name: 'Retrain', cost: 3, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.PRISTINE,
+        core: true, panelInvoke: true,
+        desc: 'Open the Train panel to reallocate your skill points. Requires clean hex, no enemies.', minLevel: 2
+    },
+    garrison: {
+        id: 'garrison', name: 'Commission Garrison', cost: 0, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.PRISTINE,
+        shopPrice: 1000, goldCost: 1000, shopOnly: true,
+        desc: 'Spend 1000g to commission a garrison on this hex. A haven or village must be in sight.', minLevel: 0
+    },
+    // Picked up only from the scroll the Maw leaves behind. Filtered out of all random/learn pools.
+    return: {
+        id: 'return', name: 'RETURN', cost: 4, mpCost: 0, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.PRISTINE,
+        scrollOnly: true, panelInvoke: true, freeAttune: true,
+        desc: 'End your journey and tally your final score. Requires a peaceful, unshattered hex.', minLevel: 0
+    }
+};
+
+// A tiered skill carries `scales` (the axis field names) and `tiers` (one tuple
+// per rank, 1..SKILL_MAX_RANK). Rank R reads tiers[R-1], whose values are zipped
+// onto the named axes. "Just do it" skills carry neither and never scale.
+const SKILL_MAX_RANK = 5;
+
+// Resolve a skill def to its concrete effect at `rank`. Untiered skills return
+// unchanged (same object, identity preserved). Tiered skills overlay this rank's
+// tuple onto the named axes, leaving all unscaled fields (cost, range fallbacks,
+// aetherPerHit, …) to pass through from the base def.
+function effectiveSkill(skill, rank) {
+    if (!skill || !skill.tiers) return skill;
+    const tuple = skill.tiers[rank - 1];
+    const scaled = {};
+    skill.scales.forEach((axis, i) => { scaled[axis] = tuple[i]; });
+    return { ...skill, ...scaled };
+}

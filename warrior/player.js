@@ -1,5 +1,46 @@
 'use strict';
 
+const RANGER_TERRAIN = [
+    TERRAIN.FOREST, TERRAIN.HILLS, TERRAIN.QUARRY,
+    TERRAIN.SPECIAL_FOREST, TERRAIN.SPECIAL_HILLS,
+    TERRAIN.SHATTERED_FOREST, TERRAIN.DISTRESSED_FOREST,
+    TERRAIN.SHATTERED_HILLS, TERRAIN.DISTRESSED_HILLS,
+    TERRAIN.SHATTERED_QUARRY, TERRAIN.DISTRESSED_QUARRY,
+    TERRAIN.RUINS
+];
+
+// +1 defense in forest (including shattered and distressed)
+const TERRAIN_DEFENSE_BONUS = {
+    [TERRAIN.FOREST]: 1,
+    [TERRAIN.SPECIAL_FOREST]: 1,
+    [TERRAIN.SHATTERED_FOREST]: 1,
+    [TERRAIN.DISTRESSED_FOREST]: 1
+};
+
+// +1 ranged range on hills (including shattered and distressed)
+const TERRAIN_RANGE_BONUS = {
+    [TERRAIN.HILLS]: 1,
+    [TERRAIN.SPECIAL_HILLS]: 1,
+    [TERRAIN.SHATTERED_HILLS]: 1,
+    [TERRAIN.DISTRESSED_HILLS]: 1,
+    [TERRAIN.RUINS]: 1
+};
+
+const BASE_VISION = 6;
+const MAX_DODGE = 90;
+function maxAether(warding) { return 5 + warding * 2; }
+
+const POI_RANGE_BONUS = {
+    [POI.GARRISON]: 2
+};
+
+// Player
+const VIGOR_PER_DEFENSE = 3;         // effective vigor per +1 defense
+const MIGHT_PER_DEFENSE = 5;
+const DODGE_PER_REFLEX = 2;          // dodge % per point of Reflex
+const RANGED_MELEE_DIVISOR = 4;      // a ranged weapon swung in melee deals damage / this
+const STARTING_SP = 5;
+
 class Player {
     constructor(startQ, startR) {
         this.q = startQ;
