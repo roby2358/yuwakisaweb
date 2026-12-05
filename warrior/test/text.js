@@ -1,7 +1,8 @@
 // Checks text.js: every entry has a known kind and a non-empty array of string
 // variants, every variant of an entry uses the same placeholders, the keys are
 // unique, and say() fails fast on a missing key, an unfilled placeholder or an
-// unused var, and that every item special's line fills from the item. Also
+// unused var, that sayVariant() returns the variant asked for, that each quest
+// brief has 20 distinct variants, and that every item special's line fills from the item. Also
 // checks that every say('key') named in index.js / actions.js / enemy_ai.js
 // exists, that every key-shaped literal there and in quests.js is a TEXT key,
 // and that every TEXT key is reachable. Run: node test/text.js
@@ -11,10 +12,10 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { load } = require('./load.js');
-const { TEXT, TEXT_RENDER, say, sayCount, textVarsFrom, itemSpecialText, ALL_EQUIPMENT, rollMagicItem,
+const { TEXT, TEXT_RENDER, say, sayVariant, sayCount, textVarsFrom, itemSpecialText, ALL_EQUIPMENT, rollMagicItem,
     SKILLS, NON_MAGICAL_ITEMS, MELEE_EFFECTS, RANGED_EFFECTS, ARMOR_EFFECTS, PASSIVE_EFFECTS } = load(
     ['rando.js', 'colortheory.js', 'config.js', 'text.js'],
-    ['TEXT', 'TEXT_RENDER', 'say', 'sayCount', 'textVarsFrom', 'itemSpecialText', 'ALL_EQUIPMENT', 'rollMagicItem',
+    ['TEXT', 'TEXT_RENDER', 'say', 'sayVariant', 'sayCount', 'textVarsFrom', 'itemSpecialText', 'ALL_EQUIPMENT', 'rollMagicItem',
         'SKILLS', 'NON_MAGICAL_ITEMS', 'MELEE_EFFECTS', 'RANGED_EFFECTS', 'ARMOR_EFFECTS', 'PASSIVE_EFFECTS']);
 
 const ROOT = path.join(__dirname, '..');
@@ -43,6 +44,37 @@ assert.throws(() => say('log_xp', {}), /needs \{n\}/);
 assert.throws(() => say('log_xp', { n: undefined }), /needs \{n\}/);
 assert.throws(() => say('log_xp', { n: 1, extra: 2 }), /has no \{extra\}/);
 assert.equal(say('log_xp', { n: 5 }), '+5 XP');
+
+// sayVariant takes the caller's pick of variant, wrapped to the entry's count,
+// and fails fast as say() does.
+const FLAVOR_VARIANTS = 20;
+const briefKeys = Object.keys(TEXT).filter(k => k.startsWith('quest_brief_'));
+assert.equal(briefKeys.length, 5, 'a brief for each of the five quests');
+for (const key of briefKeys) {
+    const variants = TEXT[key].variants;
+    assert.equal(variants.length, FLAVOR_VARIANTS, key + ': ' + variants.length + ' variants');
+    assert.equal(new Set(variants).size, FLAVOR_VARIANTS, key + ': a variant is repeated');
+    variants.forEach((v, i) => {
+        assert.equal(sayVariant(key, i, { anchor: 'this haven' }), TEXT_RENDER.narration(v).replace('{anchor}', 'this haven'));
+        assert.equal(sayVariant(key, i + FLAVOR_VARIANTS, { anchor: 'X' }), sayVariant(key, i, { anchor: 'X' }), key + ': the index does not wrap');
+        // The anchor arrives lower-case ("this haven"), so it never opens a sentence.
+        assert.ok(!/(^|[.:?!] )\{anchor\}/.test(v), key + ': {anchor} opens a sentence: ' + v);
+    });
+}
+assert.throws(() => sayVariant('no_such_key', 0, {}), /no entry/);
+assert.throws(() => sayVariant('quest_brief_cleanse', 0, {}), /needs \{anchor\}/);
+assert.throws(() => sayVariant('quest_brief_cleanse', 0, { anchor: 'X', extra: 1 }), /has no \{extra\}/);
+assert.throws(() => sayVariant('quest_brief_cleanse', -1, { anchor: 'X' }), /variant index/);
+assert.throws(() => sayVariant('quest_brief_cleanse', 1.5, { anchor: 'X' }), /variant index/);
+assert.throws(() => sayVariant('quest_brief_cleanse', undefined, { anchor: 'X' }), /variant index/);
+
+// The offer card's lines: an anchor reads "this haven" or "the village to the
+// north-east", and the reward line ends on the magic item when there is one.
+assert.equal(say('quest_anchor_here', { base: say('word_haven', {}) }), 'this haven');
+assert.equal(say('quest_anchor_away', { base: say('word_village', {}), direction: say('dir_ne', {}) }), 'the village to the north-east');
+assert.equal(say('quest_card_here', { base: say('word_haven', {}) }), 'At this haven');
+assert.ok(say('quest_card_rewards_item', { gold: 1, renown: 2, sp: 3 }).endsWith('and a magic item'));
+assert.equal(say('why_quest_locked', { level: 4 }), 'Needs renown level 4.');
 
 assert.throws(() => textVarsFrom('no_such_key', {}), /no entry/);
 assert.equal(JSON.stringify(textVarsFrom('spec_chain', { chainCount: 3, damage: 9 })), '{"chainCount":3}');

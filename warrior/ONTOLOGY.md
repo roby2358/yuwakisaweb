@@ -956,13 +956,14 @@ count in Numbers), 1 magic item.
 first visit to this haven: gainSP(1)
 Rest: hp, aether = max; mp = 0
 Weaponsmith / Magicsmith: shop (Done: mp = 0); Train: Train dialog (Done: mp = 0); Leave: free
+Quests: the quest offer panel (docs/ONTOLOGY.md); opening it, Accept and Done are free
 ```
 
 ### Village visit and Sanctuary [D]
 ```
 village entry: chance(VILLAGE_CROP_CHANCE) a crop (gold in CROP_GOLD) sprouts adjacent
 Rest: heal floor(maxHP × VILLAGE_REST_FRACTION) hp and ae likewise; mp = 0
-Weaponsmith: mundane shop; Leave: free
+Weaponsmith: mundane shop; Quests: the quest offer panel, free; Leave: free
 Sanctuary skill (non-POI hex, not distressed): crop chance on self, rest with fraction 1 / effectStrength
 every rest caps hp and ae at their maximums and logs the amounts
 ```
@@ -1323,8 +1324,8 @@ action is done (`docs/ONTOLOGY.md`, "Checking the goal").
 | cancelTargeting (right-click, Esc, click outside set) | targeting set | targeting = null | |
 | endTurn / hexAction (Space, E, End Turn button) | phase 'player', not over | on a POI hex: re-open its dialog; else end turn | save; enemy phase |
 | dismissOverlay (click, Space, Esc) | threat overlay or world map shown | hides it | |
-| haven: Rest / Weaponsmith / Magicsmith / Train / Leave | on a haven | see Haven visit | Rest: mp = 0 |
-| village: Rest / Weaponsmith / Leave | on a village | see Village visit | Rest: mp = 0 |
+| haven: Rest / Weaponsmith / Magicsmith / Train / Quests / Leave | on a haven | see Haven visit | Rest: mp = 0 |
+| village: Rest / Weaponsmith / Quests / Leave | on a village | see Village visit | Rest: mp = 0 |
 | hut: Learn / Rest / Train / Leave | on a hut; Learn only when a lesson is offered | see Hut visit | Learn, Rest: mp = 0; Leave: free |
 | ruin: Search / Leave / Continue | on a ruin, none within RUIN_CLEAR_RADIUS | see Ruin search | may spawn; mp = 0 |
 | shop: Buy item / Buy skill / Sell / Sell All / Done | shop open, gold ≥ price | see Shops | Done: mp = 0 |
@@ -1379,7 +1380,10 @@ action is done (`docs/ONTOLOGY.md`, "Checking the goal").
   the ctx. `quests.js` does the same through `questCtx`, and writes no log line and opens
   no dialog: its methods return what happened and `index.js` says it.
 - `say()` and `TEXT` are stateless and are called directly. Every player-facing line is a
-  `TEXT` entry; a missing key, unfilled placeholder or unused var throws.
+  `TEXT` entry; a missing key, unfilled placeholder or unused var throws. `sayVariant(key,
+  index, vars)` is `say()` with the variant the caller names, the index wrapped to the
+  entry's variants, for flavor that must read the same each time it is drawn (a quest
+  offer's brief).
 - The UI layer in `index.js` reads and writes game state directly; there is no boundary
   between rules and UI there. [P: observed]
 - Motion is visual only and never blocks input or the turn.

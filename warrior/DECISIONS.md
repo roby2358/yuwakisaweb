@@ -641,6 +641,36 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — The quest offer panel was built: the Quests button, the offer cards and Accept
+
+The fifth piece of the quest system and its first screen (docs/ONTOLOGY.md, Opening the
+offer panel, the openQuests and acceptOffer commands and "What an offer card shows"). The
+haven and village dialogs gained a Quests button before Leave, which opens
+`showQuestsDialog(poi, notice)` in index.js: a wide dialog listing `quests.offersAt(poi)`,
+one card each (`questCardHtml`), or the "nothing on offer" line, with Done. A card shows the
+name and level with Courier's "tight" tag, the brief, the distance and compass direction to
+the anchor or "At this haven", the timeout, the rewards from `questRewards` (ending "and a
+magic item" when the offer carries one), the renown an abandon costs from
+`questAbandonCost`, and an Accept button, disabled with the reason beside it when
+`whyNotAccept` gives one. Accept calls `acceptQuest`; an accepted quest closes the dialog,
+a withdrawn offer draws the panel again with the withdrawn line above the list. Opening,
+Done and Accept leave MP alone. index.js also gained `closeDialog()`, which the dialog
+buttons and the skill choice now share, and `nameKey` on `SETTLEMENTS`. text.js gained
+`sayVariant(key, index, vars)` (say() with the variant the caller names, the index wrapped
+to the entry's variants; `say` and it share `textEntry` and `fillText`), the Quests button
+and title, the eight compass points, the words "haven" and "village", and the card's lines
+(`quest_anchor_`, `quest_card_`, `quest_none_on_offer`). Calls the design left unsaid, all
+proposed: the brief is the variant `offer.wording` names, so a card reads the same on every
+redraw; the direction is the nearest of eight compass points to the pixel angle between the
+two hexes; a locked offer names the level it needs even while another quest is active, so
+the card can show two reasons; the card's timeout is worked out when the card is drawn,
+before setup, and accept measures again after setup. `node test/text.js` checks
+`sayVariant`, that each brief has 20 distinct variants none of which opens a sentence with
+the anchor, and the card's anchor, reward and locked lines; the panel itself has no check.
+A quest can now start in play; it still cannot be abandoned, and the active quest is shown
+nowhere, until the journal is built. The save shape did not change, and SAVE_VERSION stays
+at 10.
+
 ### 2026-12-05 — The quest lifecycle was built: offers worked out, accept, complete, abandon and lapse
 
 The fourth piece of the quest system (docs/ONTOLOGY.md, Opening the offer panel, Working out

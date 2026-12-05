@@ -2,7 +2,8 @@
 // text.js — every line the player reads, in one table keyed by event or label
 // name. Each entry has a kind and an array of variants (even when there is only
 // one); say(key, vars) picks a variant through Rando, styles it by kind and fills
-// its {named} placeholders. A missing key, a placeholder left unfilled, or a var
+// its {named} placeholders; sayVariant(key, index, vars) does the same with the
+// variant the caller names. A missing key, a placeholder left unfilled, or a var
 // the line doesn't use throws: there is no fallback text.
 //
 // Kinds:
@@ -34,6 +35,7 @@ const TEXT = (() => {
         btn_weaponsmith: label('Weaponsmith'),
         btn_magicsmith: label('Magicsmith'),
         btn_train: label('Train'),
+        btn_quests: label('Quests'),
         btn_leave: label('Leave'),
         btn_learn: label('Learn'),
         btn_search: label('Search'),
@@ -762,6 +764,18 @@ const TEXT = (() => {
         word_hex: label('hex'),
         word_hexes: label('hexes'),
 
+        // ---- Compass points and settlement words (the quest offer cards, index.js) ----
+        dir_n: label('north'),
+        dir_ne: label('north-east'),
+        dir_e: label('east'),
+        dir_se: label('south-east'),
+        dir_s: label('south'),
+        dir_sw: label('south-west'),
+        dir_w: label('west'),
+        dir_nw: label('north-west'),
+        word_haven: label('haven'),
+        word_village: label('village'),
+
         // ---- Damage sources: the "{source}: N dmg to X" names ----
         src_melee: label('Melee'),
         src_ranged: label('Ranged'),
@@ -1140,6 +1154,18 @@ const TEXT = (() => {
             'Quick work for quick feet: an urgent parcel to {anchor}, and little time to carry it.',
         ),
         quest_goal_deliver: label('Deliver to {base}'),
+        // The offer panel and its cards (index.js). A brief's {anchor} is one of the two quest_anchor_ lines.
+        title_quests: label('{symbol} Quests'),
+        quest_none_on_offer: label('Nothing is on offer here.'),
+        quest_anchor_here: label('this {base}'),
+        quest_anchor_away: label('the {base} to the {direction}'),
+        quest_card_title: label('{quest} · level {level}'),
+        quest_card_here: label('At this {base}'),
+        quest_card_away: label('{distance} {hexes} {direction}'),
+        quest_card_timeout: label('{turns} turns'),
+        quest_card_rewards: label('Pays {gold}g, +{renown} renown, +{sp} SP'),
+        quest_card_rewards_item: label('Pays {gold}g, +{renown} renown, +{sp} SP and a magic item'),
+        quest_card_abandon: label('Abandoning costs {renown} renown.'),
         // Why an offer cannot be accepted (Quests.whyNotAccept, accept), and the quest log lines (index.js).
         why_quest_not_here: label('Come to the settlement to accept.'),
         why_quest_active: label('A quest is already active.'),
@@ -1171,20 +1197,23 @@ const TEXT_RENDER = {
     speech: s => textParagraphs(textBold(s), p => `<p>"${p}"</p>`),
 };
 
+function textEntry(key) {
+    const entry = TEXT[key];
+    if (!entry) throw new Error(`text: no entry "${key}"`);
+    return entry;
+}
+
 // The vars a line needs, read off source by placeholder name (every variant of
 // an entry uses the same placeholders, so the first variant names them all).
 function textVarsFrom(key, source) {
-    const entry = TEXT[key];
-    if (!entry) throw new Error(`text: no entry "${key}"`);
     const vars = {};
-    for (const m of entry.variants[0].matchAll(TEXT_PLACEHOLDER)) vars[m[1]] = source[m[1]];
+    for (const m of textEntry(key).variants[0].matchAll(TEXT_PLACEHOLDER)) vars[m[1]] = source[m[1]];
     return vars;
 }
 
-function say(key, vars) {
-    const entry = TEXT[key];
-    if (!entry) throw new Error(`text: no entry "${key}"`);
-    const template = TEXT_RENDER[entry.kind](Rando.choice(entry.variants));
+// One variant of an entry, styled by its kind, its placeholders filled from vars.
+function fillText(key, kind, variant, vars) {
+    const template = TEXT_RENDER[kind](variant);
     const used = new Set();
     const out = template.replace(TEXT_PLACEHOLDER, (m, name) => {
         if (vars[name] === undefined) throw new Error(`text: "${key}" needs {${name}}`);
@@ -1195,6 +1224,20 @@ function say(key, vars) {
         if (!used.has(name)) throw new Error(`text: "${key}" has no {${name}}`);
     }
     return out;
+}
+
+function say(key, vars) {
+    const entry = textEntry(key);
+    return fillText(key, entry.kind, Rando.choice(entry.variants), vars);
+}
+
+// say() with the variant chosen by the caller: `index` is any whole number
+// from 0 up (an offer's stored wording), wrapped to the entry's variants. For
+// flavor shown where the page redraws, so the same thing reads the same each time.
+function sayVariant(key, index, vars) {
+    if (!Number.isInteger(index) || index < 0) throw new Error(`text: "${key}" variant index ${index}`);
+    const entry = textEntry(key);
+    return fillText(key, entry.kind, entry.variants[index % entry.variants.length], vars);
 }
 
 // A line chosen by count: keys.many when n > 1, keys.one when n === 1, else

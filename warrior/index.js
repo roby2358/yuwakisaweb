@@ -2443,6 +2443,12 @@ function toggleCollapse() {
 // DIALOGS
 // ================================================================
 
+// Takes the dialog down and hands the turn back to the player.
+function closeDialog() {
+    document.getElementById('dialog-overlay').classList.add('hidden');
+    changePhase('player');
+}
+
 function showDialog(title, bodyHtml, buttons) {
     changePhase('dialog');
     const overlay = document.getElementById('dialog-overlay');
@@ -2457,8 +2463,7 @@ function showDialog(title, bodyHtml, buttons) {
         btn.textContent = label;
         if (cls) btn.className = cls;
         btn.addEventListener('click', () => {
-            overlay.classList.add('hidden');
-            changePhase('player');
+            closeDialog();
             if (action) action();
             render();
             updateHUD();
@@ -2483,8 +2488,8 @@ function showOnceDialog(key, title, bodyHtml, buttons) {
 
 // Per-settlement text and the gold a restored settlement offers, keyed by POI type.
 const SETTLEMENTS = {
-    [POI.HAVEN]:   { titleKey: 'title_haven',   gratitudeKey: 'gratitude_haven',   rewardKey: 'log_reward_haven',   reward: [5, 20] },
-    [POI.VILLAGE]: { titleKey: 'title_village', gratitudeKey: 'gratitude_village', rewardKey: 'log_reward_village', reward: [1, 10] }
+    [POI.HAVEN]:   { titleKey: 'title_haven',   nameKey: 'word_haven',   gratitudeKey: 'gratitude_haven',   rewardKey: 'log_reward_haven',   reward: [5, 20] },
+    [POI.VILLAGE]: { titleKey: 'title_village', nameKey: 'word_village', gratitudeKey: 'gratitude_village', rewardKey: 'log_reward_village', reward: [1, 10] }
 };
 
 function offerSettlementReward(originHexes) {
@@ -2532,6 +2537,7 @@ function showHavenDialog(poi) {
         { label: say('btn_weaponsmith', {}), action: () => showShopDialog(poi, 'weapon') },
         { label: say('btn_magicsmith', {}), action: () => showShopDialog(poi, 'magic') },
         { label: say('btn_train', {}), action: () => showTrainDialog() },
+        { label: say('btn_quests', {}), action: () => showQuestsDialog(poi, '') },
         { label: say('btn_leave', {}) }
     ]);
 }
@@ -2600,8 +2606,95 @@ function showVillageDialog(poi) {
     showVerticalDialog(say(SETTLEMENTS[POI.VILLAGE].titleKey, { symbol: POI_SYMBOLS[POI.VILLAGE] }), say('village_intro', {}), [
         { label: say('btn_rest', {}), cls: 'primary', action: () => { restByFraction(VILLAGE_REST_FRACTION); } },
         { label: say('btn_weaponsmith', {}), action: () => showShopDialog(poi, 'weapon') },
+        { label: say('btn_quests', {}), action: () => showQuestsDialog(poi, '') },
         { label: say('btn_leave', {}) }
     ]);
+}
+
+// ---- Quest offers (docs/ONTOLOGY.md §4 "Opening the offer panel", §7 "What an offer card shows") ----
+
+// The eight compass points as text keys, clockwise from east (screen y grows southward).
+const COMPASS_KEYS = ['dir_e', 'dir_se', 'dir_s', 'dir_sw', 'dir_w', 'dir_nw', 'dir_n', 'dir_ne'];
+function compassDirection(from, to) {
+    const a = hexToPixel(from.q, from.r), b = hexToPixel(to.q, to.r);
+    const octant = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 4));
+    return say(COMPASS_KEYS[(octant + COMPASS_KEYS.length) % COMPASS_KEYS.length], {});
+}
+
+// Where a haven or village lies from the hex `from`: its name ("this haven",
+// "the village to the north-east") and a distance-and-direction line.
+function settlementWhereText(from, poi) {
+    const base = say(SETTLEMENTS[poi.type].nameKey, {});
+    const distance = hexDistance(from.q, from.r, poi.q, poi.r);
+    if (distance === 0) return { name: say('quest_anchor_here', { base }), where: say('quest_card_here', { base }) };
+    const direction = compassDirection(from, poi);
+    const hexes = sayCount(distance, { one: 'word_hex', many: 'word_hexes' }, {});
+    return { name: say('quest_anchor_away', { base, direction }), where: say('quest_card_away', { distance, hexes, direction }) };
+}
+
+// A refusal's line; the locked one names the renown level the offer needs.
+const questRefusalText = (key, offer) => say(key, textVarsFrom(key, { level: offer.level }));
+
+// Name and level, with the def's tag beside it ("tight" on a Courier).
+function questTitleHtml(offer) {
+    const { tagKey } = QUEST_DEFS[offer.questId];
+    const tag = tagKey ? ` <span class="qc-tag">${say(tagKey, {})}</span>` : '';
+    return `<span class="qc-name">${say('quest_card_title', { quest: questName(offer), level: offer.level })}</span>${tag}`;
+}
+
+// What the offer pays, from the function complete() pays by: the amounts at
+// the reward level, with no mark on a windfall and no odds on the item.
+function questRewardsText(offer) {
+    const { gold, renown, sp, magicItem } = questRewards(offer);
+    return say(magicItem ? 'quest_card_rewards_item' : 'quest_card_rewards', { gold, renown, sp });
+}
+
+// One offer of the settlement `poi` as a card; `index` is its place among the
+// settlement's offers. The brief reads as the variant the offer drew for
+// itself (offer.wording), so the card says the same thing each time it is drawn.
+function questCardHtml(poi, offer, index) {
+    const def = QUEST_DEFS[offer.questId];
+    const anchor = settlementWhereText(poi, world.poiById(offer.anchorPoiId));
+    const why = quests.whyNotAccept(poi, offer);
+    // Every reason that holds: a locked offer names the level it needs even while a quest is active.
+    const locked = quests.canAccept(offer.level) ? null : 'why_quest_locked';
+    const reason = [...new Set([why, locked])].filter(Boolean).map(key => questRefusalText(key, offer)).join(' ');
+    return `<div class="quest-card">
+        <div>${questTitleHtml(offer)}</div>
+        <div class="qc-brief">${sayVariant(def.briefKey, offer.wording, { anchor: anchor.name })}</div>
+        <div class="qc-facts">${anchor.where} · ${say('quest_card_timeout', { turns: questTimeout(questCtx, offer, poi) })}</div>
+        <div class="qc-rewards">${questRewardsText(offer)}</div>
+        <div class="qc-abandon">${say('quest_card_abandon', { renown: questAbandonCost(offer) })}</div>
+        <div class="qc-foot"><span class="qc-why">${reason}</span><button data-accept="${index}" ${why ? 'disabled' : ''}>${say('btn_accept', {})}</button></div>
+    </div>`;
+}
+
+// The offers of the settlement the warrior is at, each with an Accept button.
+// Opening it works out the settlement's 'random' slots. `notice` is a line
+// shown above the list ('' for none): a withdrawn offer says so there. Reading
+// the offers and accepting one are free; Done leaves MP alone.
+function showQuestsDialog(poi, notice) {
+    const slots = quests.offersAt(poi);
+    const noticeHtml = notice ? `<div class="quest-notice">${notice}</div>` : '';
+    const listHtml = slots.length === 0
+        ? `<div class="quest-none">${say('quest_none_on_offer', {})}</div>`
+        : '<div class="shop-scroll">' + slots.map((slot, i) => questCardHtml(poi, slot.offer, i)).join('') + '</div>';
+    const body = noticeHtml + listHtml;
+    showDialog(say('title_quests', { symbol: POI_SYMBOLS[poi.type] }), body, [{ label: say('btn_done', {}) }]);
+    document.getElementById('dialog-box').classList.add('dialog-wide');
+
+    document.getElementById('dialog-body').querySelectorAll('button[data-accept]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const slot = slots[parseInt(btn.dataset.accept)];
+            const offer = slot.offer;
+            const result = acceptQuest(poi, slot);
+            // Refused: the offer was withdrawn (accept rolled its slot), so the list is drawn again.
+            if (!result.accepted) { showQuestsDialog(poi, questRefusalText(result.why, offer)); return; }
+            closeDialog();
+            render();
+            checkEndTurn();
+        });
+    });
 }
 
 // Sanctuary skill: rest in place in one cast — heal half HP/AE, roll the usual
@@ -3242,8 +3335,7 @@ function showSkillChoiceDialog() {
         el.addEventListener('click', () => {
             const skillId = el.dataset.skill;
             learnSkill(skillId);
-            document.getElementById('dialog-overlay').classList.add('hidden');
-            changePhase('player');
+            closeDialog();
             logCombat(say('log_learned', { skill: SKILLS[skillId].name }), 'log-info');
             render();
             updateHUD();
