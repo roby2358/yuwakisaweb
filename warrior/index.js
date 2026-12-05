@@ -2212,10 +2212,10 @@ function trainInfoHtml(skillId) {
     }
     const def = SKILLS[skillId];
     const active = state.player.activeSkills.has(skillId);
-    const state = !active ? say('train_state_latent', {}) : (def.tiers ? rankInsignia(state.player.rankOf(skillId)) : say('train_state_trained', {}));
+    const stateLabel = !active ? say('train_state_latent', {}) : (def.tiers ? rankInsignia(state.player.rankOf(skillId)) : say('train_state_trained', {}));
     const summary = skillSummaryHtml(skillId);
     const vals = summary ? `<div class="ti-vals">${summary}</div>` : '';
-    return `<div><span class="ti-name">${def.name}</span> <span style="color:#888">${state}</span></div>`
+    return `<div><span class="ti-name">${def.name}</span> <span style="color:#888">${stateLabel}</span></div>`
         + `<div class="ti-desc">${def.desc}</div>${vals}`;
 }
 
