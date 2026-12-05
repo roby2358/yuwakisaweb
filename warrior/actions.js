@@ -411,8 +411,11 @@ class Strike {
     // Override per subclass: push affix-driven secondaries onto entries.
     appendWeaponAffixes(entries) {}
 
-    // Override per subclass: whether this strike bypasses enemy defense.
-    ignoreDefense() { return false; }
+    // Whether this strike bypasses enemy defense: a skill that says so, or a matching weapon with the
+    // ignore_defense affix (melee and ranged alike).
+    ignoreDefense() {
+        return Boolean(this.options.bypassDefense) || (this.matched && this.wep.special === 'ignore_defense');
+    }
 
     applyEntry(entry) {
         if (this.hitTargets.has(entry.target)) return;
@@ -503,7 +506,7 @@ class WeaponStrike extends Strike {
 }
 
 // Ranged weapon strike: chain/reverberate, splash, piercing line, double/
-// triple_shot, sniper at max range, ignore_defense (skill or affix). Sniper
+// triple_shot, sniper at max range. Sniper
 // adds to primary damage during setup so it rides on every entry's dmg.
 class RangedStrike extends Strike {
     weaponMatches() { return !!(this.wep && weaponIsRanged(this.wep)); }
@@ -517,10 +520,6 @@ class RangedStrike extends Strike {
             logCombat(say('log_sniper', { n: this.wep.sniperBonus }), 'log-info');
         }
         this.dmg = dmg;
-    }
-
-    ignoreDefense() {
-        return Boolean(this.options.bypassDefense) || (this.matched && this.wep.special === 'ignore_defense');
     }
 
     weaponPrimaryHitCount() {
