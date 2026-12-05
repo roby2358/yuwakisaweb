@@ -167,19 +167,13 @@ function specialPrizeHex(hex) {
 }
 
 // ---- Game state ----
-let world = null;           // GameWorld instance
-let player = null;          // { q, r, stats, hp, aether, xp, level, gold, equipment, skills, inventory, statPoints, ... }
-let em = null;              // EnemyManager instance
+let state = new GameState();   // the run: world, player, enemies, quests, turn (game_state.js); replaced on a new game or a load
 let selected = false;
 let reachable = null;       // Map<string, cost>
 let attackable = null;      // Set<string> — enemy hexes within melee reach
-let turn = 1;
 let phase = 'player';       // 'player' | 'enemy' | 'animating' | 'dialog'
 function changePhase(p) { phase = p; hud.refreshOpenPanels(); }
-let gameOver = false;
-function isPlayerTurn() { return phase === 'player' && !gameOver; }
-let gameWon = false;
-let victory = new Victory();
+function isPlayerTurn() { return phase === 'player' && !state.gameOver; }
 const sound = new Sound();
 let endTurnResolve = null;  // promise resolver for game loop
 let gameGeneration = 0;     // incremented on new game to stop old loops
@@ -187,9 +181,6 @@ let targeting = null;       // { skill, validHexes: Set } or null
 let hoveredHex = null;
 let threatOverlay = null;   // Map<string, number> or null — threat heatmap for Ground Weeps
 let showingWorldMap = false;
-let combatAlerted = false;  // set when player attacks; nearby enemies ignore forest stealth
-let skillLibrary = new SkillLibrary();  // authority for skill discovery/partition this run
-let quests = null;          // Quests instance: renown, offer slots, the active quest
 
 // Turn timing metrics (session-only, rolling window of last 1000 turns).
 const TURN_METRICS_CAP = 1000;
@@ -203,7 +194,7 @@ function recordTurnTime() {
     turnStartTime = null;
     turnTimesAll.push(elapsed);
     if (turnTimesAll.length > TURN_METRICS_CAP) turnTimesAll.shift();
-    if (world && !world.poiAt(player.q, player.r)) {
+    if (state.world && !state.world.poiAt(state.player.q, state.player.r)) {
         turnTimesNonPoi.push(elapsed);
         if (turnTimesNonPoi.length > TURN_METRICS_CAP) turnTimesNonPoi.shift();
     }
@@ -226,10 +217,10 @@ function turnTimeStats(arr) {
 // via getters so that loadGame()/initGame() reassignments of player/world/em/
 // victory don't strand stale references inside the actions.
 const actionCtx = {
-    get player() { return player; },
-    get world() { return world; },
-    get em() { return em; },
-    get victory() { return victory; },
+    get player() { return state.player; },
+    get world() { return state.world; },
+    get em() { return state.em; },
+    get victory() { return state.victory; },
     get sound() { return sound; },
     get reachable() { return reachable; },
     // combat callbacks
@@ -260,27 +251,27 @@ const actionCtx = {
     playerMoveCost: (h) => playerMoveCost(h),
     playerTerrain: () => playerTerrain(),
     // module-state setters
-    setCombatAlerted: (v) => { combatAlerted = v; },
+    setCombatAlerted: (v) => { state.combatAlerted = v; },
     setThreatOverlay: (v) => { threatOverlay = v; },
 };
 
 // ---- Quest context: what quests.js sees of the game ----
 const questCtx = {
-    get world() { return world; },
-    get em() { return em; },
-    get player() { return player; },
-    get victory() { return victory; },
-    get turn() { return turn; },
+    get world() { return state.world; },
+    get em() { return state.em; },
+    get player() { return state.player; },
+    get victory() { return state.victory; },
+    get turn() { return state.turn; },
     // hexKey -> the warrior's movement cost over the best walking route from `from`, enemies ignored; no entry where there is none.
-    pathCosts: (from) => bfsHexes(from, world.hexes, playerMoveCost, Infinity),
+    pathCosts: (from) => bfsHexes(from, state.world.hexes, playerMoveCost, Infinity),
 };
 
 // ---- Quest views context: what quest_views.js sees of the game ----
 const questViewCtx = {
-    get quests() { return quests; },
-    get world() { return world; },
-    get player() { return player; },
-    get turn() { return turn; },
+    get quests() { return state.quests; },
+    get world() { return state.world; },
+    get player() { return state.player; },
+    get turn() { return state.turn; },
     questCtx,
     showDialog: (title, bodyHtml, buttons) => showDialog(title, bodyHtml, buttons),
     closeDialog: () => closeDialog(),
@@ -296,10 +287,10 @@ const questViews = new QuestViews(questViewCtx);
 
 // What hud.js reads of the game: live state through getters, the rest as index.js's own helpers.
 const hudCtx = {
-    get player() { return player; },
-    get world() { return world; },
-    get em() { return em; },
-    get turn() { return turn; },
+    get player() { return state.player; },
+    get world() { return state.world; },
+    get em() { return state.em; },
+    get turn() { return state.turn; },
     get hoveredHex() { return hoveredHex; },
     get targeting() { return targeting; },
     levelCap: LEVEL_CAP,
@@ -314,14 +305,14 @@ const hud = new Hud(hudCtx);
 
 // ---- Enemy AI context: see enemy_ai.js header for the contract ----
 const enemyAiCtx = {
-    get player() { return player; },
-    get world() { return world; },
-    get em() { return em; },
-    get victory() { return victory; },
+    get player() { return state.player; },
+    get world() { return state.world; },
+    get em() { return state.em; },
+    get victory() { return state.victory; },
     get sound() { return sound; },
     // predicates
-    combatAlerted: () => combatAlerted,
-    isGameOver: () => gameOver,
+    combatAlerted: () => state.combatAlerted,
+    isGameOver: () => state.gameOver,
     playerInForest: () => playerInForest(),
     playerTerrain: () => playerTerrain(),
     // combat math (still owned by index.js)
@@ -362,10 +353,10 @@ window.addEventListener('resize', resize);
 function hexToScreen(q, r) { const p = hexToPixel(q, r); return { x: p.x + panX, y: p.y + panY }; }
 function screenToHex(sx, sy) { return pixelToHex(sx - panX, sy - panY); }
 
-function playerTerrain() { return world.getHex(player.q, player.r)?.terrain; }
+function playerTerrain() { return state.world.getHex(state.player.q, state.player.r)?.terrain; }
 function playerInForest() { const t = playerTerrain(); return t === TERRAIN.FOREST || t === TERRAIN.DISTRESSED_FOREST; }
-function playerPoiDefense() { const poi = world.poiAt(player.q, player.r); return poi ? (POI_DEFENSE_BONUS[poi.type] || 0) : 0; }
-function playerDefense() { return player.defense(playerTerrain()) + playerPoiDefense(); }
+function playerPoiDefense() { const poi = state.world.poiAt(state.player.q, state.player.r); return poi ? (POI_DEFENSE_BONUS[poi.type] || 0) : 0; }
+function playerDefense() { return state.player.defense(playerTerrain()) + playerPoiDefense(); }
 
 // ---- Drawing helpers ----
 function roundRect(ctx, x, y, w, h, r) {
@@ -527,7 +518,7 @@ function sampleGain(entity, stat, sinceFrame) {
 function floatGain(entity, stat) {
     const rise = sampleGain(entity, stat, fx.frame - 1);
     if (rise === 0) return;
-    if (entity === player && totallingTurnGains) turnGains[stat] += rise;
+    if (entity === state.player && totallingTurnGains) turnGains[stat] += rise;
     else spawnFloat(entity.q, entity.r, '+' + rise, GAIN_FLOATS[stat].color);
 }
 function resetTurnGains() {
@@ -538,8 +529,8 @@ function resetTurnGains() {
 function floatTurnGains() {
     totallingTurnGains = false;
     for (const stat in turnGains) {
-        turnGains[stat] += sampleGain(player, stat, fx.frame);
-        if (turnGains[stat] > 0) spawnFloat(player.q, player.r, '+' + turnGains[stat], GAIN_FLOATS[stat].color);
+        turnGains[stat] += sampleGain(state.player, stat, fx.frame);
+        if (turnGains[stat] > 0) spawnFloat(state.player.q, state.player.r, '+' + turnGains[stat], GAIN_FLOATS[stat].color);
     }
     resetTurnGains();
     kickAnim();
@@ -633,7 +624,7 @@ function drawAttackIcons() {
         return;
     }
     if (selected && attackable) {
-        const wep = player.weapon();
+        const wep = state.player.weapon();
         const iconFn = weaponIsRanged(wep) ? drawCrosshair : drawSword;
         drawIconOnHexes(iconFn, attackable);
     }
@@ -699,21 +690,21 @@ function drawCounter(cx, cy, color, label, hpPct, labelColor, stats, sprite, spr
 // ================================================================
 
 function refreshVision() {
-    const hasCompass = !!player.equipped('reveal_maw');
-    const unraveler = em && em.enemies.find(e => e.type === ENEMY_TYPE.UNRAVELER);
+    const hasCompass = !!state.player.equipped('reveal_maw');
+    const unraveler = state.em && state.em.enemies.find(e => e.type === ENEMY_TYPE.UNRAVELER);
     // Compass reveals the Maw plus every chaos unit and its adjacent hexes
-    world.updateVision(player.q, player.r, player.vision(), hasCompass);
-    if (hasCompass && em) {
-        for (const enemy of em.enemies) {
-            if (!em.getDef(enemy.type)?.chaosSpawned) continue;
+    state.world.updateVision(state.player.q, state.player.r, state.player.vision(), hasCompass);
+    if (hasCompass && state.em) {
+        for (const enemy of state.em.enemies) {
+            if (!state.em.getDef(enemy.type)?.chaosSpawned) continue;
             for (const h of hexesInRange(enemy.q, enemy.r, 1)) {
                 const key = hexKey(h.q, h.r);
-                if (world.hexes.has(key)) { world.revealed.add(key); world.visible.add(key); }
+                if (state.world.hexes.has(key)) { state.world.revealed.add(key); state.world.visible.add(key); }
             }
         }
     }
     // First-sight intro for the Unraveler
-    if (unraveler && world.visible.has(hexKey(unraveler.q, unraveler.r))) {
+    if (unraveler && state.world.visible.has(hexKey(unraveler.q, unraveler.r))) {
         showOnceDialog('unravelerSighted', say('title_unraveler', {}),
             say('unraveler_sighted', {}),
             [{ label: say('btn_steady', {}), cls: 'btn-primary' }]);
@@ -726,7 +717,7 @@ function refreshVision() {
 
 function enemyOnCorruptedTerrain(enemy, def) {
     if (!def.chaosSpawned) return false;
-    const hex = world.getHex(enemy.q, enemy.r);
+    const hex = state.world.getHex(enemy.q, enemy.r);
     return hex && (UNSHATTERED_VERSION[hex.terrain] !== undefined || UNDISTRESSED_VERSION[hex.terrain] !== undefined);
 }
 
@@ -755,13 +746,13 @@ function enemyRangedAttack(enemy, def) {
 }
 
 function dealDamageToEnemy(enemy, damage, source, opts) {
-    const def = em.getDef(enemy.type);
+    const def = state.em.getDef(enemy.type);
     const rolled = Rando.bellCurve(damage);
     let eDef = opts.ignoreDefense ? 0 : enemyDefense(enemy, def);
     if (opts.pierceAmount) eDef = Math.max(0, eDef - opts.pierceAmount);
     const dealt = Math.max(1, rolled - eDef);
     enemy.hp -= dealt;
-    victory.damageDealt += dealt;
+    state.victory.damageDealt += dealt;
     hud.log(say('log_dmg_to_enemy', { source, dmg: dealt, name: def.name }), 'log-dmg');
     sound.hitEnemy();
     spawnDamageFloat(enemy.q, enemy.r, dealt, FLOAT_COLOR_ENEMY);
@@ -783,7 +774,7 @@ function rollPlayerStun(enemy, rolledDmg, bucket, bonusPct) {
     const divisor = bucket === 'primary' ? STUN_DIVISOR_PRIMARY : STUN_DIVISOR_OTHER;
     let pct = rolledDmg / divisor * 100;
     if (bucket === 'primary') {
-        const wep = player.weapon();
+        const wep = state.player.weapon();
         if (wep && wep.special === 'stun') pct += wep.stunBonus;
     }
     pct += bonusPct;
@@ -797,29 +788,29 @@ function rollPlayerStun(enemy, rolledDmg, bucket, bonusPct) {
 }
 
 function dealDamageToPlayer(damage, source, opts) {
-    if (opts.isRanged && player.equipped('ranged_immune')) {
+    if (opts.isRanged && state.player.equipped('ranged_immune')) {
         hud.log(say('log_ranged_negated', {}), 'log-info');
         return { dealt: 0, avoided: true };
     }
-    if (player.warpShieldTurns > 0) {
-        const ws = effectiveSkill(SKILLS.warp_shield, player.rankOf('warp_shield'));
+    if (state.player.warpShieldTurns > 0) {
+        const ws = effectiveSkill(SKILLS.warp_shield, state.player.rankOf('warp_shield'));
         if (Rando.bool(ws.effectStrength / 10)) {
             hud.log(say('log_warp_absorbed', {}), 'log-info');
             return { dealt: 0, avoided: true };
         }
         hud.log(say('log_warp_flickers', {}), 'log-info');
     }
-    if (Rando.bool(player.dodge() / 100)) {
+    if (Rando.bool(state.player.dodge() / 100)) {
         hud.log(say('log_dodged', {}), 'log-info');
         return { dealt: 0, avoided: true };
     }
     const rolled = Rando.bellCurve(damage);
     let defense = playerDefense();
-    if (opts.isRanged) defense += player.sumEquipped('ranged_defense', 'rangedDefenseBonus');
+    if (opts.isRanged) defense += state.player.sumEquipped('ranged_defense', 'rangedDefenseBonus');
     let dealt = Math.max(1, rolled - defense);
     let reflected = 0;
-    if (player.reflectTurns > 0 && opts.attacker && !opts.isRanged) {
-        const r = effectiveSkill(SKILLS.reflect, player.rankOf('reflect'));
+    if (state.player.reflectTurns > 0 && opts.attacker && !opts.isRanged) {
+        const r = effectiveSkill(SKILLS.reflect, state.player.rankOf('reflect'));
         if (Rando.bool(r.effectStrength / 10)) {
             reflected = Math.max(1, Math.round(dealt * r.reflectPercent / 100));
             dealt = Math.max(1, Math.round(dealt * r.takePercent / 100));
@@ -827,57 +818,57 @@ function dealDamageToPlayer(damage, source, opts) {
             hud.log(say('log_reflect_fails', {}), 'log-info');
         }
     }
-    player.hp -= dealt;
-    victory.damageTaken += dealt;
+    state.player.hp -= dealt;
+    state.victory.damageTaken += dealt;
     hud.log(say('log_dmg_to_you', { source, dmg: dealt }), 'log-dmg');
     sound.hitPlayer();
-    spawnDamageFloat(player.q, player.r, dealt, FLOAT_COLOR_PLAYER);
-    spawnHitFlash(player.q, player.r);
+    spawnDamageFloat(state.player.q, state.player.r, dealt, FLOAT_COLOR_PLAYER);
+    spawnHitFlash(state.player.q, state.player.r);
     if (reflected > 0) {
         opts.attacker.hp -= reflected;
-        hud.log(say('log_reflect_hit', { dmg: reflected, name: em.getDef(opts.attacker.type).name }), 'log-dmg');
+        hud.log(say('log_reflect_hit', { dmg: reflected, name: state.em.getDef(opts.attacker.type).name }), 'log-dmg');
         sound.hitEnemy();
         if (opts.attacker.hp <= 0) killEnemy(opts.attacker, {});
     }
 
     if (opts.attacker && !opts.isRanged && opts.attacker.hp > 0) {
-        const thornsItem = player.equipped('thorns');
+        const thornsItem = state.player.equipped('thorns');
         if (thornsItem) {
             const thornDmg = Math.round(dealt * thornsItem.thornsPercent / 100);
             opts.attacker.hp -= thornDmg;
-            hud.log(say('log_thorns', { dmg: thornDmg, name: em.getDef(opts.attacker.type).name }), 'log-dmg');
+            hud.log(say('log_thorns', { dmg: thornDmg, name: state.em.getDef(opts.attacker.type).name }), 'log-dmg');
             sound.hitEnemy();
             if (opts.attacker.hp <= 0) killEnemy(opts.attacker, {});
         }
-        const burnAura = player.equipped('burning_aura');
+        const burnAura = state.player.equipped('burning_aura');
         if (burnAura) {
-            for (const n of hexNeighbors(player.q, player.r)) {
-                const adj = em.enemies.find(e => e.q === n.q && e.r === n.r);
+            for (const n of hexNeighbors(state.player.q, state.player.r)) {
+                const adj = state.em.enemies.find(e => e.q === n.q && e.r === n.r);
                 if (adj) {
                     adj.burnDamage = (adj.burnDamage || 0) + burnAura.burnAuraDamage;
-                    hud.log(say('log_burning_aura', { name: em.getDef(adj.type).name }), 'log-dmg');
+                    hud.log(say('log_burning_aura', { name: state.em.getDef(adj.type).name }), 'log-dmg');
                 }
             }
         }
     }
-    if (player.hp <= 0) { player.hp = 0; endGame(false); }
+    if (state.player.hp <= 0) { state.player.hp = 0; endGame(false); }
     return { dealt, avoided: false };
 }
 
 function killEnemy(enemy, opts) {
-    const def = em.getDef(enemy.type);
-    em.remove(enemy);
+    const def = state.em.getDef(enemy.type);
+    state.em.remove(enemy);
     // Unraveler hunt: first kill respawns it in place of a random chaos unit
     if (enemy.type === ENEMY_TYPE.UNRAVELER) {
-        const chaosTargets = em.enemies.filter(e => em.getDef(e.type)?.chaosSpawned);
+        const chaosTargets = state.em.enemies.filter(e => state.em.getDef(e.type)?.chaosSpawned);
         if (chaosTargets.length > 0) {
             const target = Rando.choice(chaosTargets);
             const tq = target.q, tr = target.r;
-            em.remove(target);
-            const respawned = em.spawn(ENEMY_TYPE.UNRAVELER, tq, tr, tq, tr);
+            state.em.remove(target);
+            const respawned = state.em.spawn(ENEMY_TYPE.UNRAVELER, tq, tr, tq, tr);
             if (respawned) {
                 respawned.noSpawn = true;
-                const maw = world.pois.find(p => p.type === POI.MAW);
+                const maw = state.world.pois.find(p => p.type === POI.MAW);
                 if (maw) maw.guardianId = respawned.id;
                 hud.log(say('log_unraveler_reforms', {}), 'log-dmg');
             }
@@ -889,41 +880,41 @@ function killEnemy(enemy, opts) {
         showDialog(say('title_unraveler_vanquished', {}), say('unraveler_vanquished', {}), [{ label: say('btn_ok', {}), cls: 'btn-primary' }]);
         sound.victory(2);
     }
-    victory.enemiesDefeated++;
+    state.victory.enemiesDefeated++;
     if (enemy.type === ENEMY_TYPE.BREACH_GUARDIAN) {
-        victory.guardiansDefeated++;
+        state.victory.guardiansDefeated++;
         sound.victory();
     } else if (enemy.type !== ENEMY_TYPE.UNRAVELER) {
         sound.killEnemy();
     }
-    if (opts.byGarrison) victory.garrisonKills++;
+    if (opts.byGarrison) state.victory.garrisonKills++;
     const goldGain = Rando.int(...KILL_GOLD) + (def.gold || 0);
-    player.gold += goldGain;
-    victory.goldCollected += goldGain;
+    state.player.gold += goldGain;
+    state.victory.goldCollected += goldGain;
     hud.log(say('log_defeated', { name: def.name }), 'log-info');
     hud.log(say('log_gold', { gold: goldGain }), 'log-gold');
     if (def.chaosSpawned) {
-        player.aether = Math.min(player.maxAether(), player.aether + 1);
+        state.player.aether = Math.min(state.player.maxAether(), state.player.aether + 1);
         hud.log(say('log_one_ae', {}), 'log-info');
     }
     // Heal on kill
-    const healKill = player.equipped('heal_on_kill');
+    const healKill = state.player.equipped('heal_on_kill');
     if (healKill) {
-        player.hp = Math.min(player.maxHP(), player.hp + healKill.healOnKill);
+        state.player.hp = Math.min(state.player.maxHP(), state.player.hp + healKill.healOnKill);
         hud.log(say('log_heal_on_kill', { n: healKill.healOnKill }), 'log-heal');
     }
     gainXP(def.xp);
     // Soul Harvest: bonus XP on kill
-    const soulXP = player.sumEquipped('soul_harvest', 'soulHarvestXP');
+    const soulXP = state.player.sumEquipped('soul_harvest', 'soulHarvestXP');
     if (soulXP) {
         gainXP(soulXP);
         hud.log(say('log_soul_harvest', { n: soulXP }), 'log-xp');
     }
     // Opportunist: chance for bonus gold on kill
-    if (player.equipped('opportunist') && Rando.bool(OPPORTUNIST_CHANCE)) {
+    if (state.player.equipped('opportunist') && Rando.bool(OPPORTUNIST_CHANCE)) {
         const bonusGold = Rando.int(3, 8);
-        player.gold += bonusGold;
-        victory.goldCollected += bonusGold;
+        state.player.gold += bonusGold;
+        state.victory.goldCollected += bonusGold;
         hud.log(say('log_opportunist', { gold: bonusGold }), 'log-gold');
     }
 
@@ -939,18 +930,18 @@ function killEnemy(enemy, opts) {
     if (enemy.type === ENEMY_TYPE.BREACH_CRAWLER || enemy.type === ENEMY_TYPE.BREACH_GUARDIAN) {
         const nmDrops = rollNonMagicalDrops(...CHAOS_DROP_MUNDANE);
         for (const item of nmDrops) {
-            player.inventory.push(item.id);
+            state.player.inventory.push(item.id);
             hud.log(say('found_item', { item: item.name }), 'log-gold');
         }
         if (Rando.bool(CHAOS_DROP_MAGIC_CHANCE)) {
             const magicalDrop = MagicItems.roll();
-            player.inventory.push(magicalDrop.id);
+            state.player.inventory.push(magicalDrop.id);
             hud.log(say('found_magic_item', { item: magicalDrop.name }), 'log-gold');
         }
     }
 
     // Check if breach can be closed
-    for (const poi of world.pois) {
+    for (const poi of state.world.pois) {
         if ((poi.type === POI.BREACH || poi.type === POI.MAW) && poi.guardianId === enemy.id) {
             poi.guardianDefeated = true;
             hud.log(say('log_guardian_falls', {}), 'log-info');
@@ -967,10 +958,10 @@ function guessSlot(item) {
 }
 
 function playerHasItem(id) {
-    return player.inventory.includes(id) ||
-        player.equipment.weapon === id ||
-        player.equipment.armor === id ||
-        player.equipment.artifact === id;
+    return state.player.inventory.includes(id) ||
+        state.player.equipment.weapon === id ||
+        state.player.equipment.armor === id ||
+        state.player.equipment.artifact === id;
 }
 
 function rollNonMagicalDrops(min, max) {
@@ -984,20 +975,20 @@ function rollNonMagicalDrops(min, max) {
 // plus gold in [goldMin, goldMax]. Mutates player + victory; returns dialog data.
 function rollPoiLoot(goldMin, goldMax) {
     const goldFound = Rando.int(goldMin, goldMax);
-    player.gold += goldFound;
-    victory.goldCollected += goldFound;
+    state.player.gold += goldFound;
+    state.victory.goldCollected += goldFound;
 
     const items = [];
     const available = NON_MAGICAL_ITEMS.filter(i => !playerHasItem(i.id));
     Rando.shuffle(available);
     const nonMagicalCount = Math.min(Rando.int(1, 3), available.length);
     for (let i = 0; i < nonMagicalCount; i++) {
-        player.inventory.push(available[i].id);
+        state.player.inventory.push(available[i].id);
         items.push({ name: available[i].name, magical: false });
     }
 
     const magicalDrop = MagicItems.roll();
-    player.inventory.push(magicalDrop.id);
+    state.player.inventory.push(magicalDrop.id);
     items.push({ name: magicalDrop.name, magical: true });
 
     return { goldFound, items };
@@ -1015,7 +1006,7 @@ function formatLootHtml(introHtml, loot) {
 }
 
 function refreshSelectionAfterAction() {
-    if (player.mp > 0) computeReachable();
+    if (state.player.mp > 0) computeReachable();
     else deselectPlayer();
 }
 
@@ -1031,19 +1022,19 @@ function rangedAttack(targetQ, targetR) {
 }
 
 function gainXP(amount) {
-    player.xp += amount;
+    state.player.xp += amount;
     hud.log(say('log_xp', { n: amount }), 'log-xp');
-    const needed = xpForLevel(player.level + 1);
-    if (player.xp >= needed && player.level < LEVEL_CAP) {
-        player.level++;
-        player.xp -= needed;
-        player.hp = player.maxHP();
-        player.aether = player.maxAether();
-        player.statPoints += STAT_POINTS_PER_LEVEL;
-        hud.log(say('log_level_up', { level: player.level }), 'log-info');
+    const needed = xpForLevel(state.player.level + 1);
+    if (state.player.xp >= needed && state.player.level < LEVEL_CAP) {
+        state.player.level++;
+        state.player.xp -= needed;
+        state.player.hp = state.player.maxHP();
+        state.player.aether = state.player.maxAether();
+        state.player.statPoints += STAT_POINTS_PER_LEVEL;
+        hud.log(say('log_level_up', { level: state.player.level }), 'log-info');
         // Skills come only from places and actions; levelling grants a Skill Point.
         const spGained = 1;
-        player.gainSP(spGained);
+        state.player.gainSP(spGained);
         hud.log(say('log_skill_point', { n: spGained }), 'log-info');
         // Show level-up dialog after a short delay
         setTimeout(() => showLevelUpDialog(spGained), 300);
@@ -1059,16 +1050,16 @@ function gainXP(amount) {
 // terrain!") to display in tooltips and disable buttons. Skill handlers
 // themselves don't call this — they trust the caller has filtered.
 function checkSkillUsage(skill) {
-    if (skill.id === 'phase_step' && player.phaseStepUsedThisTurn) return say('why_phase_step_used', {});
-    if (skill.id === 'sprint' && player.sprintUsedThisTurn) return say('why_sprint_used', {});
-    if (skill.id === 'dodge' && player.dodgeSkillBonus > 0) return say('why_dodge_active', {});
-    if (skill.id === 'dimensional_rend' && player.hp <= 1) return say('why_rend_hp', {});
+    if (skill.id === 'phase_step' && state.player.phaseStepUsedThisTurn) return say('why_phase_step_used', {});
+    if (skill.id === 'sprint' && state.player.sprintUsedThisTurn) return say('why_sprint_used', {});
+    if (skill.id === 'dodge' && state.player.dodgeSkillBonus > 0) return say('why_dodge_active', {});
+    if (skill.id === 'dimensional_rend' && state.player.hp <= 1) return say('why_rend_hp', {});
     const usage = skill.usage || SKILL_USAGE.ANYTIME;
     if (usage === SKILL_USAGE.ANYTIME) return null;
-    const nearbyEnemy = em.enemies.some(e => hexDistance(player.q, player.r, e.q, e.r) <= SKILL_SAFE_RADIUS);
+    const nearbyEnemy = state.em.enemies.some(e => hexDistance(state.player.q, state.player.r, e.q, e.r) <= SKILL_SAFE_RADIUS);
     if (nearbyEnemy) return say('why_too_close', {});
     if (usage === SKILL_USAGE.PRISTINE) {
-        const hex = world.getHex(player.q, player.r);
+        const hex = state.world.getHex(state.player.q, state.player.r);
         if (hex && UNSHATTERED_VERSION[hex.terrain] !== undefined) return say('why_shattered', {});
     }
     return null;
@@ -1076,7 +1067,7 @@ function checkSkillUsage(skill) {
 
 function executeSkill(skillId, targetQ, targetR) {
     const skill = SKILLS[skillId];
-    if (isMeleeSkill(skill) && hexDistance(player.q, player.r, targetQ, targetR) > 1) {
+    if (isMeleeSkill(skill) && hexDistance(state.player.q, state.player.r, targetQ, targetR) > 1) {
         moveAdjacentForSkill(targetQ, targetR);
     }
     playerAct(new SkillAction(actionCtx, skillId, targetQ, targetR));
@@ -1089,8 +1080,8 @@ function isMeleeSkill(skill) {
 
 function meleeSkillTargets(enemyFilter) {
     const result = new Set();
-    const findEnemy = (q, r) => em.enemies.find(e => e.q === q && e.r === r);
-    for (const n of hexNeighbors(player.q, player.r)) {
+    const findEnemy = (q, r) => state.em.enemies.find(e => e.q === q && e.r === r);
+    for (const n of hexNeighbors(state.player.q, state.player.r)) {
         const enemy = findEnemy(n.q, n.r);
         if (enemy && enemyFilter(enemy)) result.add(hexKey(n.q, n.r));
     }
@@ -1113,11 +1104,11 @@ function moveAdjacentForSkill(targetQ, targetR) {
         if (cost !== undefined && cost < bestCost) { bestCost = cost; bestHex = n; }
     }
     if (!bestHex || bestCost <= 0) return;
-    player.q = bestHex.q;
-    player.r = bestHex.r;
-    player.mp -= bestCost;
-    player.movedThisTurn = true;
-    player.hexesMovedThisTurn += bestCost;
+    state.player.q = bestHex.q;
+    state.player.r = bestHex.r;
+    state.player.mp -= bestCost;
+    state.player.movedThisTurn = true;
+    state.player.hexesMovedThisTurn += bestCost;
     refreshVision();
 }
 
@@ -1125,27 +1116,27 @@ function moveAdjacentForSkill(targetQ, targetR) {
 // weapon's effective (terrain/POI-modified) range when a ranged weapon is
 // equipped, otherwise it falls back to the skill's own range.
 function effectiveSkillRange(skill) {
-    if (skill.weaponClass === 'ranged' && weaponIsRanged(player.weapon())) {
-        const poi = world.poiAt(player.q, player.r);
-        return player.weaponRange(playerTerrain(), poi ? poi.type : null);
+    if (skill.weaponClass === 'ranged' && weaponIsRanged(state.player.weapon())) {
+        const poi = state.world.poiAt(state.player.q, state.player.r);
+        return state.player.weaponRange(playerTerrain(), poi ? poi.type : null);
     }
     return skill.range || 4;
 }
 
 function getSkillTargets(skillId) {
     // Resolve to the current tier so targeting ranges track the skill's level.
-    const skill = effectiveSkill(SKILLS[skillId], player.rankOf(skillId));
+    const skill = effectiveSkill(SKILLS[skillId], state.player.rankOf(skillId));
     if (!skill) return new Set();
     // Haven's Light: only targetable at haven or village
     if (skillId === 'havens_light') {
-        const poi = world.poiAt(player.q, player.r);
+        const poi = state.world.poiAt(state.player.q, state.player.r);
         if (!poi || (poi.type !== POI.HAVEN && poi.type !== POI.VILLAGE)) return new Set();
     }
     const targets = new Set();
 
     switch (skill.target) {
         case SKILL_TARGET.SELF:
-            targets.add(hexKey(player.q, player.r));
+            targets.add(hexKey(state.player.q, state.player.r));
             break;
         case SKILL_TARGET.MELEE: {
             for (const k of meleeSkillTargets(() => true)) targets.add(k);
@@ -1162,11 +1153,11 @@ function getSkillTargets(skillId) {
         }
         case SKILL_TARGET.RANGED_AOE: {
             const range = skill.range || 4;
-            const inRange = hexesInRange(player.q, player.r, range);
+            const inRange = hexesInRange(state.player.q, state.player.r, range);
             for (const h of inRange) {
-                if (h.q === player.q && h.r === player.r) continue;
-                const hex = world.getHex(h.q, h.r);
-                if (hex && world.visible.has(hexKey(h.q, h.r)) && world.hasLOS(player, h)) {
+                if (h.q === state.player.q && h.r === state.player.r) continue;
+                const hex = state.world.getHex(h.q, h.r);
+                if (hex && state.world.visible.has(hexKey(h.q, h.r)) && state.world.hasLOS(state.player, h)) {
                     targets.add(hexKey(h.q, h.r));
                 }
             }
@@ -1174,78 +1165,78 @@ function getSkillTargets(skillId) {
         }
         case SKILL_TARGET.TELEPORT: {
             const range = skill.range || 3;
-            const inRange = hexesInRange(player.q, player.r, range);
+            const inRange = hexesInRange(state.player.q, state.player.r, range);
             for (const h of inRange) {
                 const key = hexKey(h.q, h.r);
-                if (h.q === player.q && h.r === player.r) continue;
-                const hex = world.getHex(h.q, h.r);
-                if (!hex || !world.isPassable(hex)) continue;
-                if (em.enemies.some(e => e.q === h.q && e.r === h.r)) continue;
-                if (world.visible.has(key)) targets.add(key);
+                if (h.q === state.player.q && h.r === state.player.r) continue;
+                const hex = state.world.getHex(h.q, h.r);
+                if (!hex || !state.world.isPassable(hex)) continue;
+                if (state.em.enemies.some(e => e.q === h.q && e.r === h.r)) continue;
+                if (state.world.visible.has(key)) targets.add(key);
             }
             break;
         }
         case SKILL_TARGET.TELEPORT_REVEALED: {
             const range = skill.range || 6;
-            const inRange = hexesInRange(player.q, player.r, range);
+            const inRange = hexesInRange(state.player.q, state.player.r, range);
             for (const h of inRange) {
                 const key = hexKey(h.q, h.r);
-                if (h.q === player.q && h.r === player.r) continue;
-                const hex = world.getHex(h.q, h.r);
-                if (!hex || !world.isPassable(hex)) continue;
-                if (em.enemies.some(e => e.q === h.q && e.r === h.r)) continue;
-                if (world.revealed.has(key)) targets.add(key);
+                if (h.q === state.player.q && h.r === state.player.r) continue;
+                const hex = state.world.getHex(h.q, h.r);
+                if (!hex || !state.world.isPassable(hex)) continue;
+                if (state.em.enemies.some(e => e.q === h.q && e.r === h.r)) continue;
+                if (state.world.revealed.has(key)) targets.add(key);
             }
             break;
         }
         case SKILL_TARGET.WATER_SKIP: {
             const range = skill.range || 4;
-            const playerHex = world.getHex(player.q, player.r);
+            const playerHex = state.world.getHex(state.player.q, state.player.r);
             const playerOnWater = playerHex && playerHex.terrain === TERRAIN.WATER;
-            const inRange = hexesInRange(player.q, player.r, range);
+            const inRange = hexesInRange(state.player.q, state.player.r, range);
             for (const h of inRange) {
                 const key = hexKey(h.q, h.r);
-                if (h.q === player.q && h.r === player.r) continue;
-                const hex = world.getHex(h.q, h.r);
+                if (h.q === state.player.q && h.r === state.player.r) continue;
+                const hex = state.world.getHex(h.q, h.r);
                 if (!hex || hex.isEdge) continue;
                 const isWater = hex.terrain === TERRAIN.WATER;
                 if (playerOnWater) {
-                    if (!isWater && !world.isPassable(hex)) continue;
+                    if (!isWater && !state.world.isPassable(hex)) continue;
                 } else {
                     if (!isWater) continue;
                 }
-                if (em.enemies.some(e => e.q === h.q && e.r === h.r)) continue;
-                if (!world.visible.has(key)) continue;
-                if (!world.hasLOS(player, h)) continue;
+                if (state.em.enemies.some(e => e.q === h.q && e.r === h.r)) continue;
+                if (!state.world.visible.has(key)) continue;
+                if (!state.world.hasLOS(state.player, h)) continue;
                 targets.add(key);
             }
             break;
         }
         case SKILL_TARGET.MOUNTAIN_SKIP: {
             const range = skill.range || 4;
-            const playerHex = world.getHex(player.q, player.r);
+            const playerHex = state.world.getHex(state.player.q, state.player.r);
             const playerOnMountain = playerHex && playerHex.terrain === TERRAIN.MOUNTAIN;
-            const inRange = hexesInRange(player.q, player.r, range);
+            const inRange = hexesInRange(state.player.q, state.player.r, range);
             for (const h of inRange) {
                 const key = hexKey(h.q, h.r);
-                if (h.q === player.q && h.r === player.r) continue;
-                const hex = world.getHex(h.q, h.r);
+                if (h.q === state.player.q && h.r === state.player.r) continue;
+                const hex = state.world.getHex(h.q, h.r);
                 if (!hex || hex.isEdge) continue;
                 const isMountain = hex.terrain === TERRAIN.MOUNTAIN;
                 if (playerOnMountain) {
-                    if (!isMountain && !world.isPassable(hex)) continue;
+                    if (!isMountain && !state.world.isPassable(hex)) continue;
                 } else {
                     if (!isMountain) continue;
                 }
-                if (em.enemies.some(e => e.q === h.q && e.r === h.r)) continue;
-                if (!world.visible.has(key)) continue;
-                if (!world.hasLOS(player, h)) continue;
+                if (state.em.enemies.some(e => e.q === h.q && e.r === h.r)) continue;
+                if (!state.world.visible.has(key)) continue;
+                if (!state.world.hasLOS(state.player, h)) continue;
                 targets.add(key);
             }
             break;
         }
         case SKILL_TARGET.AOE_SELF:
-            targets.add(hexKey(player.q, player.r));
+            targets.add(hexKey(state.player.q, state.player.r));
             break;
     }
     return targets;
@@ -1271,26 +1262,26 @@ function deselectPlayer() {
 function playerMoveCost(hex) {
     const baseCost = MOVEMENT_COST[hex.terrain] ?? Infinity;
     if (baseCost === Infinity) return Infinity;
-    const poi = world.poiAt(hex.q, hex.r);
+    const poi = state.world.poiAt(hex.q, hex.r);
     if (poi && (poi.type === POI.HAVEN || poi.type === POI.VILLAGE)) return SETTLEMENT_MOVE_COST;
-    if (player.equipped('strider') && baseCost > 1) return 1;
+    if (state.player.equipped('strider') && baseCost > 1) return 1;
     return baseCost;
 }
 
 function computeReachable() {
-    if (player.mp <= 0) { reachable = new Map(); attackable = new Set(); return; }
-    const enemyKeys = new Set(em.enemies.map(e => hexKey(e.q, e.r)));
-    reachable = bfsHexes(player, world.hexes, hex => {
+    if (state.player.mp <= 0) { reachable = new Map(); attackable = new Set(); return; }
+    const enemyKeys = new Set(state.em.enemies.map(e => hexKey(e.q, e.r)));
+    reachable = bfsHexes(state.player, state.world.hexes, hex => {
         if (enemyKeys.has(hexKey(hex.q, hex.r))) return Infinity;
         return playerMoveCost(hex);
-    }, player.mp);
-    reachable.delete(hexKey(player.q, player.r));
+    }, state.player.mp);
+    reachable.delete(hexKey(state.player.q, state.player.r));
 
     attackable = computeAttackable(enemyKeys);
 }
 
 function computeAttackable(enemyKeys) {
-    const wep = player.weapon();
+    const wep = state.player.weapon();
     if (weaponIsRanged(wep)) return computeRangedAttackable();
     return computeMeleeAttackable(enemyKeys);
 }
@@ -1299,27 +1290,27 @@ function computeAttackable(enemyKeys) {
 // has LOS to it. Shared by ranged weapon shots and ranged-enemy skill targeting.
 function visibleRangedTargets(range) {
     const result = new Set();
-    for (const h of hexesInRange(player.q, player.r, range)) {
+    for (const h of hexesInRange(state.player.q, state.player.r, range)) {
         const key = hexKey(h.q, h.r);
-        if (!world.visible.has(key)) continue;
-        if (!em.enemies.some(en => en.q === h.q && en.r === h.r)) continue;
-        if (!world.hasLOS(player, h)) continue;
+        if (!state.world.visible.has(key)) continue;
+        if (!state.em.enemies.some(en => en.q === h.q && en.r === h.r)) continue;
+        if (!state.world.hasLOS(state.player, h)) continue;
         result.add(key);
     }
     return result;
 }
 
 function computeRangedAttackable() {
-    const wep = player.weapon();
+    const wep = state.player.weapon();
     const cost = (!wep.magical || wep.special === 'free_ranged' || wep.special === 'channel') ? 0 : 1;
-    if (player.aether < cost) return new Set();
-    const playerPoi = world.poiAt(player.q, player.r);
-    return visibleRangedTargets(player.weaponRange(playerTerrain(), playerPoi ? playerPoi.type : null));
+    if (state.player.aether < cost) return new Set();
+    const playerPoi = state.world.poiAt(state.player.q, state.player.r);
+    return visibleRangedTargets(state.player.weaponRange(playerTerrain(), playerPoi ? playerPoi.type : null));
 }
 
 function computeMeleeAttackable(enemyKeys) {
     const result = new Set();
-    for (const n of hexNeighbors(player.q, player.r)) {
+    for (const n of hexNeighbors(state.player.q, state.player.r)) {
         const nk = hexKey(n.q, n.r);
         if (enemyKeys.has(nk)) result.add(nk);
     }
@@ -1330,11 +1321,11 @@ function computeMeleeAttackable(enemyKeys) {
             if (enemyKeys.has(nk)) result.add(nk);
         }
     }
-    const blinkItem = player.equipped('blink_ring');
+    const blinkItem = state.player.equipped('blink_ring');
     if (blinkItem) {
         const blinkRange = blinkItem.blinkRange;
-        for (const enemy of em.enemies) {
-            const dist = hexDistance(player.q, player.r, enemy.q, enemy.r);
+        for (const enemy of state.em.enemies) {
+            const dist = hexDistance(state.player.q, state.player.r, enemy.q, enemy.r);
             if (dist <= blinkRange && dist > 1) {
                 result.add(hexKey(enemy.q, enemy.r));
             }
@@ -1344,7 +1335,7 @@ function computeMeleeAttackable(enemyKeys) {
 }
 
 function checkEndTurn() {
-    if (!gameOver && player.mp <= 0 && phase === 'player') endTurn();
+    if (!state.gameOver && state.player.mp <= 0 && phase === 'player') endTurn();
 }
 
 function resolveEndTurn() {
@@ -1362,22 +1353,22 @@ function moveAndAttack(enemyQ, enemyR) {
 }
 
 function eatCrop() {
-    const heal = Math.ceil(player.maxHP() / CROP_HEAL_DIVISOR);
-    const before = player.hp;
-    player.hp = Math.min(player.maxHP(), player.hp + heal);
-    const gained = player.hp - before;
+    const heal = Math.ceil(state.player.maxHP() / CROP_HEAL_DIVISOR);
+    const before = state.player.hp;
+    state.player.hp = Math.min(state.player.maxHP(), state.player.hp + heal);
+    const gained = state.player.hp - before;
     if (gained > 0) hud.log(say('log_food', { n: gained }), 'log-heal');
 }
 
 function checkHexEntry() {
-    const hex = world.getHex(player.q, player.r);
+    const hex = state.world.getHex(state.player.q, state.player.r);
     if (!hex) return;
 
     // Gold pickup
     if (hex.goldDeposit > 0) {
         const goldAmt = hex.goldDeposit;
-        player.gold += goldAmt;
-        victory.goldCollected += goldAmt;
+        state.player.gold += goldAmt;
+        state.victory.goldCollected += goldAmt;
         hex.goldDeposit = 0;
         hud.log(say(hex.crop ? 'log_gold_harvest' : 'log_gold_deposit', { gold: goldAmt }), 'log-gold');
         if (hex.crop) eatCrop();
@@ -1396,22 +1387,22 @@ function checkHexEntry() {
     if (hex.magicItem) {
         hex.magicItem = false;
         const item = MagicItems.roll();
-        player.inventory.push(item.id);
+        state.player.inventory.push(item.id);
         hud.log(say('found_magic_item', { item: item.name }), 'log-gold');
         hud.refreshOpenPanels();
     }
 
-    const enteredPoi = world.poiAt(player.q, player.r);
+    const enteredPoi = state.world.poiAt(state.player.q, state.player.r);
     if (enteredPoi) openPoiDialog(enteredPoi);
 }
 
 function closeBreach(poi) {
-    world.closeBreach(poi);
+    state.world.closeBreach(poi);
     // A sealed rift is no longer impassable chaos terrain — it settles into hills.
-    const hex = world.getHex(poi.q, poi.r);
+    const hex = state.world.getHex(poi.q, poi.r);
     if (hex) hex.terrain = TERRAIN.HILLS;
-    victory.breachesSealed++;
-    hud.log(say('log_breach_sealed', { n: world.breachesClosed }), 'log-info');
+    state.victory.breachesSealed++;
+    hud.log(say('log_breach_sealed', { n: state.world.breachesClosed }), 'log-info');
     sound.victory(poi.type === POI.MAW ? 2 : 1);
     if (poi.type === POI.BREACH) showBreachLootDialog();
     if (poi.type === POI.MAW) sealMaw(poi);
@@ -1422,7 +1413,7 @@ function closeBreach(poi) {
 // The scroll is NOT revealed — the player seals from within 3 hexes, so it will
 // usually be in sight, but must be sought out and stepped on to be claimed.
 function sealMaw(maw) {
-    world.dropScroll('return', maw.q, maw.r, h => hexDistance(h.q, h.r, maw.q, maw.r) <= MAW_SCROLL_RADIUS);
+    state.world.dropScroll('return', maw.q, maw.r, h => hexDistance(h.q, h.r, maw.q, maw.r) <= MAW_SCROLL_RADIUS);
     hud.log(say('log_maw_sealed', {}), 'log-info');
     showDialog(say('title_maw_sealed', {}), say('maw_sealed', {}),
         [{ label: say('btn_continue', {}), cls: 'btn-primary' }]);
@@ -1447,13 +1438,13 @@ function openPoiDialog(poi) {
 // New hex-action types branch here.
 function hexAction() {
     if (!isPlayerTurn()) return;
-    const poi = world.poiAt(player.q, player.r);
+    const poi = state.world.poiAt(state.player.q, state.player.r);
     if (poi) { openPoiDialog(poi); return; }
     endTurn();
 }
 
 function endTurn() {
-    if (gameOver) return;
+    if (state.gameOver) return;
     recordTurnTime();
     deselectPlayer();
     resolveEndTurn();
@@ -1464,26 +1455,26 @@ async function runEnemyPhase() {
 }
 
 function advanceTurn() {
-    turn++;
-    quests.expireSlots();
+    state.turn++;
+    state.quests.expireSlots();
     questViews.checkGoal();
     questViews.checkTimeout();
-    player.mp = player.maxMP();
-    if (player.isEngaged(em.enemies) && !player.equipped('disengage')) {
-        player.mp = Math.max(1, Math.floor(player.mp / ENGAGED_MP_DIVISOR));
+    state.player.mp = state.player.maxMP();
+    if (state.player.isEngaged(state.em.enemies) && !state.player.equipped('disengage')) {
+        state.player.mp = Math.max(1, Math.floor(state.player.mp / ENGAGED_MP_DIVISOR));
         hud.log(say('log_engaged', {}), 'log-info');
     }
-    player.movedThisTurn = false;
-    player.hexesMovedThisTurn = 0;
-    player.phaseStepUsedThisTurn = false;
-    player.sprintUsedThisTurn = false;
-    player.dodgeSkillBonus = 0;
-    for (const e of em.enemies) e.stunRolledThisTurn = false;
+    state.player.movedThisTurn = false;
+    state.player.hexesMovedThisTurn = 0;
+    state.player.phaseStepUsedThisTurn = false;
+    state.player.sprintUsedThisTurn = false;
+    state.player.dodgeSkillBonus = 0;
+    for (const e of state.em.enemies) e.stunRolledThisTurn = false;
 }
 
 function startPlayerTurn() {
-    combatAlerted = false;
-    if (player.hp > 0 && player.hp / player.maxHP() < NEAR_DEATH_FRACTION) victory.nearDeathMoments++;
+    state.combatAlerted = false;
+    if (state.player.hp > 0 && state.player.hp / state.player.maxHP() < NEAR_DEATH_FRACTION) state.victory.nearDeathMoments++;
     turnStartTime = performance.now();
     resetTurnGains();
     totallingTurnGains = true;
@@ -1492,21 +1483,21 @@ function startPlayerTurn() {
 
 async function gameLoop() {
     const gen = ++gameGeneration;
-    while (!gameOver && gameGeneration === gen) {
+    while (!state.gameOver && gameGeneration === gen) {
         changePhase('player');
         startPlayerTurn();
         questViews.showNotice();        // one owed from the turn advance: a lapse, a goal met there
 
         await new Promise(r => { endTurnResolve = r; });
 
-        if (gameOver || gameGeneration !== gen) break;
+        if (state.gameOver || gameGeneration !== gen) break;
 
         floatTurnGains();
         saveGame();
         changePhase('enemy');
         await runEnemyPhase();
     }
-    if (gameOver) deleteSave();
+    if (state.gameOver) deleteSave();
 }
 
 function animDelay(ms) { return new Promise(r => setTimeout(r, ms)); }
@@ -1516,22 +1507,9 @@ function animDelay(ms) { return new Promise(r => setTimeout(r, ms)); }
 // ================================================================
 
 const SAVE_KEY = 'warrior_save';
-// Bump by 1 whenever a change breaks old saves (a field added to or renamed in any
-// toJSON/fromJSON, a changed save shape); leave it for non-breaking changes.
-const SAVE_VERSION = 12;
 
 function saveGame() {
-    const data = {
-        version: SAVE_VERSION,
-        turn, victory: victory.toJSON(),
-        player: player.toJSON(),
-        world: world.toJSON(),
-        enemies: em.toJSON(),
-        equipment: ALL_EQUIPMENT,
-        ...sprites.toJSON(),
-        skillLibrary: skillLibrary.toJSON(),
-        quests: quests.toJSON()
-    };
+    const data = { ...state.toJSON(), ...sprites.toJSON() };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
 }
 
@@ -1543,7 +1521,7 @@ function hasSave() {
 function saveIsCurrent() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return false;
-    return JSON.parse(raw).version === SAVE_VERSION;
+    return JSON.parse(raw).version === GameState.SAVE_VERSION;
 }
 
 function deleteSave() {
@@ -1554,13 +1532,10 @@ function loadGame() {
     const data = JSON.parse(localStorage.getItem(SAVE_KEY));
 
     // Stop any existing game loop
-    gameOver = true;
+    state.gameOver = true;
     resolveEndTurn();
 
-    gameOver = false;
-    gameWon = false;
-    turn = data.turn;
-    victory = Victory.fromJSON(data.victory);
+    state = GameState.fromJSON(data, questCtx);
     selected = false;
     reachable = null;
     attackable = null;
@@ -1568,21 +1543,9 @@ function loadGame() {
     threatOverlay = null;
     questViews.clearNotices();
 
-    // Restore equipment registry (runtime-generated magic items must be re-registered)
-    resetEquipment();
-    for (const [id, item] of Object.entries(data.equipment)) {
-        ALL_EQUIPMENT[id] = item;
-    }
-
-    world = GameWorld.fromJSON(data.world);
-    player = Player.fromJSON(data.player);
-    em = EnemyManager.fromJSON(data.enemies);
-    skillLibrary = SkillLibrary.fromJSON(data.skillLibrary);
-    quests = Quests.fromJSON(data.quests, questCtx);
-
     sprites = Sprites.fromJSON(data, mainSheet, guardianSheet);
 
-    computeMawDistances(world);
+    computeMawDistances(state.world);
     refreshVision();
     hud.closeAllPanels();
     document.getElementById('dialog-overlay').classList.add('hidden');
@@ -1592,7 +1555,7 @@ function loadGame() {
 
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
-    centerOn(player);
+    centerOn(state.player);
     hud.updateSkillBar();
     gameLoop();
 }
@@ -1603,13 +1566,10 @@ function loadGame() {
 
 function initGame() {
     // Stop any existing game loop
-    gameOver = true;
+    state.gameOver = true;
     resolveEndTurn();
 
-    gameOver = false;
-    gameWon = false;
-    turn = 1;
-    victory = new Victory();
+    state = new GameState();
     selected = false;
     reachable = null;
     attackable = null;
@@ -1618,11 +1578,11 @@ function initGame() {
     questViews.clearNotices();
 
     resetEquipment();
-    world = WorldBuilder.build();
+    state.world = WorldBuilder.build();
 
     // Find starting settlement (farthest haven or village from the Maw by movement cost)
-    const settlements = world.pois.filter(p => p.type === POI.HAVEN || p.type === POI.VILLAGE);
-    const mawDists = world.mawDistanceMap();
+    const settlements = state.world.pois.filter(p => p.type === POI.HAVEN || p.type === POI.VILLAGE);
+    const mawDists = state.world.mawDistanceMap();
     settlements.sort((a, b) => {
         const da = mawDists?.get(hexKey(a.q, a.r)) ?? -Infinity;
         const db = mawDists?.get(hexKey(b.q, b.r)) ?? -Infinity;
@@ -1635,46 +1595,45 @@ function initGame() {
         TERRAIN.HILLS, TERRAIN.SPECIAL_HILLS,
         TERRAIN.SHATTERED_HILLS, TERRAIN.DISTRESSED_HILLS,
     ]);
-    const startHaven = settlements.find(s => !START_HILLS.has(world.getHex(s.q, s.r)?.terrain))
-        || settlements[0] || world.pois[0];
+    const startHaven = settlements.find(s => !START_HILLS.has(state.world.getHex(s.q, s.r)?.terrain))
+        || settlements[0] || state.world.pois[0];
 
     // Drop the map scrolls now that the start is known. One scroll per core
     // skill lies near the start (Channel Aether's nearest); STORY_SCROLL_SKILLS
     // story scrolls are scattered anywhere on the map. All must be reachable on
     // foot. The story scrolls are placed empty (poi.skill === null) and the
     // SkillLibrary deals one skill to each.
-    skillLibrary = new SkillLibrary();
-    skillLibrary.placeCoreScrolls(world, startHaven.q, startHaven.r);
+    state.skillLibrary.placeCoreScrolls(state.world, startHaven.q, startHaven.r);
     const storyScrolls = [];
     for (let i = 0; i < STORY_SCROLL_SKILLS; i++) {
-        const scroll = world.placeScroll(null, startHaven.q, startHaven.r, () => true);
+        const scroll = state.world.placeScroll(null, startHaven.q, startHaven.r, () => true);
         if (scroll) storyScrolls.push(scroll);
     }
 
-    player = new Player(startHaven.q, startHaven.r);
+    state.player = new Player(startHaven.q, startHaven.r);
 
     // Deal this run's skill groups: optional skills are split into held out,
     // story-scroll and learnable; each Wise Man gets a distinct learnable skill.
-    const huts = world.pois.filter(p => p.type === POI.HUT);
-    skillLibrary.deal(storyScrolls, huts, player.learnedSkills);
+    const huts = state.world.pois.filter(p => p.type === POI.HUT);
+    state.skillLibrary.deal(storyScrolls, huts, state.player.learnedSkills);
     // A scroll is never blank: should fewer optional skills appear than there
     // are story scrolls (not expected), the unfilled ones are removed.
-    for (const scroll of storyScrolls) if (scroll.skill === null) world.removePoi(scroll);
+    for (const scroll of storyScrolls) if (scroll.skill === null) state.world.removePoi(scroll);
 
     // Every haven and village is dealt its quest offer slots.
-    quests = new Quests(questCtx);
-    quests.dealSlots();
+    state.quests = new Quests(questCtx);
+    state.quests.dealSlots();
 
     refreshVision();
-    computeMawDistances(world);
-    em = new EnemyManager();
-    em.generateCreatureTypes();
-    em.spawnInitial(world, player.q, player.r);
-    em.spawnInitialCreatures(world, player.q, player.r,
-        (q, r) => pickSpawnPack(q, r, player, em),
-        world.visible);
+    computeMawDistances(state.world);
+    state.em = new EnemyManager();
+    state.em.generateCreatureTypes();
+    state.em.spawnInitial(state.world, state.player.q, state.player.r);
+    state.em.spawnInitialCreatures(state.world, state.player.q, state.player.r,
+        (q, r) => pickSpawnPack(q, r, state.player, state.em),
+        state.world.visible);
 
-    sprites.assign([...Object.values(ENEMY_TYPE), ...Object.keys(em.creatureDefs)]);
+    sprites.assign([...Object.values(ENEMY_TYPE), ...Object.keys(state.em.creatureDefs)]);
 
     // Close panels and overlays
     hud.closeAllPanels();
@@ -1687,7 +1646,7 @@ function initGame() {
     // Set canvas size before centering so centerOn has correct dimensions
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
-    centerOn(player);
+    centerOn(state.player);
     hud.updateSkillBar();
     gameLoop();
 }
@@ -1705,7 +1664,7 @@ function centerOn(hex) {
 
 function render() {
     drawScene();
-    if (!em || !world || !player) return;
+    if (!state.em || !state.world || !state.player) return;
     hud.update();
     hud.refreshOpenPanels();
 }
@@ -1714,17 +1673,17 @@ function render() {
 function drawScene() {
     ctx.fillStyle = '#111';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!em || !world || !player) return;
+    if (!state.em || !state.world || !state.player) return;
     fx.beginFrame(performance.now());
 
     // Terrain
-    for (const [key, hex] of world.hexes) {
+    for (const [key, hex] of state.world.hexes) {
         const { x, y } = hexToScreen(hex.q, hex.r);
         if (x < -HEX_SIZE * 2 || x > canvas.width + HEX_SIZE * 2 ||
             y < -HEX_SIZE * 2 || y > canvas.height + HEX_SIZE * 2) continue;
 
-        const isRevealed = world.revealed.has(key);
-        const isVisible = world.visible.has(key);
+        const isRevealed = state.world.revealed.has(key);
+        const isVisible = state.world.visible.has(key);
 
         if (!isRevealed) {
             // Black fog
@@ -1772,7 +1731,7 @@ function drawScene() {
 
             // POI symbols
             if (hex.poi) {
-                const poi = world.poiAt(hex.q, hex.r);
+                const poi = state.world.poiAt(hex.q, hex.r);
                 if (poi) {
                     const symbol = POI_SYMBOLS[poi.type] || '?';
                     let color = POI_COLORS[poi.type] || '#fff';
@@ -1856,25 +1815,25 @@ function drawScene() {
     }
 
     // The hexes the active quest marks, seen or not, under the tokens
-    if (quests.active) {
-        for (const hex of questTemplate(quests.active.questId).markHexes(quests.active)) {
+    if (state.quests.active) {
+        for (const hex of questTemplate(state.quests.active.questId).markHexes(state.quests.active)) {
             const { x, y } = hexToScreen(hex.q, hex.r);
             questViews.drawMarks(ctx, x, y, HEX_SIZE, HEX_SIZE * QuestViews.MARKER_HEXES);
         }
         // Whoever waits for the warrior there, on a hex that has been seen
-        for (const hex of questTemplate(quests.active.questId).figureHexes(quests.active)) {
+        for (const hex of questTemplate(state.quests.active.questId).figureHexes(state.quests.active)) {
             const key = hexKey(hex.q, hex.r);
-            if (!world.visible.has(key) && !world.revealed.has(key)) continue;
+            if (!state.world.visible.has(key) && !state.world.revealed.has(key)) continue;
             const { x, y } = hexToScreen(hex.q, hex.r);
             questViews.drawFigure(ctx, x, y, HEX_SIZE);
         }
     }
 
     // Enemies (only visible ones)
-    for (const enemy of em.enemies) {
+    for (const enemy of state.em.enemies) {
         const ek = hexKey(enemy.q, enemy.r);
-        if (!world.visible.has(ek)) continue;
-        const def = em.getDef(enemy.type);
+        if (!state.world.visible.has(ek)) continue;
+        const def = state.em.getDef(enemy.type);
         if (!def) { console.warn('Missing def for enemy type:', enemy.type); continue; }
         const { x, y } = tokenScreenPos(enemy);
         const color = enemyColor(enemy.type);
@@ -1890,29 +1849,29 @@ function drawScene() {
     }
 
     // Player
-    if (player) {
-        floatGain(player, 'hp');
-        floatGain(player, 'aether');
-        const { x, y } = tokenScreenPos(player);
+    if (state.player) {
+        floatGain(state.player, 'hp');
+        floatGain(state.player, 'aether');
+        const { x, y } = tokenScreenPos(state.player);
         const playerLabelColor = phase === 'player' ? '#000' : '#b8941a';
-        const wep = player.weapon();
-        const pAtk = (wep ? wep.damage : 0) + (weaponIsRanged(wep) ? player.stats.reflex : player.stats.might);
+        const wep = state.player.weapon();
+        const pAtk = (wep ? wep.damage : 0) + (weaponIsRanged(wep) ? state.player.stats.reflex : state.player.stats.might);
         const pDef = playerDefense();
-        drawCounter(x, y, PLAYER_COLOR, 'C', player.hp / player.maxHP(), playerLabelColor, { atk: pAtk, def: pDef, mov: player.mp }, sprites.forPlayer());
+        drawCounter(x, y, PLAYER_COLOR, 'C', state.player.hp / state.player.maxHP(), playerLabelColor, { atk: pAtk, def: pDef, mov: state.player.mp }, sprites.forPlayer());
         if (selected) {
             const s = COUNTER_SIZE + 4;
             roundRect(ctx, x - s / 2, y - s / 2, s, s, 6);
             ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
         }
         // Warp Shield indicator
-        if (player.warpShieldTurns > 0) {
+        if (state.player.warpShieldTurns > 0) {
             ctx.strokeStyle = '#7c4dff'; ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(x, y, COUNTER_SIZE / 2 + 6, 0, Math.PI * 2);
             ctx.stroke();
         }
         // Reflect indicator
-        if (player.reflectTurns > 0) {
+        if (state.player.reflectTurns > 0) {
             ctx.strokeStyle = '#ffb74d'; ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(x, y, COUNTER_SIZE / 2 + 6, 0, Math.PI * 2);
@@ -1950,7 +1909,7 @@ function renderWorldMap() {
         y: miniSize * (1.5 * r)
     });
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const [, hex] of world.hexes) {
+    for (const [, hex] of state.world.hexes) {
         const { x, y } = miniRaw(hex.q, hex.r);
         minX = Math.min(minX, x); maxX = Math.max(maxX, x);
         minY = Math.min(minY, y); maxY = Math.max(maxY, y);
@@ -1964,10 +1923,10 @@ function renderWorldMap() {
     ctx.fillRect(0, 0, cw, ch);
 
     // Draw hexes
-    for (const [key, hex] of world.hexes) {
+    for (const [key, hex] of state.world.hexes) {
         const { x: mx, y: my } = mini(hex.q, hex.r);
 
-        const isRevealed = world.revealed.has(key);
+        const isRevealed = state.world.revealed.has(key);
         if (!isRevealed) {
             drawHexPath(ctx, mx, my, miniSize);
             ctx.fillStyle = '#0a0a0a';
@@ -1979,7 +1938,7 @@ function renderWorldMap() {
         ctx.fillStyle = TERRAIN_COLORS[hex.terrain] || '#555';
         ctx.fill();
 
-        if (!world.visible.has(key)) {
+        if (!state.world.visible.has(key)) {
             drawHexPath(ctx, mx, my, miniSize);
             ctx.fillStyle = 'rgba(0,0,0,0.35)';
             ctx.fill();
@@ -1990,10 +1949,10 @@ function renderWorldMap() {
     const poiFontSize = Math.max(6, Math.floor(miniSize * 1.4));
     ctx.font = 'bold ' + poiFontSize + 'px monospace';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (const poi of world.pois) {
-        if (!world.revealed.has(hexKey(poi.q, poi.r))) continue;
+    for (const poi of state.world.pois) {
+        if (!state.world.revealed.has(hexKey(poi.q, poi.r))) continue;
         const { x: mx, y: my } = mini(poi.q, poi.r);
-        const poiHex = world.getHex(poi.q, poi.r);
+        const poiHex = state.world.getHex(poi.q, poi.r);
         if (poiHex && specialPrizeHex(poiHex)) {
             ctx.fillText(PRIZE_GLYPH, mx, my);
             continue;
@@ -2007,8 +1966,8 @@ function renderWorldMap() {
     }
 
     // The hexes the active quest marks, seen or not, under the tokens
-    if (quests.active) {
-        for (const hex of questTemplate(quests.active.questId).markHexes(quests.active)) {
+    if (state.quests.active) {
+        for (const hex of questTemplate(state.quests.active.questId).markHexes(state.quests.active)) {
             const { x: ax, y: ay } = mini(hex.q, hex.r);
             questViews.drawMarks(ctx, ax, ay, miniSize, Math.max(QuestViews.MARKER_MIN_RADIUS, miniSize * QuestViews.MARKER_WORLD_MAP_HEXES));
         }
@@ -2016,8 +1975,8 @@ function renderWorldMap() {
 
     // Draw enemies on visible hexes
     const enemySize = Math.max(2, miniSize * 0.5);
-    for (const enemy of em.enemies) {
-        if (!world.visible.has(hexKey(enemy.q, enemy.r))) continue;
+    for (const enemy of state.em.enemies) {
+        if (!state.world.visible.has(hexKey(enemy.q, enemy.r))) continue;
         const { x: ex, y: ey } = mini(enemy.q, enemy.r);
         ctx.fillStyle = enemyColor(enemy.type);
         ctx.beginPath();
@@ -2026,7 +1985,7 @@ function renderWorldMap() {
     }
 
     // Draw player
-    const { x: px, y: py } = mini(player.q, player.r);
+    const { x: px, y: py } = mini(state.player.q, state.player.r);
     const pr = Math.max(3, miniSize * 0.8);
     ctx.fillStyle = PLAYER_COLOR;
     ctx.beginPath();
@@ -2056,7 +2015,7 @@ function toggleWorldMap() {
 }
 
 function enemyColor(type) {
-    const def = em.getDef(type);
+    const def = state.em.getDef(type);
     if (def && def.color) return def.color;
     switch (type) {
         case ENEMY_TYPE.VOID_STALKER: return '#2a2a2a';
@@ -2079,32 +2038,32 @@ function updateCharPanel() {
     const panel = document.getElementById('char-stats');
     const stats = ['might', 'reflex', 'warding', 'vigor'];
     let html = '';
-    if (player.statPoints > 0) html += `<div style="color:#ffc107;margin-bottom:8px">${say('char_points', { n: player.statPoints })}</div>`;
+    if (state.player.statPoints > 0) html += `<div style="color:#ffc107;margin-bottom:8px">${say('char_points', { n: state.player.statPoints })}</div>`;
     for (const s of stats) {
-        html += `<div class="stat-row"><span>${say('stat_line', { stat: say('stat_' + s, {}), n: player.stats[s] })}</span>`;
-        if (player.statPoints > 0) {
+        html += `<div class="stat-row"><span>${say('stat_line', { stat: say('stat_' + s, {}), n: state.player.stats[s] })}</span>`;
+        if (state.player.statPoints > 0) {
             html += `<button class="plus-btn" data-stat="${s}">+</button>`;
         }
         html += '</div>';
     }
-    html += `<div class="stat-row"><span>${say('char_sp', { sp: player.sp, applied: player.appliedSP(), max: MAX_SP })}</span></div>`;
+    html += `<div class="stat-row"><span>${say('char_sp', { sp: state.player.sp, applied: state.player.appliedSP(), max: MAX_SP })}</span></div>`;
 
     // Derived
     const derived = document.getElementById('char-derived');
-    const wep = player.weapon();
+    const wep = state.player.weapon();
     derived.innerHTML = `<div class="derived-section">
-        <div>${say('char_attack', { wpn: wep ? wep.damage : 0, stat: weaponIsRanged(wep) ? player.stats.reflex : player.stats.might })}</div>
+        <div>${say('char_attack', { wpn: wep ? wep.damage : 0, stat: weaponIsRanged(wep) ? state.player.stats.reflex : state.player.stats.might })}</div>
         <div>${say('char_defense', { n: playerDefense() })}</div>
-        <div>${say('char_dodge', { n: player.dodge() })}</div>
-        <div>${say('char_vision', { n: player.vision() })}</div>
-        <div>${say('char_mp', { n: player.maxMP() })}</div>
+        <div>${say('char_dodge', { n: state.player.dodge() })}</div>
+        <div>${say('char_vision', { n: state.player.vision() })}</div>
+        <div>${say('char_mp', { n: state.player.maxMP() })}</div>
     </div>`;
 
     // Equipment
     const equip = document.getElementById('char-equipment');
     let ehtml = '<div class="equip-section">';
     for (const slot of [EQUIP_SLOT.WEAPON, EQUIP_SLOT.ARMOR, EQUIP_SLOT.ARTIFACT]) {
-        const id = player.equipment[slot];
+        const id = state.player.equipment[slot];
         const item = id ? ALL_EQUIPMENT[id] : null;
         ehtml += `<div class="equip-item"><span style="color:#888">${slot}:</span> <span class="${item ? hud.itemRarityClass(item) : 'rar-poor'}">${item ? item.name : say('char_empty_slot', {})}</span></div>`;
     }
@@ -2122,10 +2081,10 @@ function updateCharPanel() {
 
     // Stat point buttons
     Hud.fill(panel, html, [['.plus-btn', btn => {
-        player.stats[btn.dataset.stat]++;
-        player.statPoints--;
-        player.hp = Math.min(player.hp, player.maxHP());
-        player.aether = Math.min(player.aether, player.maxAether());
+        state.player.stats[btn.dataset.stat]++;
+        state.player.statPoints--;
+        state.player.hp = Math.min(state.player.hp, state.player.maxHP());
+        state.player.aether = Math.min(state.player.aether, state.player.maxAether());
         updateCharPanel();
         hud.update();
         hud.updateSkillBar();
@@ -2138,11 +2097,11 @@ function updateCharPanel() {
 // skills come pre-attuned (active) when an SP slot is free; every other channel
 // grants the skill latent, to be trained later at a Magicsmith.
 function learnSkill(skillId, { active = false } = {}) {
-    if (player.learnedSkills.has(skillId)) return false;
-    player.learnedSkills.add(skillId);
+    if (state.player.learnedSkills.has(skillId)) return false;
+    state.player.learnedSkills.add(skillId);
     // freeAttune skills (RETURN, Channel Aether) cost no SP, so they come active
     // the moment they're learned — no Magicsmith trip, no SP slot needed.
-    if (SKILLS[skillId].freeAttune || (active && player.freeSP() > 0)) setSkillActive(skillId, true);
+    if (SKILLS[skillId].freeAttune || (active && state.player.freeSP() > 0)) setSkillActive(skillId, true);
     autoEquipIfActive(skillId);
     hud.updateSkillBar();
     updateSkillsPanel();
@@ -2152,29 +2111,29 @@ function learnSkill(skillId, { active = false } = {}) {
 // The consolation for a reward that carries no skill — a skill gem, or a Skill
 // Seek with nothing left to learn: a Skill Point. The caller logs its own line.
 function grantConsolation() {
-    player.gainSP(1);
+    state.player.gainSP(1);
     hud.update();
 }
 
 // Auto-equip a freshly learned skill, but only if it's trained (active). New
 // skills are latent by default, so this is a no-op until the player trains them.
 function autoEquipIfActive(skillId) {
-    if (!player.activeSkills.has(skillId)) return;
-    const emptySlot = player.skills.indexOf(null);
-    if (emptySlot >= 0) player.skills[emptySlot] = skillId;
+    if (!state.player.activeSkills.has(skillId)) return;
+    const emptySlot = state.player.skills.indexOf(null);
+    if (emptySlot >= 0) state.player.skills[emptySlot] = skillId;
 }
 
 // Make latent (active=false) or train (active=true) a learned skill. Going
 // latent also clears it from any hotbar slot, since latent skills can't be equipped.
 function setSkillActive(skillId, active) {
     if (active) {
-        player.activeSkills.add(skillId);
-        player.skillRanks[skillId] = 1;
+        state.player.activeSkills.add(skillId);
+        state.player.skillRanks[skillId] = 1;
     } else {
-        player.activeSkills.delete(skillId);
-        delete player.skillRanks[skillId];
-        for (let i = 0; i < player.skills.length; i++) {
-            if (player.skills[i] === skillId) player.skills[i] = null;
+        state.player.activeSkills.delete(skillId);
+        delete state.player.skillRanks[skillId];
+        for (let i = 0; i < state.player.skills.length; i++) {
+            if (state.player.skills[i] === skillId) state.player.skills[i] = null;
         }
     }
 }
@@ -2185,11 +2144,11 @@ function updateSkillsPanel() {
     // Show equipped slots
     html += `<div style="color:#888;margin-bottom:4px;font-size:11px">${say('skills_equipped', {})}</div>`;
     for (let i = 0; i < SKILL_SLOTS; i++) {
-        const skillId = player.skills[i];
+        const skillId = state.player.skills[i];
         if (skillId) {
             const skill = SKILLS[skillId];
             html += `<div class="skill-entry" style="cursor:pointer;border-left:2px solid #7c4dff;padding-left:6px" data-unequip="${i}">
-                <div><span class="s-name">${skill.name}</span> <span class="s-cost">(${skillCostLabel(skill, player)})</span> <span style="color:#555">[${i + 1}]</span></div>
+                <div><span class="s-name">${skill.name}</span> <span class="s-cost">(${skillCostLabel(skill, state.player)})</span> <span style="color:#555">[${i + 1}]</span></div>
                 <div class="s-desc">${skill.desc}</div>
                 ${powerLine(skillId)}
             </div>`;
@@ -2198,11 +2157,11 @@ function updateSkillsPanel() {
         }
     }
     // Show learned, trained (active), but not equipped
-    const equipped = new Set(player.skills.filter(Boolean));
+    const equipped = new Set(state.player.skills.filter(Boolean));
     const byName = (a, b) => SKILLS[a].name.localeCompare(SKILLS[b].name);
     const learnedUnequipped = [...player.learnedSkills].filter(id => !equipped.has(id));
-    const unequipped = learnedUnequipped.filter(id => player.activeSkills.has(id)).sort(byName);
-    const latent = learnedUnequipped.filter(id => !player.activeSkills.has(id)).sort(byName);
+    const unequipped = learnedUnequipped.filter(id => state.player.activeSkills.has(id)).sort(byName);
+    const latent = learnedUnequipped.filter(id => !state.player.activeSkills.has(id)).sort(byName);
     const canInvokeFromPanel = isPlayerTurn();
     if (unequipped.length > 0) {
         html += `<div style="color:#888;margin-top:8px;margin-bottom:4px;font-size:11px">${say('skills_learned', {})}</div>`;
@@ -2210,12 +2169,12 @@ function updateSkillsPanel() {
             const skill = SKILLS[skillId];
             const isUsable = canInvokeFromPanel
                 && skill.panelInvoke
-                && player.aether >= effectiveAetherCost(player, skill)
+                && state.player.aether >= effectiveAetherCost(state.player, skill)
                 && !checkSkillUsage(skill);
             const nameStyle = isUsable ? 'cursor:pointer;color:#b388ff;border:1px solid #7c4dff;border-radius:3px;padding:1px 6px;background:rgba(124,77,255,0.15)' : '';
             const dim = 'opacity:0.7';
             html += `<div class="skill-entry" style="cursor:pointer" data-equip="${skillId}">
-                <div><span class="s-name" ${isUsable ? `data-use="${skillId}" style="${nameStyle}"` : `style="${dim}"`}>${skill.name}</span> <span class="s-cost" style="${dim}">(${skillCostLabel(skill, player)})</span></div>
+                <div><span class="s-name" ${isUsable ? `data-use="${skillId}" style="${nameStyle}"` : `style="${dim}"`}>${skill.name}</span> <span class="s-cost" style="${dim}">(${skillCostLabel(skill, state.player)})</span></div>
                 <div class="s-desc" style="${dim}">${skill.desc}</div>
                 ${powerLine(skillId, dim)}
             </div>`;
@@ -2227,7 +2186,7 @@ function updateSkillsPanel() {
         for (const skillId of latent) {
             const skill = SKILLS[skillId];
             html += `<div class="skill-entry" style="opacity:0.4">
-                <div><span class="s-name">${skill.name}</span> <span class="s-cost">(${skillCostLabel(skill, player)})</span></div>
+                <div><span class="s-name">${skill.name}</span> <span class="s-cost">(${skillCostLabel(skill, state.player)})</span></div>
                 <div class="s-desc">${skill.desc}</div>
                 ${powerLine(skillId)}
             </div>`;
@@ -2235,15 +2194,15 @@ function updateSkillsPanel() {
     }
     Hud.fill(list, html, [
         ['[data-unequip]', el => {
-            player.skills[parseInt(el.dataset.unequip)] = null;
+            state.player.skills[parseInt(el.dataset.unequip)] = null;
             updateSkillsPanel();
             hud.updateSkillBar();
         }],
         ['[data-equip]', (el, e) => {
             if (e.target.closest('[data-use]')) return; // don't equip when clicking Use
-            const emptySlot = player.skills.indexOf(null);
+            const emptySlot = state.player.skills.indexOf(null);
             // No opening: swap into the last slot
-            player.skills[emptySlot >= 0 ? emptySlot : SKILL_SLOTS - 1] = el.dataset.equip;
+            state.player.skills[emptySlot >= 0 ? emptySlot : SKILL_SLOTS - 1] = el.dataset.equip;
             updateSkillsPanel();
             hud.updateSkillBar();
         }],
@@ -2257,13 +2216,13 @@ function updateSkillsPanel() {
 
 function updateInvPanel() {
     const disabled = isPlayerTurn() ? '' : ' disabled';
-    document.getElementById('inv-gold').innerHTML = `<div style="color:#ffc107;margin-bottom:8px">${say('inv_gold', { gold: player.gold })}</div>`;
+    document.getElementById('inv-gold').innerHTML = `<div style="color:#ffc107;margin-bottom:8px">${say('inv_gold', { gold: state.player.gold })}</div>`;
     const list = document.getElementById('inv-list');
     let html = '';
 
     // Show equipped items first
     for (const slot of [EQUIP_SLOT.WEAPON, EQUIP_SLOT.ARMOR, EQUIP_SLOT.ARTIFACT]) {
-        const id = player.equipment[slot];
+        const id = state.player.equipment[slot];
         if (!id) continue;
         const item = ALL_EQUIPMENT[id];
         if (!item) continue;
@@ -2274,7 +2233,7 @@ function updateInvPanel() {
     }
 
     // Inventory items
-    for (const id of player.inventory) {
+    for (const id of state.player.inventory) {
         const item = ALL_EQUIPMENT[id];
         if (!item) continue;
         const slot = item.slot;
@@ -2291,8 +2250,8 @@ function updateInvPanel() {
         if (action === 'equip') {
             equipFromInventory(id);
         } else if (action === 'unequip') {
-            player.equipment[slot] = null;
-            player.inventory.unshift(id);
+            state.player.equipment[slot] = null;
+            state.player.inventory.unshift(id);
         }
         clampPlayerVitals();
         updateInvPanel();
@@ -2307,16 +2266,16 @@ function updateInvPanel() {
 // Shared by the Inventory panel and the smiths' sell lists.
 function equipFromInventory(id) {
     const slot = ALL_EQUIPMENT[id].slot;
-    const current = player.equipment[slot];
-    if (current) player.inventory.unshift(current);
-    player.equipment[slot] = id;
-    player.inventory.splice(player.inventory.indexOf(id), 1);
+    const current = state.player.equipment[slot];
+    if (current) state.player.inventory.unshift(current);
+    state.player.equipment[slot] = id;
+    state.player.inventory.splice(state.player.inventory.indexOf(id), 1);
 }
 
 // Gear changes can lower the maximums; HP and Aether never sit above them.
 function clampPlayerVitals() {
-    player.hp = Math.min(player.hp, player.maxHP());
-    player.aether = Math.min(player.aether, player.maxAether());
+    state.player.hp = Math.min(state.player.hp, state.player.maxHP());
+    state.player.aether = Math.min(state.player.aether, state.player.maxAether());
 }
 
 // Side panels: each registers the function that refreshes its contents.
@@ -2372,8 +2331,8 @@ function showVerticalDialog(title, bodyHtml, buttons) {
 }
 
 function showOnceDialog(key, title, bodyHtml, buttons) {
-    if (player.seenDialogs.has(key)) return;
-    player.seenDialogs.add(key);
+    if (state.player.seenDialogs.has(key)) return;
+    state.player.seenDialogs.add(key);
     showDialog(title, bodyHtml, buttons);
 }
 
@@ -2384,7 +2343,7 @@ const SETTLEMENTS = {
 };
 
 function offerSettlementReward(originHexes) {
-    for (const poi of world.pois) {
+    for (const poi of state.world.pois) {
         const settlement = SETTLEMENTS[poi.type];
         if (!settlement) continue;
         if (!originHexes.some(h => hexDistance(poi.q, poi.r, h.q, h.r) <= SETTLEMENT_REWARD_RADIUS)) continue;
@@ -2394,7 +2353,7 @@ function offerSettlementReward(originHexes) {
         const msg = say(settlement.gratitudeKey, {});
         const thanks = say(settlement.rewardKey, { gold: reward });
         showDialog(title, `${msg}<p style="color:#ffc107">${say('offering', { gold: reward })}</p>`, [
-            { label: say('btn_accept', {}), cls: 'primary', action: () => { player.gold += reward; victory.goldCollected += reward; victory.settlementsRestored++; hud.log(thanks, 'log-gold'); }},
+            { label: say('btn_accept', {}), cls: 'primary', action: () => { state.player.gold += reward; state.victory.goldCollected += reward; state.victory.settlementsRestored++; hud.log(thanks, 'log-gold'); }},
             { label: say('btn_decline', {}) }
         ]);
         return true;
@@ -2407,9 +2366,9 @@ function offerSettlementReward(originHexes) {
 // double-grants.
 function grantVisitSP(poi) {
     const key = 'sp:' + poi.id;
-    if (player.seenDialogs.has(key)) return;
-    player.seenDialogs.add(key);
-    player.gainSP(1);
+    if (state.player.seenDialogs.has(key)) return;
+    state.player.seenDialogs.add(key);
+    state.player.gainSP(1);
     hud.log(say('log_one_sp', {}), 'log-info');
     hud.refreshOpenPanels();
 }
@@ -2419,9 +2378,9 @@ function showHavenDialog(poi) {
     showVerticalDialog(say(SETTLEMENTS[POI.HAVEN].titleKey, { symbol: POI_SYMBOLS[POI.HAVEN] }), say('haven_intro', {}), [
         {
             label: say('btn_rest', {}), cls: 'primary', action: () => {
-                player.hp = player.maxHP();
-                player.aether = player.maxAether();
-                player.mp = 0;
+                state.player.hp = state.player.maxHP();
+                state.player.aether = state.player.maxAether();
+                state.player.mp = 0;
                 hud.log(say('log_fully_rested', {}), 'log-heal');
             }
         },
@@ -2441,8 +2400,8 @@ function showHavenDialog(poi) {
 // scales its midpoint height.
 const GEM_DROP_PEAK_CHANCE = 0.25;
 function skillGemDropChance() {
-    if (player.sp >= GEM_SP_SPAN) return 0;
-    const t = player.sp / GEM_SP_SPAN;
+    if (state.player.sp >= GEM_SP_SPAN) return 0;
+    const t = state.player.sp / GEM_SP_SPAN;
     return GEM_DROP_PEAK_CHANCE * 4 * t * (1 - t);
 }
 
@@ -2452,28 +2411,28 @@ function skillGemDropChance() {
 function trySpawnSkillGem(q, r) {
     if (!Rando.bool(skillGemDropChance())) return;
     const valid = hexesInRange(q, r, GEM_DROP_RADIUS).filter(n => {
-        const h = world.getHex(n.q, n.r);
-        return h && world.isPassable(h) && !h.poi && !h.skillGem
-            && !(n.q === player.q && n.r === player.r)
+        const h = state.world.getHex(n.q, n.r);
+        return h && state.world.isPassable(h) && !h.poi && !h.skillGem
+            && !(n.q === state.player.q && n.r === state.player.r)
             && !(n.q === q && n.r === r);
     });
     if (valid.length === 0) return;
     const scored = valid.map(n => ({ n, dist: hexDistance(q, r, n.q, n.r) }));
     const nearest = Math.min(...scored.map(s => s.dist));
     const spot = Rando.choice(scored.filter(s => s.dist === nearest)).n;
-    world.getHex(spot.q, spot.r).skillGem = true;
+    state.world.getHex(spot.q, spot.r).skillGem = true;
     hud.log(say('log_gem_glints', {}), 'log-info');
 }
 
 function trySpawnVillageCrop(poi) {
     if (!Rando.bool(VILLAGE_CROP_CHANCE)) return;
     const candidates = hexNeighbors(poi.q, poi.r).filter(n => {
-        const h = world.getHex(n.q, n.r);
-        return h && world.isPassable(h) && h.goldDeposit <= 0;
+        const h = state.world.getHex(n.q, n.r);
+        return h && state.world.isPassable(h) && h.goldDeposit <= 0;
     });
     if (candidates.length === 0) return;
     const spot = Rando.choice(candidates);
-    const hex = world.getHex(spot.q, spot.r);
+    const hex = state.world.getHex(spot.q, spot.r);
     hex.goldDeposit = Rando.int(...CROP_GOLD);
     hex.crop = Rando.choice(CROP_ICONS);
 }
@@ -2481,15 +2440,15 @@ function trySpawnVillageCrop(poi) {
 // Heal the given HP/AE amounts (capped at max) and burn remaining MP — shared by
 // village Rest, Sanctuary and hut Rest. Each caller works out its own amounts.
 function restHeal(hpAmt, aeAmt) {
-    player.hp = Math.min(player.maxHP(), player.hp + hpAmt);
-    player.aether = Math.min(player.maxAether(), player.aether + aeAmt);
-    player.mp = 0;
+    state.player.hp = Math.min(state.player.maxHP(), state.player.hp + hpAmt);
+    state.player.aether = Math.min(state.player.maxAether(), state.player.aether + aeAmt);
+    state.player.mp = 0;
     hud.log(say('log_rested', { hp: hpAmt, ae: aeAmt }), 'log-heal');
 }
 
 // Village Rest and Sanctuary: the same fraction of max HP and max AE, rounded down.
 function restByFraction(fraction) {
-    restHeal(Math.floor(player.maxHP() * fraction), Math.floor(player.maxAether() * fraction));
+    restHeal(Math.floor(state.player.maxHP() * fraction), Math.floor(state.player.maxAether() * fraction));
 }
 
 function showVillageDialog(poi) {
@@ -2506,8 +2465,8 @@ function showVillageDialog(poi) {
 // crop chance, end turn (MP spent to 0). No dialog, no persistent POI.
 function invokeSanctuary() {
     hud.log(say('log_sanctuary', {}), 'log-heal');
-    trySpawnVillageCrop({ q: player.q, r: player.r });
-    const sanct = effectiveSkill(SKILLS.sanctuary, player.rankOf('sanctuary'));
+    trySpawnVillageCrop({ q: state.player.q, r: state.player.r });
+    const sanct = effectiveSkill(SKILLS.sanctuary, state.player.rankOf('sanctuary'));
     restByFraction(1 / sanct.effectStrength);
 }
 
@@ -2524,14 +2483,14 @@ function showHutDialog(poi) {
 
     // The gift and reroll chances are rolled once per hut per turn, so leaving and
     // stepping back in on the same turn is not another try.
-    const firstVisitThisTurn = poi.rolledTurn !== turn;
-    poi.rolledTurn = turn;
+    const firstVisitThisTurn = poi.rolledTurn !== state.turn;
+    poi.rolledTurn = state.turn;
 
     if (firstVisitThisTurn && Rando.bool(HUT_GIFT_CHANCE)) { giveHutGift(); return; }
 
-    if (poi.skill && !player.learnedSkills.has(poi.skill)) { offerHutLesson(poi.skill); return; }
+    if (poi.skill && !state.player.learnedSkills.has(poi.skill)) { offerHutLesson(poi.skill); return; }
 
-    const foundId = firstVisitThisTurn && Rando.bool(HUT_REROLL_CHANCE) ? skillLibrary.rerollHutSkill(player.learnedSkills) : null;
+    const foundId = firstVisitThisTurn && Rando.bool(HUT_REROLL_CHANCE) ? state.skillLibrary.rerollHutSkill(state.player.learnedSkills) : null;
     if (foundId) { poi.skill = foundId; offerHutLesson(foundId); return; }
 
     showHutMenu(say('sage_peers', {}) + `<div style="color:#a1887f">${say('sage_nothing', {})}</div>`, null);
@@ -2552,14 +2511,14 @@ function showHutMenu(bodyHtml, learnButton) {
 // Hut Rest: a quarter of max HP rounded down (at least 1), half of max AE rounded up.
 function hutRest() {
     restHeal(
-        Math.max(1, Math.floor(player.maxHP() * HUT_REST_HP_FRACTION)),
-        Math.ceil(player.maxAether() * HUT_REST_AE_FRACTION));
+        Math.max(1, Math.floor(state.player.maxHP() * HUT_REST_HP_FRACTION)),
+        Math.ceil(state.player.maxAether() * HUT_REST_AE_FRACTION));
 }
 
 // The sage's gift: a random magic item straight into the inventory.
 function giveHutGift() {
     const item = MagicItems.roll();
-    player.inventory.push(item.id);
+    state.player.inventory.push(item.id);
     hud.log(say('log_sage_gift', { item: item.name }), 'log-gold');
     showHutMenu(say('sage_rummages', {}) + `<div style="color:#a1887f">${say('sage_gift', {})}</div><p style="color:#e040fb">${say('gift_item', { item: item.name })}</p>`, null);
 }
@@ -2576,7 +2535,7 @@ function offerHutLesson(teachId) {
         {
             label: say('btn_learn', {}), cls: 'primary', action: () => {
                 learnSkill(teachId);
-                player.mp = 0;
+                state.player.mp = 0;
                 hud.log(say('log_sage_teaches', { skill: skill.name }), 'log-info');
             }
         });
@@ -2587,9 +2546,9 @@ function offerHutLesson(teachId) {
 // skill, or one the player already knows, is a bug.
 function pickUpScroll(poi) {
     if (!poi.skill) throw new Error(`scroll at ${poi.q},${poi.r} carries no skill`);
-    if (player.learnedSkills.has(poi.skill)) throw new Error(`scroll at ${poi.q},${poi.r} teaches known skill ${poi.skill}`);
+    if (state.player.learnedSkills.has(poi.skill)) throw new Error(`scroll at ${poi.q},${poi.r} teaches known skill ${poi.skill}`);
     const skill = SKILLS[poi.skill];
-    world.removePoi(poi);
+    state.world.removePoi(poi);
     learnSkill(poi.skill, { active: true });
 
     hud.log(say('log_scroll_learn', { skill: skill.name }), 'log-info');
@@ -2623,9 +2582,9 @@ function showShopDialog(poi, kind) {
 function renderShopDialog(poi, kind) {
     const smith = SMITHS[kind];
     let bodyHtml = say(smith.greetKey, {});
-    bodyHtml += `<div style="margin-bottom:8px;color:#ffc107" data-gold-display>${say('shop_gold', { gold: player.gold })}</div>`;
+    bodyHtml += `<div style="margin-bottom:8px;color:#ffc107" data-gold-display>${say('shop_gold', { gold: state.player.gold })}</div>`;
     bodyHtml += '<div class="shop-scroll">';
-    const owned = new Set([...Object.values(player.equipment).filter(Boolean), ...player.inventory]);
+    const owned = new Set([...Object.values(state.player.equipment).filter(Boolean), ...player.inventory]);
     for (const item of poi.shopItems) {
         const equip = ALL_EQUIPMENT[item.id];
         if (!equip) continue;
@@ -2634,26 +2593,26 @@ function renderShopDialog(poi, kind) {
         const shopPrice = item.price;
         bodyHtml += `<div class="shop-item" data-detail="${item.id}">
             <div><span class="${hud.itemRarityClass(equip)}">${item.name}</span> ${hud.compareToEquippedHtml(equip)}<br><span style="color:#aaa;font-size:11px">${hud.itemStatLine(equip)}</span></div>
-            <button data-id="${item.id}" data-price="${shopPrice}" ${player.gold < shopPrice ? 'disabled' : ''}>${say('btn_buy', { gold: shopPrice })}</button>
+            <button data-id="${item.id}" data-price="${shopPrice}" ${state.player.gold < shopPrice ? 'disabled' : ''}>${say('btn_buy', { gold: shopPrice })}</button>
         </div>`;
     }
 
     // Shop-only skills (Magicsmith only), listed after items
     const skillsForSale = smith.showSkills
-        ? skillLibrary.shopSkills(player.learnedSkills)
+        ? state.skillLibrary.shopSkills(state.player.learnedSkills)
         : [];
     if (skillsForSale.length > 0) {
         bodyHtml += `<div style="margin-top:12px;border-top:1px solid #333;padding-top:8px"><strong>${say('shop_skills', {})}</strong></div>`;
         for (const skill of skillsForSale) {
             bodyHtml += `<div class="shop-item">
                 <div><span style="color:#ffd700">${skill.name}</span><br><span style="color:#aaa;font-size:11px">${skill.desc}</span></div>
-                <button data-buy-skill="${skill.id}" data-price="${skill.shopPrice}" ${player.gold < skill.shopPrice ? 'disabled' : ''}>${say('btn_buy', { gold: skill.shopPrice })}</button>
+                <button data-buy-skill="${skill.id}" data-price="${skill.shopPrice}" ${state.player.gold < skill.shopPrice ? 'disabled' : ''}>${say('btn_buy', { gold: skill.shopPrice })}</button>
             </div>`;
         }
     }
 
     // Sell section — each smith only buys back the kind of gear it deals in.
-    const sellable = player.inventory.filter(id => { const it = ALL_EQUIPMENT[id]; return it && smith.itemFilter(it); });
+    const sellable = state.player.inventory.filter(id => { const it = ALL_EQUIPMENT[id]; return it && smith.itemFilter(it); });
     if (sellable.length > 0) {
         bodyHtml += `<div style="margin-top:12px;border-top:1px solid #333;padding-top:8px"><strong>${say('shop_sell', {})}</strong></div>`;
         if (smith.sellAll) {
@@ -2663,8 +2622,8 @@ function renderShopDialog(poi, kind) {
                 <button data-sell-all-nm data-price="${sellAllTotal}">${say('btn_sell_all', { gold: sellAllTotal })}</button>
             </div>`;
         }
-        for (let i = 0; i < player.inventory.length; i++) {
-            const id = player.inventory[i];
+        for (let i = 0; i < state.player.inventory.length; i++) {
+            const id = state.player.inventory[i];
             const item = ALL_EQUIPMENT[id];
             if (!item) continue;
             if (!smith.itemFilter(item)) continue;
@@ -2682,7 +2641,7 @@ function renderShopDialog(poi, kind) {
     bodyHtml += '</div>'; // .shop-scroll
     bodyHtml += `<div class="shop-info" data-shop-info><span class="si-hint">${say('shop_hint', {})}</span></div>`;
 
-    showDialog(say(smith.titleKey, { symbol: POI_SYMBOLS[poi.type] || POI_SYMBOLS[POI.HAVEN] }), bodyHtml, [{ label: say('btn_done', {}), action: () => { player.mp = 0; } }]);
+    showDialog(say(smith.titleKey, { symbol: POI_SYMBOLS[poi.type] || POI_SYMBOLS[POI.HAVEN] }), bodyHtml, [{ label: say('btn_done', {}), action: () => { state.player.mp = 0; } }]);
 
     // Wire up buy/sell buttons
     const body = document.getElementById('dialog-body');
@@ -2700,8 +2659,8 @@ function renderShopDialog(poi, kind) {
         btn.addEventListener('click', () => {
             const skillId = btn.dataset.buySkill;
             const price = parseInt(btn.dataset.price);
-            if (player.gold < price) return;
-            player.gold -= price;
+            if (state.player.gold < price) return;
+            state.player.gold -= price;
             learnSkill(skillId);
             hud.log(say('log_bought_skill', { skill: SKILLS[skillId].name }), 'log-gold');
             hud.refreshOpenPanels();
@@ -2712,9 +2671,9 @@ function renderShopDialog(poi, kind) {
         btn.addEventListener('click', () => {
             const id = btn.dataset.id;
             const price = parseInt(btn.dataset.price);
-            if (player.gold >= price) {
-                player.gold -= price;
-                player.inventory.push(id);
+            if (state.player.gold >= price) {
+                state.player.gold -= price;
+                state.player.inventory.push(id);
                 hud.log(say('log_bought', { item: ALL_EQUIPMENT[id].name }), 'log-gold');
                 hud.refreshOpenPanels();
                 showShopDialog(poi, kind); // refresh
@@ -2726,14 +2685,14 @@ function renderShopDialog(poi, kind) {
         sellAllBtn.addEventListener('click', () => {
             const total = parseInt(sellAllBtn.dataset.price);
             const sold = [];
-            for (let i = player.inventory.length - 1; i >= 0; i--) {
-                const it = ALL_EQUIPMENT[player.inventory[i]];
+            for (let i = state.player.inventory.length - 1; i >= 0; i--) {
+                const it = ALL_EQUIPMENT[state.player.inventory[i]];
                 if (it && smith.itemFilter(it)) {
                     sold.push(it.name);
-                    player.inventory.splice(i, 1);
+                    state.player.inventory.splice(i, 1);
                 }
             }
-            player.gold += total;
+            state.player.gold += total;
             hud.log(say('log_sold_all', { n: sold.length, gold: total }), 'log-gold');
             // Remove the sold rows and the sell-all button itself
             body.querySelectorAll('button[data-sell]').forEach(b => {
@@ -2744,9 +2703,9 @@ function renderShopDialog(poi, kind) {
             // Reindex remaining sell buttons
             body.querySelectorAll('button[data-sell-idx]').forEach((b, i) => { b.dataset.sellIdx = i; });
             const goldDisplay = body.querySelector('[data-gold-display]');
-            if (goldDisplay) goldDisplay.textContent = say('shop_gold', { gold: player.gold });
+            if (goldDisplay) goldDisplay.textContent = say('shop_gold', { gold: state.player.gold });
             body.querySelectorAll('button[data-id]').forEach(b => {
-                b.disabled = player.gold < parseInt(b.dataset.price);
+                b.disabled = state.player.gold < parseInt(b.dataset.price);
             });
             hud.refreshOpenPanels();
         });
@@ -2765,13 +2724,13 @@ function renderShopDialog(poi, kind) {
             const id = btn.dataset.sell;
             const price = parseInt(btn.dataset.price);
             const rmIdx = parseInt(btn.dataset.sellIdx);
-            player.inventory.splice(rmIdx, 1);
-            player.gold += price;
+            state.player.inventory.splice(rmIdx, 1);
+            state.player.gold += price;
             hud.log(say('log_sold', { item: ALL_EQUIPMENT[id].name, gold: price }), 'log-gold');
             // Remove just this row and update gold display
             btn.closest('.shop-item').remove();
             const goldDisplay = body.querySelector('[data-gold-display]');
-            if (goldDisplay) goldDisplay.textContent = say('shop_gold', { gold: player.gold });
+            if (goldDisplay) goldDisplay.textContent = say('shop_gold', { gold: state.player.gold });
             // Shift down indices of remaining sell buttons after the removed one
             body.querySelectorAll('button[data-sell-idx]').forEach(b => {
                 const idx = parseInt(b.dataset.sellIdx);
@@ -2779,7 +2738,7 @@ function renderShopDialog(poi, kind) {
             });
             // Re-enable buy buttons player can now afford
             body.querySelectorAll('button[data-id]').forEach(b => {
-                b.disabled = player.gold < parseInt(b.dataset.price);
+                b.disabled = state.player.gold < parseInt(b.dataset.price);
             });
             hud.refreshOpenPanels();
         });
@@ -2819,7 +2778,7 @@ const SKILL_POWER = {
     // Heal.
     mending_light:   e => say('pow_mending_light', { n: e.effectStrength }),
     // No score. Untiered, but range scales with character level (see executeRestore).
-    restore:         () => say('stat_range', { n: RESTORE_BASE_RANGE + Math.floor(player.level / RESTORE_LEVELS_PER_RANGE) }),
+    restore:         () => say('stat_range', { n: RESTORE_BASE_RANGE + Math.floor(state.player.level / RESTORE_LEVELS_PER_RANGE) }),
 };
 
 // Per-skill rendering of the effectStrength axis for utility skills that aren't
@@ -2842,11 +2801,11 @@ const EFFECT_STRENGTH_DISPLAY = {
 // of the factors that drive it. null for untiered ("just do it") skills.
 function skillSummary(skillId) {
     const def = SKILLS[skillId];
-    const eff = effectiveSkill(def, player.rankOf(skillId));
+    const eff = effectiveSkill(def, state.player.rankOf(skillId));
     const factorsText = SKILL_POWER[skillId];
     if (factorsText) {
         const formula = SKILL_FORMULAS[skillId];
-        const score = formula ? formula(eff, player.stats, matchedWeaponDamage(player, eff)) : null;
+        const score = formula ? formula(eff, state.player.stats, matchedWeaponDamage(state.player, eff)) : null;
         return { score, factors: factorsText(eff) };
     }
     if (!def.tiers) return null;
@@ -2862,7 +2821,7 @@ function skillSummary(skillId) {
 // A skill introduced in a dialog (sage, scroll): what it does, then its cost as a
 // quiet footnote.
 function skillBlurbHtml(skill) {
-    return `<p class="s-desc">${skill.desc}</p><p class="s-cost">(${skillCostLabel(skill, player)})</p>`;
+    return `<p class="s-desc">${skill.desc}</p><p class="s-cost">(${skillCostLabel(skill, state.player)})</p>`;
 }
 
 // The summary as a one-line HTML fragment, shared by both panels. Empty string
@@ -2898,12 +2857,12 @@ function rankInsignia(rank) {
 // The box below the train list: the last-touched skill's name, state, prose
 // description, and current-rank values — the same content the Skills overlay shows.
 function trainInfoHtml(skillId) {
-    if (!skillId || !player.learnedSkills.has(skillId)) {
+    if (!skillId || !state.player.learnedSkills.has(skillId)) {
         return `<span class="ti-hint">${say('train_hint', {})}</span>`;
     }
     const def = SKILLS[skillId];
-    const active = player.activeSkills.has(skillId);
-    const state = !active ? say('train_state_latent', {}) : (def.tiers ? rankInsignia(player.rankOf(skillId)) : say('train_state_trained', {}));
+    const active = state.player.activeSkills.has(skillId);
+    const state = !active ? say('train_state_latent', {}) : (def.tiers ? rankInsignia(state.player.rankOf(skillId)) : say('train_state_trained', {}));
     const summary = skillSummaryHtml(skillId);
     const vals = summary ? `<div class="ti-vals">${summary}</div>` : '';
     return `<div><span class="ti-name">${def.name}</span> <span style="color:#888">${state}</span></div>`
@@ -2919,15 +2878,15 @@ function showTrainDialog() {
     // freeAttune skills are always-on and cost no SP, so they have no place in the
     // Train (SP allocation) list — keep them out so they can't be made latent.
     const learned = [...player.learnedSkills].filter(id => !SKILLS[id].freeAttune).sort((a, b) => SKILLS[a].name.localeCompare(SKILLS[b].name));
-    const free = player.freeSP();
+    const free = state.player.freeSP();
     let body = `<p style="color:#aaa;font-size:12px">${say('train_help', {})}</p>`;
-    body += `<p style="color:${free > 0 ? '#b388ff' : '#888'};font-size:13px">${say('train_sp', { free, applied: player.appliedSP(), max: MAX_SP, sp: player.sp })}</p>`;
+    body += `<p style="color:${free > 0 ? '#b388ff' : '#888'};font-size:13px">${say('train_sp', { free, applied: state.player.appliedSP(), max: MAX_SP, sp: state.player.sp })}</p>`;
     body += '<div class="train-scroll">';
     body += `<div class="train-row train-head-row"><div class="train-side">${say('train_col_latent', {})}</div><div class="train-mid"></div><div class="train-side right">${say('train_col_trained', {})}</div></div>`;
     for (const id of learned) {
         const def = SKILLS[id];
-        const active = player.activeSkills.has(id);
-        const rank = player.rankOf(id);
+        const active = state.player.activeSkills.has(id);
+        const rank = state.player.rankOf(id);
         const tiered = !!def.tiers;
         const lvl = (active && tiered) ? ' ' + rankInsignia(rank) : '';
         // → advances: trains a latent skill, or levels up an active tiered one.
@@ -2962,7 +2921,7 @@ function showTrainDialog() {
     body += '</div>';
     body += `<div class="train-info">${trainInfoHtml(lastTrainSkill)}</div>`;
     showDialog(say('title_train', { symbol: POI_SYMBOLS[POI.HAVEN] }), body, [
-        { label: say('btn_done', {}), action: () => { player.mp = 0; } }
+        { label: say('btn_done', {}), action: () => { state.player.mp = 0; } }
     ]);
     document.getElementById('dialog-box').classList.add('dialog-wide');
     const root = document.getElementById('dialog-body');
@@ -2978,19 +2937,19 @@ function showTrainDialog() {
         if (next) next.scrollTop = top;
     };
     const advance = (id) => {
-        const active = player.activeSkills.has(id);
-        if (active && (!SKILLS[id].tiers || player.rankOf(id) >= SKILL_MAX_RANK)) return;
-        const targetRank = active ? player.rankOf(id) + 1 : 1;
-        if (player.freeSP() < targetRank) return;  // step cost = target rank
-        if (active) player.skillRanks[id] = targetRank;
+        const active = state.player.activeSkills.has(id);
+        if (active && (!SKILLS[id].tiers || state.player.rankOf(id) >= SKILL_MAX_RANK)) return;
+        const targetRank = active ? state.player.rankOf(id) + 1 : 1;
+        if (state.player.freeSP() < targetRank) return;  // step cost = target rank
+        if (active) state.player.skillRanks[id] = targetRank;
         else setSkillActive(id, true);
         lastTrainSkill = id;
         rerender();
     };
     const reduceRank = (id) => {
-        if (!player.activeSkills.has(id)) return;
-        if (player.rankOf(id) > 1) {
-            player.skillRanks[id] = player.rankOf(id) - 1;
+        if (!state.player.activeSkills.has(id)) return;
+        if (state.player.rankOf(id) > 1) {
+            state.player.skillRanks[id] = state.player.rankOf(id) - 1;
         } else {
             setSkillActive(id, false);
         }
@@ -3008,7 +2967,7 @@ function showTrainDialog() {
 }
 
 function ruinEnemiesNearby(poi) {
-    return em.enemies.some(e => hexDistance(e.q, e.r, poi.q, poi.r) <= RUIN_CLEAR_RADIUS);
+    return state.em.enemies.some(e => hexDistance(e.q, e.r, poi.q, poi.r) <= RUIN_CLEAR_RADIUS);
 }
 
 // Ruins are deliberately tougher than the surrounding field: same Maw-distance
@@ -3018,12 +2977,12 @@ function ruinEnemiesNearby(poi) {
 const RUIN_TIER_BIAS = 2;
 
 function spawnRuinCreatures(poi) {
-    if (Object.keys(em.creatureDefs).length === 0) return 0;
-    const spots = em.freeHexesAround(world, poi.q, poi.r, RUIN_CLEAR_RADIUS, player);
+    if (Object.keys(state.em.creatureDefs).length === 0) return 0;
+    const spots = state.em.freeHexesAround(state.world, poi.q, poi.r, RUIN_CLEAR_RADIUS, state.player);
     const peak = Math.min(NUM_CREATURE_TIERS - 1, mawDistancePeak(poi.q, poi.r) + RUIN_TIER_BIAS);
-    const weights = spawnTierWeights(em.creatureDefs, peak);
-    const budget = player.level * RUIN_MIGHT_PER_LEVEL;
-    return em.spawnToThreat(() => Rando.weighted(weights), spots, budget).length;
+    const weights = spawnTierWeights(state.em.creatureDefs, peak);
+    const budget = state.player.level * RUIN_MIGHT_PER_LEVEL;
+    return state.em.spawnToThreat(() => Rando.weighted(weights), spots, budget).length;
 }
 
 function activateRuinSpawn(poi, message) {
@@ -3048,7 +3007,7 @@ function tryRuinInteraction(poi) {
         showDialog(ruinTitle, say('ruins_new', {}), [
             { label: say('btn_search', {}), cls: 'primary', action: () => {
                 const spawned = activateRuinSpawn(poi, say('log_ruins_stir', {}));
-                if (spawned === 0) player.mp = 0;
+                if (spawned === 0) state.player.mp = 0;
             }},
             { label: say('btn_leave', {}) }
         ]);
@@ -3063,7 +3022,7 @@ function tryRuinInteraction(poi) {
                 } else {
                     hud.log(say('log_ruins_nothing', {}), 'log-info');
                 }
-                if (spawned === 0) player.mp = 0;
+                if (spawned === 0) state.player.mp = 0;
             }},
             { label: say('btn_leave', {}) }
         ]);
@@ -3072,27 +3031,27 @@ function tryRuinInteraction(poi) {
 
 function showRuinLootDialog(poi) {
     poi.ruinState = 'explored';
-    victory.ruinsExplored++;
+    state.victory.ruinsExplored++;
     const loot = rollPoiLoot(...RUIN_LOOT_GOLD);
     const body = formatLootHtml(say('ruins_loot', {}), loot);
     showDialog(say('title_ruins', { symbol: POI_SYMBOLS[POI.RUIN] }), body, [{ label: say('btn_continue', {}), action: () => {
-        player.mp = 0;
+        state.player.mp = 0;
     }}]);
 }
 
 // spGained: Skill Points the level-up granted (0 for Renew's stat refund).
 function showLevelUpDialog(spGained) {
     // Stat allocation
-    let body = `<p style="color:#ffc107;font-size:16px">${say('levelup_level', { level: player.level })}</p>`;
+    let body = `<p style="color:#ffc107;font-size:16px">${say('levelup_level', { level: state.player.level })}</p>`;
     if (spGained > 0) body += `<p style="color:#ffc107">${say('log_skill_point', { n: spGained })}</p>`;
     body += say('levelup_prose', {});
-    body += say('levelup_assign', { n: player.statPoints });
+    body += say('levelup_assign', { n: state.player.statPoints });
     const stats = ['might', 'reflex', 'warding', 'vigor'];
     for (const s of stats) {
-        body += `<div class="alloc-row"><span>${say('stat_line', { stat: say('stat_' + s, {}), n: `<span id="alloc-${s}">${player.stats[s]}</span>` })}</span>
+        body += `<div class="alloc-row"><span>${say('stat_line', { stat: say('stat_' + s, {}), n: `<span id="alloc-${s}">${state.player.stats[s]}</span>` })}</span>
             <button data-stat="${s}">+</button></div>`;
     }
-    body += `<div id="alloc-remaining" style="margin-top:8px;color:#ffc107">${say('levelup_remaining', { n: player.statPoints })}</div>`;
+    body += `<div id="alloc-remaining" style="margin-top:8px;color:#ffc107">${say('levelup_remaining', { n: state.player.statPoints })}</div>`;
 
     showDialog(say('title_assign_stats', {}), body, [{ label: say('btn_done', {}), cls: 'primary' }]);
 
@@ -3100,21 +3059,21 @@ function showLevelUpDialog(spGained) {
     const dialogBody = document.getElementById('dialog-body');
     dialogBody.querySelectorAll('button[data-stat]').forEach(btn => {
         btn.addEventListener('click', () => {
-            if (player.statPoints <= 0) return;
+            if (state.player.statPoints <= 0) return;
             const stat = btn.dataset.stat;
-            player.stats[stat]++;
-            player.statPoints--;
-            document.getElementById(`alloc-${stat}`).textContent = player.stats[stat];
-            document.getElementById('alloc-remaining').textContent = say('levelup_remaining', { n: player.statPoints });
-            player.hp = Math.min(player.hp, player.maxHP());
-            player.aether = Math.min(player.aether, player.maxAether());
+            state.player.stats[stat]++;
+            state.player.statPoints--;
+            document.getElementById(`alloc-${stat}`).textContent = state.player.stats[stat];
+            document.getElementById('alloc-remaining').textContent = say('levelup_remaining', { n: state.player.statPoints });
+            state.player.hp = Math.min(state.player.hp, state.player.maxHP());
+            state.player.aether = Math.min(state.player.aether, state.player.maxAether());
             hud.update();
         });
     });
 }
 
 function showSkillChoiceDialog() {
-    const available = skillLibrary.poolSkills(player.learnedSkills, player.level);
+    const available = state.skillLibrary.poolSkills(state.player.learnedSkills, state.player.level);
     if (available.length === 0) {
         // Nothing left to learn at this level — the insight condenses into a Skill Point.
         grantConsolation();
@@ -3127,7 +3086,7 @@ function showSkillChoiceDialog() {
     let body = say('skill_choice_prompt', {}) + '<div style="max-height:260px;overflow-y:auto">';
     for (const skill of offered) {
         body += `<div class="skill-choice" data-skill="${skill.id}">
-            <div><span class="sc-name">${skill.name}</span> <span class="sc-cost">(${skillCostLabel(skill, player)})</span></div>
+            <div><span class="sc-name">${skill.name}</span> <span class="sc-cost">(${skillCostLabel(skill, state.player)})</span></div>
             <div class="sc-desc">${skill.desc}</div>
         </div>`;
     }
@@ -3153,21 +3112,21 @@ function showSkillChoiceDialog() {
 // ================================================================
 
 function endGame(won) {
-    gameOver = true;
-    gameWon = won;
+    state.gameOver = true;
+    state.gameWon = won;
     resolveEndTurn();
     changePhase('dialog');
     const overlay = document.getElementById('endgame-overlay');
     document.getElementById('endgame-title').textContent = say(won ? 'endgame_victory' : 'endgame_defeat', {});
     document.getElementById('endgame-title').style.color = won ? '#ffc107' : '#f44336';
-    const rows = victory.breakdown().map(b =>
+    const rows = state.victory.breakdown().map(b =>
         `<div style="display:flex;justify-content:space-between;gap:16px"><span>${b.label}: ${b.value}</span><span style="color:#888">${b.points >= 0 ? '+' : ''}${b.points}</span></div>`
     ).join('');
     document.getElementById('endgame-body').innerHTML = `
-        <div>${say('endgame_turns', { turn })}</div>
-        <div>${say('endgame_level', { level: player.level })}</div>
+        <div>${say('endgame_turns', { turn: state.turn })}</div>
+        <div>${say('endgame_level', { level: state.player.level })}</div>
         <div style="margin:8px 0;border-top:1px solid #444;padding-top:8px">${rows}</div>
-        <div style="margin-top:8px;border-top:1px solid #444;padding-top:8px;font-size:18px;color:#ffc107">${say('endgame_score', { score: victory.score() })}</div>
+        <div style="margin-top:8px;border-top:1px solid #444;padding-top:8px;font-size:18px;color:#ffc107">${say('endgame_score', { score: state.victory.score() })}</div>
     `;
     overlay.classList.remove('hidden');
 }
@@ -3208,7 +3167,7 @@ function handleClick(e) {
         return;
     }
 
-    if (!gameOver && phase === 'player') {
+    if (!state.gameOver && phase === 'player') {
         // Dismiss threat overlay on click
         if (threatOverlay) {
             threatOverlay = null;
@@ -3242,10 +3201,10 @@ function handleClick(e) {
         }
 
         if (selected) {
-            if (hex.q === player.q && hex.r === player.r) {
+            if (hex.q === state.player.q && hex.r === state.player.r) {
                 deselectPlayer();
             } else if (attackable && attackable.has(key)) {
-                const wep = player.weapon();
+                const wep = state.player.weapon();
                 if (weaponIsRanged(wep)) rangedAttack(hex.q, hex.r);
                 else moveAndAttack(hex.q, hex.r);
             } else if (reachable && reachable.has(key)) {
@@ -3254,7 +3213,7 @@ function handleClick(e) {
                 deselectPlayer();
             }
         } else {
-            if (hex.q === player.q && hex.r === player.r) {
+            if (hex.q === state.player.q && hex.r === state.player.r) {
                 selectPlayer();
             }
         }
@@ -3322,7 +3281,7 @@ document.getElementById('ranged-slot').addEventListener('click', () => {
 
 window.addEventListener('keydown', e => {
     if (phase === 'dialog') return;
-    if (gameOver) return;
+    if (state.gameOver) return;
 
     // Dismiss world map
     if (showingWorldMap && (e.key === 'm' || e.key === 'M' || e.key === 'Escape')) {
@@ -3376,24 +3335,24 @@ const GARRISON_KILL_RANGE = 5;
 
 function tickGarrisons() {
     // Build progress
-    for (const poi of world.pois) {
+    for (const poi of state.world.pois) {
         if (poi.type !== POI.GARRISON_BUILD) continue;
         if (Rando.bool(GARRISON_BUILD_CHANCE)) {
             poi.type = POI.GARRISON;
-            const hex = world.getHex(poi.q, poi.r);
+            const hex = state.world.getHex(poi.q, poi.r);
             if (hex) hex.poi = POI.GARRISON;
-            victory.garrisonsCompleted++;
-            if (world.visible.has(hexKey(poi.q, poi.r))) {
+            state.victory.garrisonsCompleted++;
+            if (state.world.visible.has(hexKey(poi.q, poi.r))) {
                 hud.log(say('log_garrison_ready', {}), 'log-info');
             }
         }
     }
     // Defense fire
-    for (const poi of world.pois) {
+    for (const poi of state.world.pois) {
         if (poi.type !== POI.GARRISON) continue;
-        const inRange = em.enemies
+        const inRange = state.em.enemies
             .filter(e => {
-                const def = em.getDef(e.type);
+                const def = state.em.getDef(e.type);
                 return def && def.chaosSpawned && hexDistance(poi.q, poi.r, e.q, e.r) <= GARRISON_KILL_RANGE;
             })
             .sort((a, b) => hexDistance(poi.q, poi.r, a.q, a.r) - hexDistance(poi.q, poi.r, b.q, b.r));
@@ -3401,9 +3360,9 @@ function tickGarrisons() {
         const nearestDist = hexDistance(poi.q, poi.r, inRange[0].q, inRange[0].r);
         const nearest = inRange.filter(e => hexDistance(poi.q, poi.r, e.q, e.r) === nearestDist);
         const target = Rando.choice(nearest);
-        const def = em.getDef(target.type);
+        const def = state.em.getDef(target.type);
         killEnemy(target, { byGarrison: true });
-        if (world.visible.has(hexKey(poi.q, poi.r)) || world.visible.has(hexKey(target.q, target.r))) {
+        if (state.world.visible.has(hexKey(poi.q, poi.r)) || state.world.visible.has(hexKey(target.q, target.r))) {
             hud.log(say('log_garrison_slays', { name: def.name }), 'log-dmg');
         }
     }
@@ -3411,7 +3370,7 @@ function tickGarrisons() {
 
 function activateMeleeAttack() {
     computeReachable();
-    const enemyKeys = new Set(em.enemies.map(e => hexKey(e.q, e.r)));
+    const enemyKeys = new Set(state.em.enemies.map(e => hexKey(e.q, e.r)));
     const validHexes = computeMeleeAttackable(enemyKeys);
     if (validHexes.size === 0) return;
     selected = false;
@@ -3422,12 +3381,12 @@ function activateMeleeAttack() {
 }
 
 function activateRangedWeapon() {
-    const wep = player.weapon();
+    const wep = state.player.weapon();
     if (!weaponIsRanged(wep)) { hud.log(say('log_no_ranged_weapon', {}), 'log-info'); return; }
     const cost = (!wep.magical || wep.special === 'free_ranged' || wep.special === 'channel') ? 0 : 1;
-    if (player.aether < cost) { hud.log(say('log_not_enough_aether', {}), 'log-info'); return; }
-    const playerPoi = world.poiAt(player.q, player.r);
-    const validHexes = visibleRangedTargets(player.weaponRange(playerTerrain(), playerPoi ? playerPoi.type : null));
+    if (state.player.aether < cost) { hud.log(say('log_not_enough_aether', {}), 'log-info'); return; }
+    const playerPoi = state.world.poiAt(state.player.q, state.player.r);
+    const validHexes = visibleRangedTargets(state.player.weaponRange(playerTerrain(), playerPoi ? playerPoi.type : null));
     if (validHexes.size === 0) { hud.log(say('log_no_targets_in_range', {}), 'log-info'); return; }
     targeting = { skill: '__ranged__', validHexes };
     deselectPlayer();
@@ -3439,7 +3398,7 @@ function activateSkill(skillId) {
     if (!isPlayerTurn()) return;
     const skill = SKILLS[skillId];
     if (!skill) return;
-    if (player.aether < effectiveAetherCost(player, skill)) { hud.log(say('log_not_enough_aether', {}), 'log-info'); return; }
+    if (state.player.aether < effectiveAetherCost(state.player, skill)) { hud.log(say('log_not_enough_aether', {}), 'log-info'); return; }
     const usageBlock = checkSkillUsage(skill);
     if (usageBlock) { hud.log(usageBlock, 'log-info'); return; }
     if (skillId === 'return') {
@@ -3451,7 +3410,7 @@ function activateSkill(skillId) {
     }
 
     if (skill.target === SKILL_TARGET.SELF || skill.target === SKILL_TARGET.AOE_SELF) {
-        executeSkill(skillId, player.q, player.r);
+        executeSkill(skillId, state.player.q, state.player.r);
         // Sprint grants extra MP — open the move/attack display so the player
         // can immediately spend it, same as clicking the player counter.
         if (skillId === 'sprint') selectPlayer();
@@ -3477,7 +3436,7 @@ function activateSkill(skillId) {
 }
 
 function activateSkillSlot(slotIdx) {
-    const skillId = player.skills[slotIdx];
+    const skillId = state.player.skills[slotIdx];
     if (!skillId) return;
     activateSkill(skillId);
 }

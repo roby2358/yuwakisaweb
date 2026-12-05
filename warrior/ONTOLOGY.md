@@ -1295,7 +1295,7 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | DRAG_THRESHOLD | 4 | px | index.js |
 | LOG_FADE_MS | 4500 | ms | index.js |
 | TURN_METRICS_CAP | 1000 | turns | index.js |
-| SAVE_VERSION | 11 | | index.js |
+| SAVE_VERSION | 12 | | game_state.js |
 | Victory.WEIGHTS | per counter | points | victory.js |
 
 ---

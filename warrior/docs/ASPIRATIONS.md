@@ -24,8 +24,9 @@ stack traces. Two cleaner shapes:
 
 - (a) Hoist combat resolution (`dealDamageToEnemy`, `killEnemy`,
   `enemyDefense`, `rollPlayerStun`) into a `combat.js` that both sides use.
-- (b) Make `GameState` a real object with methods so the gctx *is* the state
-  instead of a curtain over it.
+- (b) Make the state the context: `GameState` (game_state.js) now holds the run's
+  data, and a `GameEngine` that owns the rules and holds it would let the gctx *be*
+  the engine instead of a curtain over `index.js`.
 
 ## 3. `Action` base class is doing two jobs
 

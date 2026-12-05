@@ -10,7 +10,7 @@ Warrior is a single-player tactical hex RPG. Canvas rendering, plain `<script>` 
 
 No build or install step, and no server: double-click `index.html` (it must run from `file://`).
 
-Checks (Node, DOM-free): `node test/scripts.js` (the script includes load as one shared scope, no duplicate top-level names), `node test/fx.js`, `node test/skilllibrary.js` (skill-group dealing), `node test/text.js` (the text table's shape and fail-fast helpers, `sayVariant`, the 20 variants of each quest brief, the offer card's lines, the journal's and the reward and lapse dialogs', with the lapse prose's 20 variants), `node test/creatures.js` (each wildlife tier's melee/ranged pair and the ranged spawn share), `node test/skillformulas.js` (the shared skill formulas and the previews cover the same skills), `node test/rend.js` (Dimensional Rend's HP cost never leaves the player below 1 HP and scales a short-paid strike), `node test/quest_views.js` (the owed notices: owed while a dialog is up, shown on close, kept when covered), `node test/hud.js` (the bars, MP pips, skill bar reasons, the combat log's pin and fade and the panel registry, against a fake DOM), `node test/sprites.js` (the player and enemy cells, the save round trip, shifter faces), `node test/skillpoints.js` (skill points owned pass MAX_SP, free SP stops at MAX_SP applied, the save carries no per-player limit) and `node test/quests.js` (quest slots dealt, rolled and expired, offer levels, renown levels and the next level's points, the curve table, the windfall distribution, the save round trip; POI ids unique, never reused and saved; identify, setup and goalMet of the Clear template's Cleanse, Relieve and Cull against a generated world, a settlement with no walking route from the source left out; identify and goalMet of the Haul template's Deliver and Courier, and the normal and tight timeout over a route of known cost; the Fetch template's pickup hexes, guard, pickups taken and goal, and a level 0 Fetch from offer to pay; Gather's pickup count by level, taken in any order, and a level 0 Gather from offer to pay).
+Checks (Node, DOM-free): `node test/scripts.js` (the script includes load as one shared scope, no duplicate top-level names), `node test/fx.js`, `node test/skilllibrary.js` (skill-group dealing), `node test/text.js` (the text table's shape and fail-fast helpers, `sayVariant`, the 20 variants of each quest brief, the offer card's lines, the journal's and the reward and lapse dialogs', with the lapse prose's 20 variants), `node test/creatures.js` (each wildlife tier's melee/ranged pair and the ranged spawn share), `node test/skillformulas.js` (the shared skill formulas and the previews cover the same skills), `node test/rend.js` (Dimensional Rend's HP cost never leaves the player below 1 HP and scales a short-paid strike), `node test/quest_views.js` (the owed notices: owed while a dialog is up, shown on close, kept when covered), `node test/game_state.js` (a fresh state and the save round trip through JSON text), `node test/hud.js` (the bars, MP pips, skill bar reasons, the combat log's pin and fade and the panel registry, against a fake DOM), `node test/sprites.js` (the player and enemy cells, the save round trip, shifter faces), `node test/skillpoints.js` (skill points owned pass MAX_SP, free SP stops at MAX_SP applied, the save carries no per-player limit) and `node test/quests.js` (quest slots dealt, rolled and expired, offer levels, renown levels and the next level's points, the curve table, the windfall distribution, the save round trip; POI ids unique, never reused and saved; identify, setup and goalMet of the Clear template's Cleanse, Relieve and Cull against a generated world, a settlement with no walking route from the source left out; identify and goalMet of the Haul template's Deliver and Courier, and the normal and tight timeout over a route of known cost; the Fetch template's pickup hexes, guard, pickups taken and goal, and a level 0 Fetch from offer to pay; Gather's pickup count by level, taken in any order, and a level 0 Gather from offer to pay).
 
 ### Plain scripts, not modules
 
@@ -37,6 +37,7 @@ index.js (orchestrator: rendering, input, UI, save/load, combat math, dialogs)
   ├─ quest_views.js  (QuestViews class: what the player sees of the quests; `showOffers` (the offer panel, opened by the Quests button of the haven and village dialogs; `cardHtml` draws a card), `updatePanel` (the quest journal; Abandon asks through `confirmAbandon`), the owed reward and lapse dialogs (`owe`, `showNotice`, `dialogClosed` / `dialogOpened` called by index.js's `closeDialog` / `showDialog`; `rewardNotice`, `lapseNotice`), the lifecycle's log lines (`accept`, `checkGoal` after every `playerAct` and on turn advance, `checkTimeout`, `abandon`) and the quest marks on the map (`drawMarks`, `drawFigure`); receives `questViewCtx`; checked by `node test/quest_views.js`)
   ├─ hud.js          (Hud class: the top bars (`update`: turn, HP, aether, MP pips, level, XP, gold, and the context bar for the hex under the pointer), the skill hotbar (`updateSkillBar`, `aetherShortfall`) the combat log (`log`, `toggleLogPin`; entries fade unless pinned) and the side-panel registry (`addPanel(id, update)`, `Hud.fill(container, html, bindings)` which every panel fills itself through, the item readouts the Inventory panel, Character panel and shops share (`itemRarityClass`, `itemStatLine`, `compareToEquippedHtml`, `itemSummaryHtml`, `shopItemDetailHtml`), `showPanel`, `closeAllPanels`, `toggleCollapse`, `refreshOpenPanels`; index.js registers the four panels, whose contents stay there); checked by `node test/hud.js`)
   ├─ victory.js      (Victory class: score tracking and final breakdown)
+  ├─ game_state.js   (GameState class: the run's data and nothing else (`world`, `player`, `em`, `victory`, `skillLibrary`, `quests`, `turn`, `gameOver`, `gameWon`, `combatAlerted`); `toJSON` / `static fromJSON(data, questCtx)` are the save record, and `GameState.SAVE_VERSION` is the one version of it; index.js holds one `state` and replaces it on a new game or a load; checked by `node test/game_state.js`)
   ├─ sound.js        (Sound class: WebAudio-synth combat sfx)
   ├─ sprite.js       (SpriteSheet: fixed-grid PNG sheet with tinting; Sprite: one cell of a sheet; Sprites: the run's picks of which cell the player and each enemy type wear, and the shape-shifters' faces, saved as `playerSprite` and `enemySprites`; DOM-free at load, the sheets are built in index.js; checked by `node test/sprites.js`)
   └─ fx.js           (Fx class: token-slide and floating-number bookkeeping; DOM-free, checked by `node test/fx.js`)
@@ -49,7 +50,7 @@ index.js (orchestrator: rendering, input, UI, save/load, combat math, dialogs)
 
 ### Action / AI Extraction (the `gctx` injection pattern)
 
-`index.js` still owns all module-level game state and combat math, but the **player-action**
+`index.js` still owns combat math and the turn flow, reading the run's data from its one `state` (a `GameState`), but the **player-action**
 and **enemy-AI** logic live in separate files that are loaded before `index.js` and don't reach into its state. They
 receive everything they need through a plain dependency-injected context object built in
 `index.js`:
@@ -73,18 +74,18 @@ receive everything they need through a plain dependency-injected context object 
 When you add a callback or piece of state that actions/AI need, wire it into the relevant
 `gctx` object — don't reach back into `index.js` from those modules.
 
-### Game State (index.js module-level variables)
+### Game State (`state`, a `GameState` in game_state.js; index.js reads it as `state.world`, `state.player` and so on)
 
-- `world`: `GameWorld` instance — owns `hexes` (Map<"q,r", hex>), `pois`, `nextPoiId` (POI ids come from this counter and are never reused; look one up with `poiById(id)`), `revealed`, `visible`, `breachesClosed`
-- `player`: `Player` instance — `{q, r, stats, hp, aether, xp, level, gold, equipment, skills, inventory, statPoints, ...}`
-- `em`: `EnemyManager` — owns `enemies` array, `creatureDefs`, `nextId`
-- `victory`: `Victory` — score counters
-- `quests`: `Quests` — renown, quest offer slots per haven/village, the active quest
+- `state.world`: `GameWorld` instance — owns `hexes` (Map<"q,r", hex>), `pois`, `nextPoiId` (POI ids come from this counter and are never reused; look one up with `poiById(id)`), `revealed`, `visible`, `breachesClosed`
+- `state.player`: `Player` instance — `{q, r, stats, hp, aether, xp, level, gold, equipment, skills, inventory, statPoints, ...}`
+- `state.em`: `EnemyManager` — owns `enemies` array, `creatureDefs`, `nextId`
+- `state.victory`: `Victory` — score counters
+- `state.quests`: `Quests` — renown, quest offer slots per haven/village, the active quest
 - `sound`: `Sound` — singleton, constructed at load
 - `phase`: `'player' | 'enemy' | 'dialog'` — gates input (canvas clicks ignored unless `'player'`)
 - `selected`, `reachable` (Map<hexKey, cost>), `attackable` (Set<hexKey>) — recomputed on selection
 - `targeting`: `{skill, validHexes: Set}` or null — for skill/ranged target picking
-- `turn`, `gameOver`, `gameWon`, `gameGeneration` (incremented on new game to halt old loops)
+- `state.turn`, `state.gameOver`, `state.gameWon` (and `state.skillLibrary`, `state.combatAlerted`); `gameGeneration` stays an index.js `let` (incremented on new game to halt old loops)
 - `combatAlerted`, `threatOverlay`, `showingWorldMap` — combat/overlay UI flags
 - `hoveredHex`, `panX/Y`, `panning`, `dragCandidate`, `panStartX/Y`, `panOrigX/Y` — UI/input state (left-drag past `DRAG_THRESHOLD` pans; clicks act on mouseup via `handleClick`)
 - `endTurnResolve` — promise resolver used by the async enemy phase
@@ -127,8 +128,8 @@ Canvas clicks are ignored when `phase !== 'player'`.
 ### Save / Load
 
 - `localStorage` key: `warrior_save`
-- Every save carries `version: SAVE_VERSION` (an integer next to `SAVE_KEY` in index.js). Bump it by 1 whenever a change breaks old saves (a field added to or renamed in any `toJSON`/`fromJSON`, a changed save shape); leave it alone for non-breaking changes. `saveIsCurrent()` gates Continue: a save with another version, or none, shows a disabled "New Version" button on the intro and is never loaded (no migration; New Game overwrites it)
-- Snapshot composes `victory.toJSON()`, `player.toJSON()`, `world.toJSON()`, `em.toJSON()`, `skillLibrary.toJSON()`, `quests.toJSON()`, plus `turn`, the equipment registry and the sprite picks
+- Every save carries `version: SAVE_VERSION` (`GameState.SAVE_VERSION`, an integer in game_state.js). Bump it by 1 whenever a change breaks old saves (a field added to or renamed in any `toJSON`/`fromJSON`, a changed save shape); leave it alone for non-breaking changes. `saveIsCurrent()` gates Continue: a save with another version, or none, shows a disabled "New Version" button on the intro and is never loaded (no migration; New Game overwrites it)
+- `GameState.toJSON()` composes `victory.toJSON()`, `player.toJSON()`, `world.toJSON()`, `em.toJSON()`, `skillLibrary.toJSON()`, `quests.toJSON()`, plus `turn` and the equipment registry; `saveGame` adds the sprite picks
 - `fromJSON` restores instances; `gameGeneration++` invalidates any in-flight async enemy loop
 
 ## Conventions
@@ -136,7 +137,7 @@ Canvas clicks are ignored when `phase !== 'player'`.
 - Pure client-side JavaScript (plain script includes, no ES modules, no npm; Node is used only to run `test/`)
 - No build step, no bundler, no external dependencies
 - No gameplay tests; `test/` holds the load/motion/skill-dealing/text/creature/skill-formula checks above
-- Game state lives as `index.js` top-level `let`s (shared script scope, not `window` properties)
+- Game state lives on `state` (a `GameState`); view state (selection, targeting, hover, pan, overlays) stays as `index.js` top-level `let`s (shared script scope, not `window` properties)
 - Lookups via config tables: `ALL_EQUIPMENT[id]`, `ENEMY_DEFS[type]`, `SKILLS[id]`, `TERRAIN[...]`
 - Player-facing wording lives in `text.js`, not at call sites: `say('key', { name })` (always pass the vars object, `{}` when none). Prose kinds (narration/stage/speech) render to `<p>` blocks; labels and log lines are plain text. Functional entries keep one variant; flavor entries (huts, scrolls/ruins, havens/villages/smith greetings, level-up/Skill Seek) carry 20, every variant with the same placeholders. Log colour classes stay at the call site. Skill names/descriptions and item names stay in config.js as data.
 - All randomness goes through `Rando` — `bellCurve(strength)` for damage rolls
