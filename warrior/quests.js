@@ -82,7 +82,9 @@ function windfallBoost() {
 //   setup(ctx, quest): puts the quest's target on the map
 //   goalMet(ctx, quest): bool, a live condition on the world
 //   goalFacts(ctx, quest): the live numbers the def's goal line (goalKey)
-//     shows beside the anchor, as its text vars }
+//     shows beside the anchor, as its text vars
+//   rangeHexes(quest): how many hexes around the anchor the goal watches, 0
+//     when it is the anchor hex alone }
 // ctx is questCtx: the live world, enemy manager (em), player, victory and turn, and
 // pathCosts(from), one search from a hex: a Map of hexKey -> the warrior's
 // movement cost over the best walking route there, enemies ignored. It holds 0
@@ -244,6 +246,7 @@ QUEST_TEMPLATES.clear = {
     goalFacts(ctx, quest) {
         return { n: clearRemaining(ctx, quest).length };
     },
+    rangeHexes(quest) { return QUEST_DEFS[quest.questId].params.radius; },
 };
 
 QUEST_DEFS.cleanse = { id: 'cleanse', nameKey: 'quest_cleanse', briefKey: 'quest_brief_cleanse', goalKey: 'quest_goal_cleanse', template: 'clear',
@@ -282,6 +285,7 @@ QUEST_TEMPLATES.haul = {
 
     // Nothing to count: the goal line names the dropoff and no more.
     goalFacts(ctx, quest) { return {}; },
+    rangeHexes(quest) { return 0; },
 };
 
 QUEST_DEFS.deliver = { id: 'deliver', nameKey: 'quest_deliver', briefKey: 'quest_brief_deliver', goalKey: 'quest_goal_deliver', template: 'haul',

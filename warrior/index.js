@@ -1625,6 +1625,21 @@ function drawQuestMarker(cx, cy, radius) {
     }
 }
 
+// The active quest's mark, on a map whose hexes are hexSize px: for a goal that
+// watches an area ("within range of") a circle that takes in every hex of it,
+// otherwise the marker on the anchor hex.
+const QUEST_RANGE_LINE_WIDTH = 2;
+function drawQuestMarks(cx, cy, hexSize, markerRadius) {
+    const range = questTemplate(quests.active.questId).rangeHexes(quests.active);
+    if (range === 0) { drawQuestMarker(cx, cy, markerRadius); return; }
+    // the farthest hex centre is range hex-widths out, and its corner one size more
+    ctx.strokeStyle = QUEST_MARKER_COLOR;
+    ctx.lineWidth = QUEST_RANGE_LINE_WIDTH;
+    ctx.beginPath();
+    ctx.arc(cx, cy, hexSize * (Math.sqrt(3) * range + 1), 0, Math.PI * 2);
+    ctx.stroke();
+}
+
 // The canvas alone — what the motion loop redraws each frame.
 function drawScene() {
     ctx.fillStyle = '#111';
@@ -1773,7 +1788,7 @@ function drawScene() {
     // The active quest's anchor, seen or not, under the tokens
     if (quests.active) {
         const { x, y } = hexToScreen(quests.active.anchor.q, quests.active.anchor.r);
-        drawQuestMarker(x, y, HEX_SIZE * QUEST_MARKER_HEXES);
+        drawQuestMarks(x, y, HEX_SIZE, HEX_SIZE * QUEST_MARKER_HEXES);
     }
 
     // Enemies (only visible ones)
@@ -1915,7 +1930,7 @@ function renderWorldMap() {
     // The active quest's anchor, seen or not, under the tokens
     if (quests.active) {
         const { x: ax, y: ay } = mini(quests.active.anchor.q, quests.active.anchor.r);
-        drawQuestMarker(ax, ay, Math.max(QUEST_MARKER_MIN_RADIUS, miniSize * QUEST_MARKER_WORLD_MAP_HEXES));
+        drawQuestMarks(ax, ay, miniSize, Math.max(QUEST_MARKER_MIN_RADIUS, miniSize * QUEST_MARKER_WORLD_MAP_HEXES));
     }
 
     // Draw enemies on visible hexes
