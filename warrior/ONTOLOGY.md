@@ -373,7 +373,7 @@ Families (ids in `TERRAIN`, names in `TERRAIN_NAMES`):
    max(QUARRY_MIN, QUARRY_SHARE of the interior) random hills become quarry.
 4. Special hexes: PRIZE_SHARE of the interior, split evenly across plains, forest and
    hills, become their special version.
-5. POIs (below). Steps 1-5 repeat up to MAP_ATTEMPTS times until `_validate()` passes:
+5. POIs (below). Steps 1-5 repeat up to MAP_ATTEMPTS times until `WorldBuilder._validate()` passes:
    at least one haven and the Maw exist, every haven reaches the Maw on foot, and at least
    half the havens lie more than half of the farthest haven's distance from the Maw. After
    the last attempt the map is kept even if invalid. [D]
@@ -1046,7 +1046,7 @@ Garrison kills give the player the normal kill rewards.
 ### New game [D]
 *Serves:* G-1, G-2. (`initGame`)
 ```
-stop old loop; reset state and ALL_EQUIPMENT; world.generate()
+stop old loop; reset state and ALL_EQUIPMENT; WorldBuilder.build()
 start = farthest settlement from the Maw not on hills
 new SkillLibrary; placeCoreScrolls(start); STORY_SCROLL_SKILLS empty story scrolls
 player = new Player(start); deal(storyScrolls, huts, learned); drop unfilled scrolls
@@ -1186,18 +1186,18 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 |---|---|---|---|
 | HEX_SIZE | 24 | px | config.js |
 | MAP_COLS × MAP_ROWS | 100 × 100 | hexes | config.js |
-| HEIGHTMAP_SIZE / HEIGHTMAP_ROUGHNESS | 129 / 0.55 | | world.js; used in world._generateRectGrid |
-| WATER_PCT / PLAINS_PCT / HILLS_PCT | 0.25 / 0.85 / 0.95 | elevation percentile | world.js; used in world._assignTerrain |
-| FOREST_SHARE | 0.10 | of interior | world.js; used in world._assignTerrain |
-| QUARRY_SHARE / QUARRY_MIN | 0.02 / 2 | of interior / hexes | world.js; used in world._assignTerrain |
-| PRIZE_SHARE | 0.01 | of interior, split 3 ways | world.js; used in world._placeSpecialHexes |
-| PRIZE_WEIGHTS | gold 7, gem 2, magic item 1 | weight | world.js; used in world._placePrizes |
-| PRIZE_GOLD | 10-20 | gold | world.js; used in world._placePrizes |
-| MAP_ATTEMPTS | 20 | tries | world.js; used in world.generate |
-| POI_MIN_DIST | 10 | hexes | config.js; used in world._placePOIs |
-| HAVEN_COUNT / VILLAGE_COUNT / RUIN_COUNT / BREACH_COUNT | 4-6 / 8-12 / 12-20 / 6-8 | | world.js; used in world._placePOIs |
+| HEIGHTMAP_SIZE / HEIGHTMAP_ROUGHNESS | 129 / 0.55 | | world_builder.js; used in WorldBuilder._generateRectGrid |
+| WATER_PCT / PLAINS_PCT / HILLS_PCT | 0.25 / 0.85 / 0.95 | elevation percentile | world_builder.js; used in WorldBuilder._assignTerrain |
+| FOREST_SHARE | 0.10 | of interior | world_builder.js; used in WorldBuilder._assignTerrain |
+| QUARRY_SHARE / QUARRY_MIN | 0.02 / 2 | of interior / hexes | world_builder.js; used in WorldBuilder._assignTerrain |
+| PRIZE_SHARE | 0.01 | of interior, split 3 ways | world_builder.js; used in WorldBuilder._placeSpecialHexes |
+| PRIZE_WEIGHTS | gold 7, gem 2, magic item 1 | weight | world_builder.js; used in WorldBuilder._placePrizes |
+| PRIZE_GOLD | 10-20 | gold | world_builder.js; used in WorldBuilder._placePrizes |
+| MAP_ATTEMPTS | 20 | tries | world_builder.js; used in WorldBuilder.generate |
+| POI_MIN_DIST | 10 | hexes | config.js; used in WorldBuilder._placePOIs |
+| HAVEN_COUNT / VILLAGE_COUNT / RUIN_COUNT / BREACH_COUNT | 4-6 / 8-12 / 12-20 / 6-8 | | world_builder.js; used in WorldBuilder._placePOIs |
 | HUT_COUNT | 12 | huts | world.js |
-| HAVEN_MAGIC_STOCK / HAVEN_MUNDANE_STOCK / VILLAGE_STOCK | 2-3 / 2-3 / 2-3 | items | world.js; used in world shop generators |
+| HAVEN_MAGIC_STOCK / HAVEN_MUNDANE_STOCK / VILLAGE_STOCK | 2-3 / 2-3 / 2-3 | items | world_builder.js; used in the WorldBuilder shop generators |
 | BASE_VISION | 6 | hexes | player.js |
 | PLAYER_MP | 4 | MP | config.js |
 | STARTING_STATS | might 3, reflex 3, warding 2, vigor 3 | | config.js |

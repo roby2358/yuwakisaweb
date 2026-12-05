@@ -1586,8 +1586,7 @@ function initGame() {
     clearQuestNotices();
 
     resetEquipment();
-    world = new GameWorld();
-    world.generate();
+    world = WorldBuilder.build();
 
     // Find starting settlement (farthest haven or village from the Maw by movement cost)
     const settlements = world.pois.filter(p => p.type === POI.HAVEN || p.type === POI.VILLAGE);

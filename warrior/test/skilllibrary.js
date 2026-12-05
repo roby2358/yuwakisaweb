@@ -10,14 +10,13 @@ const fs = require('fs');
 const path = require('path');
 const { load } = require('./load.js');
 
-// Load index.html's scripts in order, up to and including world.js (SkillLibrary
-// is in skills.js, which loads before it).
+// Load index.html's scripts in order, up to and including world_builder.js.
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-const g = load(scripts.slice(0, scripts.indexOf('world.js') + 1),
-    ['SKILLS', 'SkillLibrary', 'Rando', 'STORY_SCROLL_SKILLS', 'SKILL_HELD_OUT_FRACTION', 'GameWorld', 'POI', 'HUT_COUNT',
+const g = load(scripts.slice(0, scripts.indexOf('world_builder.js') + 1),
+    ['SKILLS', 'SkillLibrary', 'Rando', 'STORY_SCROLL_SKILLS', 'SKILL_HELD_OUT_FRACTION', 'WorldBuilder', 'POI', 'HUT_COUNT',
         'hexDistance', 'hexKey', 'CHANNEL_SCROLL_RADIUS', 'NEAR_CORE_SCROLL_RADIUS', 'NEAR_CORE_SKILLS', 'SPECIAL_TERRAINS']);
-const { SKILLS, SkillLibrary, Rando, STORY_SCROLL_SKILLS, SKILL_HELD_OUT_FRACTION, GameWorld, POI, HUT_COUNT,
+const { SKILLS, SkillLibrary, Rando, STORY_SCROLL_SKILLS, SKILL_HELD_OUT_FRACTION, WorldBuilder, POI, HUT_COUNT,
     hexDistance, hexKey, CHANNEL_SCROLL_RADIUS, NEAR_CORE_SCROLL_RADIUS, NEAR_CORE_SKILLS, SPECIAL_TERRAINS } = g;
 
 const all = Object.values(SKILLS);
@@ -115,8 +114,7 @@ assert.ok(emptyHuts.every(h => h.skill === null), 'hut skill with nothing learna
 const WORLDS = 10;
 let nearMawStory = 0;   // story scrolls in the half of the map near the Maw
 for (let n = 0; n < WORLDS; n++) {
-    const world = new GameWorld();
-    world.generate();
+    const world = WorldBuilder.build();
     // Generation places no scrolls (prizes are gold, gems and magic items), and
     // magic-item prizes sit only on prize hexes.
     assert.equal(world.pois.filter(p => p.type === POI.SCROLL).length, 0, 'generation placed a scroll');

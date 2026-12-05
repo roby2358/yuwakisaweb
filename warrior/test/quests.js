@@ -45,7 +45,7 @@ const at = scripts.indexOf('quests.js');
 assert.ok(at > scripts.indexOf('enemies.js') && at < scripts.indexOf('index.js'),
     'quests.js must be listed after enemies.js and before index.js');
 const { Quests, QuestGenerator, QUEST_CURVES, WINDFALL_BOOSTS, QUEST_LEVEL_MAX, RENOWN_FLOOR,
-    SLOTS_BY_POI, SLOT_STATE, SLOT_RANDOM_CHANCE, OFFER_TURNS, RANDOM_TURNS, NONE_TURNS, GameWorld, POI, NUM_CREATURE_TIERS,
+    SLOTS_BY_POI, SLOT_STATE, SLOT_RANDOM_CHANCE, OFFER_TURNS, RANDOM_TURNS, NONE_TURNS, GameWorld, WorldBuilder, POI, NUM_CREATURE_TIERS,
     QUEST_DEFS, QUEST_TEMPLATES, CLEAR_FILTERS, questTemplate, EnemyManager, SkillAction, TERRAIN, ENEMY_TYPE, TEXT, say,
     CHAOS_SPAWN_POOL, SHATTER_RADIUS, UNSHATTERED_VERSION, UNDISTRESSED_VERSION, DISTRESSED_VERSION,
     CLEANSE_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEANSE_CHAOS_SHARE, WRAITH_CAP, TIMEOUT_TRAVEL_FACTOR, TIMEOUT_BASE, hexesInRange, hexDistance, hexKey,
@@ -54,7 +54,7 @@ const { Quests, QuestGenerator, QUEST_CURVES, WINDFALL_BOOSTS, QUEST_LEVEL_MAX, 
     FETCH_MIN_REACH_SHARE, FETCH_GUARD_SHARES, FETCH_GUARD_RADIUS, GATHER_BASE, GATHER_LEVELS_PER_ITEM, RESCUE_GUARD_SHARES, RESCUE_RADIUS } =
     load(scripts.slice(0, at + 1), ['Quests', 'QuestGenerator', 'QUEST_CURVES', 'WINDFALL_BOOSTS',
         'QUEST_LEVEL_MAX', 'RENOWN_FLOOR', 'SLOTS_BY_POI', 'SLOT_STATE', 'SLOT_RANDOM_CHANCE', 'OFFER_TURNS', 'RANDOM_TURNS', 'NONE_TURNS',
-        'GameWorld', 'POI', 'NUM_CREATURE_TIERS',
+        'GameWorld', 'WorldBuilder', 'POI', 'NUM_CREATURE_TIERS',
         'QUEST_DEFS', 'QUEST_TEMPLATES', 'CLEAR_FILTERS', 'questTemplate', 'EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE', 'TEXT', 'say',
         'CHAOS_SPAWN_POOL', 'SHATTER_RADIUS', 'UNSHATTERED_VERSION', 'UNDISTRESSED_VERSION', 'DISTRESSED_VERSION',
         'CLEANSE_RADIUS', 'RELIEVE_RADIUS', 'CULL_RADIUS', 'CLEANSE_CHAOS_SHARE', 'WRAITH_CAP', 'TIMEOUT_TRAVEL_FACTOR', 'TIMEOUT_BASE', 'hexesInRange', 'hexDistance', 'hexKey',
@@ -80,8 +80,7 @@ const openSpace = poi => around(poi, CLEANSE_RADIUS).filter(h => world.canShatte
 const mostOpen = type => settlements.filter(p => p.type === type).sort((a, b) => openSpace(b) - openSpace(a))[0];
 const standsAlone = poi => settlements.every(p => p === poi || hexDistance(p.q, p.r, poi.q, poi.r) > LOW_REACH);
 do {
-    world = new GameWorld();
-    world.generate();
+    world = WorldBuilder.build();
     settlements = world.pois.filter(p => p.type === POI.HAVEN || p.type === POI.VILLAGE);
     haven = mostOpen(POI.HAVEN);
     village = mostOpen(POI.VILLAGE);
