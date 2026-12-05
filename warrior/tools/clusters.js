@@ -3,7 +3,9 @@
 // calls (data and functions), and the first property it reaches on each (state.player, hud.update).
 // Names almost every function uses carry little weight; rare shared names carry the most.
 // A report, not a check: it prints clusters, what binds each, what crosses between them, and the functions that
-// sit between two. Run: node tools/clusters.js [file ...] [--threshold 0.2] [--min 2] [--methods]
+// sit between two. Run: node tools/clusters.js [file ...] [--by all|params|data|calls] [--threshold 0.2] [--min 2] [--methods]
+//   --by picks the dimensions that cluster: params (the signatures' parameter names), data (the top-level variables and classes a body touches),
+//   calls (the top-level functions a body invokes) or all. Each cluster also lists the data its members reach that no one passes in.
 //   no file: index.js. Names are resolved against every script in index.html, so a use of a global from another file counts.
 'use strict';
 
@@ -212,38 +214,61 @@ function cluster(fns, threshold) {
 }
 const avg = (row, idx) => (idx.length ? idx.reduce((s, j) => s + row[j], 0) / idx.length : 0);
 
-// every top-level name of every loaded script: what a use might refer to
+// every top-level name of every loaded script, with its kind ('function' or 'data'): what a use might refer to
 function topLevelNames(files) {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-    const names = new Set();
+    const names = new Map();
     for (const s of new Set([...scripts, ...files])) {
         let depth = 0;
         for (const line of clean(fs.readFileSync(path.join(ROOT, s), 'utf8')).split('\n')) {
             const m = depth === 0 && /^(?:async\s+)?(?:function\s*\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)/.exec(line);
-            if (m) names.add(m[1]);
+            if (m) names.set(m[1], /^(?:async\s+)?function\b/.test(line) || /=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[\w$]+\s*=>)/.test(line) ? 'function' : 'data');
             for (const c of line) { if (c === '{') depth++; else if (c === '}') depth--; }
         }
     }
     return names;
 }
 
+// which dimensions each --by view clusters on; a feature is 'param:name', a top-level name, or name.property
+const kindOf = (key, globals) => globals.get(key.split('.')[0]);
+const VIEWS = {
+    all: () => true,
+    params: key => key.startsWith('param:'),
+    data: (key, globals) => !key.startsWith('param:') && kindOf(key, globals) === 'data',
+    calls: (key, globals) => !key.startsWith('param:') && kindOf(key, globals) === 'function',
+};
+
+// the top-level data at least two of a cluster's members touch and at least half of them reach: what a call would hide
+function reachedData(members, globals) {
+    const counts = new Map();
+    for (const f of members) for (const k of f.all.keys()) if (!k.includes('.') && VIEWS.data(k, globals)) counts.set(k, (counts.get(k) || 0) + 1);
+    return [...counts].filter(([, c]) => c >= 2 && c >= members.length / 2).sort((a, b) => b[1] - a[1]).slice(0, 8);
+}
+
 // ---- the report ----
 function main(argv) {
-    const opts = { threshold: 0.2, min: 2, methods: false, files: [] };
+    const opts = { threshold: 0.2, min: 2, methods: false, by: 'all', files: [] };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--threshold') opts.threshold = Number(argv[++i]);
         else if (argv[i] === '--min') opts.min = Number(argv[++i]);
+        else if (argv[i] === '--by') opts.by = argv[++i];
         else if (argv[i] === '--methods') opts.methods = true;
         else opts.files.push(argv[i]);
     }
     if (!opts.files.length) opts.files.push('index.js');
+    if (!Object.hasOwn(VIEWS, opts.by)) throw new Error('--by takes ' + Object.keys(VIEWS).join(', ') + ', not ' + opts.by);
 
     const globals = topLevelNames(opts.files);
     const fns = [];
     for (const file of opts.files) {
         const code = clean(fs.readFileSync(path.join(ROOT, file), 'utf8'));
-        for (const fn of findFunctions(code, opts.methods)) { fn.features = dimensions(fn, globals); fn.lines = fn.endLine - fn.line + 1; fns.push(fn); }
+        for (const fn of findFunctions(code, opts.methods)) {
+            fn.all = dimensions(fn, globals);
+            fn.features = new Map([...fn.all].filter(([k]) => VIEWS[opts.by](k, globals)));
+            fn.lines = fn.endLine - fn.line + 1;
+            fns.push(fn);
+        }
     }
     const total = fns.reduce((s, f) => s + f.lines, 0);
     const idf = weigh(fns, 0.4);
@@ -254,7 +279,7 @@ function main(argv) {
     const out = [];
     const say = s => out.push(s);
     say('# Function clusters: ' + opts.files.join(', '));
-    say(fns.length + ' functions, ' + total + ' lines, threshold ' + opts.threshold + '. Names used by over 40% of the functions are ignored: ' +
+    say(fns.length + ' functions, ' + total + ' lines, by ' + opts.by + ', threshold ' + opts.threshold + '. Names used by over 40% of the functions are ignored: ' +
         ([...idf].filter(([, w]) => w === 0).map(([k]) => k).sort().join(', ') || 'none'));
     say('');
 
@@ -272,6 +297,8 @@ function main(argv) {
         const crossing = [...counts].filter(([k, c]) => featureClusters.get(k).size > 1 && c >= 2).sort((a, b) => weight(b) - weight(a)).slice(0, 8);
         say('## ' + (n + 1) + '. ' + g.length + ' functions, ' + lines + ' lines (' + Math.round(100 * lines / total) + '%)');
         say('binds: ' + (bound.map(([k, c]) => k + ' (' + c + ')').join(', ') || 'nothing in common'));
+        const reached = reachedData(g.map(i => fns[i]), globals);
+        if (reached.length) say('reaches without being passed: ' + reached.map(([k, c]) => k + ' (' + c + ')').join(', '));
         if (crossing.length) say('shared with other clusters: ' + crossing.map(([k]) => k + ' (+' + (featureClusters.get(k).size - 1) + ')').join(', '));
         for (const i of g.slice().sort((a, b) => fns[a].line - fns[b].line)) say('  ' + fns[i].name + '  :' + fns[i].line + ' (' + fns[i].lines + ')');
         say('');
