@@ -12,6 +12,7 @@
 //   endGame(won)                 the end screen
 //   trySpawnSkillGem(q, r), showSettlementReward(poi, gold)
 //   showOnceDialog(key, title, body, buttons), openPoi(poi), showBreachLoot(loot)
+//   showSkillChoice(skills)      the Skill Seek dialog: pick one of these skills
 //   refreshHud(), refreshPanels(), render()
 //   checkQuests()                the quest goal and timeout checks (and their lines and dialogs)
 //   refreshSkills()              redraw the skill bar and the Skills panel
@@ -46,6 +47,7 @@ const HUT_REST_AE_FRACTION = 0.5;
 const SHOP_NEW_ITEM_CHANCE = 0.03;
 const RUIN_LOOT_GOLD = [5, 20];
 const BREACH_LOOT_GOLD = [50, 100];
+const SKILL_SEEK_OFFERS = 3;
 const SETTLEMENT_REWARD_RADIUS = 3;
 const RUIN_CLEAR_RADIUS = 2;
 const RUIN_MIGHT_PER_LEVEL = 10;
@@ -891,6 +893,31 @@ class GameEngine {
         this.learnSkill(scroll.skill, { active: true });
         this.ui.log(say('log_scroll_learn', { skill: SKILLS[scroll.skill].name }), 'log-info');
         return scroll.skill;
+    }
+
+    // ---- Skill Seek (SkillChoiceDialog in dialog.js) ----
+
+    // A Skill Seek that found insight: up to SKILL_SEEK_OFFERS skills the player could learn at
+    // this level are offered to pick from. With nothing left to learn, the insight condenses
+    // into a Skill Point instead.
+    skillSeekInsight() {
+        const { player, skillLibrary } = this.state;
+        const available = skillLibrary.poolSkills(player.learnedSkills, player.level);
+        if (available.length === 0) {
+            this.grantConsolation();
+            this.ui.log(say('log_no_arts_sp', {}), 'log-info');
+            return;
+        }
+        Rando.shuffle(available);
+        this.ui.showSkillChoice(available.slice(0, SKILL_SEEK_OFFERS));
+    }
+
+    // The skill the player picked from the offer: learned (latent, to be trained later).
+    chooseSeekSkill(skillId) {
+        this.learnSkill(skillId);
+        this.ui.log(say('log_learned', { skill: SKILLS[skillId].name }), 'log-info');
+        this.ui.render();
+        this.ui.refreshHud();
     }
 
     // ---- The Wise Man's hut (HutDialog in dialog.js) ----

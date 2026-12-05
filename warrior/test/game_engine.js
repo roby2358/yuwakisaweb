@@ -15,7 +15,7 @@ const g = load(scripts.slice(0, scripts.indexOf('game_engine.js') + 1),
     ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors', 'Rando', 'SKILLS', 'hexDistance', 'ALL_EQUIPMENT', 'MagicItems']);
 
 // ---- a stub ui that records what the rules asked the display to do ----
-const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: [], sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0, skillRefreshes: 0 };
+const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: [], skillChoices: [], sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0, skillRefreshes: 0 };
 const sound = new Proxy({}, { get: (_, name) => () => seen.sounds.push(name) });
 const ui = {
     log: (msg, cls) => seen.log.push([msg, cls]),
@@ -31,6 +31,7 @@ const ui = {
     openPoi: poi => seen.pois.push(poi),
     refreshHud: () => { seen.hudRefreshes++; },
     refreshPanels: () => { seen.panelRefreshes++; },
+    showSkillChoice: skills => { seen.skillChoices.push(skills); },
     showBreachLoot: loot => { seen.breachLoots++; seen.lastBreachLoot = loot; },
     render: () => { seen.renders++; },
     checkQuests: () => { seen.questChecks++; },
@@ -314,6 +315,25 @@ g.Rando.bool = realBool;
 state.player.mp = 3;
 engine.finishShopping();
 assert.equal(state.player.mp, 0);
+
+// Skill Seek: up to three learnable skills are offered; none left means a Skill Point instead; picking learns it.
+seen.skillChoices.length = 0;
+const spBefore = state.player.sp;
+engine.skillSeekInsight();
+const offer = seen.skillChoices.at(-1);
+assert.ok(offer.length >= 1 && offer.length <= 3, 'a few skills on offer');
+assert.equal(new Set(offer.map(s => s.id)).size, offer.length);
+assert.ok(offer.every(s => !state.player.learnedSkills.has(s.id)));
+assert.equal(state.player.sp, spBefore, 'no consolation while skills remain');
+engine.chooseSeekSkill(offer[0].id);
+assert.equal(state.player.learnedSkills.has(offer[0].id), true);
+const realPool = state.skillLibrary.poolSkills;
+state.skillLibrary.poolSkills = () => [];
+seen.skillChoices.length = 0;
+engine.skillSeekInsight();
+state.skillLibrary.poolSkills = realPool;
+assert.equal(seen.skillChoices.length, 0, 'nothing to offer');
+assert.equal(state.player.sp, spBefore + 1, 'the insight condenses into a Skill Point');
 
 // A settlement's thanks: offered for a threat cleared within reach, paid on accept; nothing far away.
 const town = state.world.pois.find(p => p.type === g.POI.VILLAGE || p.type === g.POI.HAVEN);

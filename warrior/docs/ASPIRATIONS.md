@@ -9,8 +9,8 @@ It is still the orchestrator, the renderer, the input router, the dialog
 factory, the HUD updater *and* the save/load layer. The
 enemy AI has been extracted (`enemy_ai.js`); what remains:
 
-- UI panels (`updateCharPanel`, ...) and the dialogs still in index.js (train, skill choice) → `dialog.js`, one class each with
-  the mechanics in `GameEngine`, as `HavenDialog`, `VillageDialog`, `HutDialog`, `RuinDialog`, `LevelUpDialog`, `ShopDialog`, `ScrollDialog`, `BreachLootDialog` and `SettlementRewardDialog` are. (The HUD
+- UI panels (`updateCharPanel`, ...) and the dialogs still in index.js (train) → `dialog.js`, one class each with
+  the mechanics in `GameEngine`, as `HavenDialog`, `VillageDialog`, `HutDialog`, `RuinDialog`, `LevelUpDialog`, `ShopDialog`, `ScrollDialog`, `BreachLootDialog`, `SettlementRewardDialog` and `SkillChoiceDialog` are. (The HUD
   bars, skill bar and combat log are out, in `hud.js`.)
 - Rendering pipeline (`render`, `drawScene`, `drawCounter`, `renderWorldMap`,
   attack icons) → `render.js`.

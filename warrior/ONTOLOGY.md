@@ -1225,7 +1225,7 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | CHANNEL_SCROLL_RADIUS / NEAR_CORE_SCROLL_RADIUS | 11 / 50 | hexes | skills.js |
 | HUT_GIFT_CHANCE / HUT_REROLL_CHANCE | 0.02 / 0.02 | per hut per turn | game_engine.js; used in GameEngine.visitHut |
 | HUT_REST_HP_FRACTION / HUT_REST_AE_FRACTION | 0.25 / 0.5 | of max (hp floored, min 1; ae rounded up) | game_engine.js; used in GameEngine.restAtHut |
-| SKILL_SEEK_OFFERS | 3 | skills | index.js; used in index.showSkillChoiceDialog |
+| SKILL_SEEK_OFFERS | 3 | skills | game_engine.js; used in GameEngine.skillSeekInsight |
 | GEM_DROP_PEAK_CHANCE | 0.25 | | index.js |
 | GEM_DROP_RADIUS | 5 | hexes | index.js; used in index.trySpawnSkillGem |
 | GEM_SP_SPAN | 100 | SP | index.js; used in index.skillGemDropChance (SP owned at which skill gems stop dropping; the chance peaks at half of it) |

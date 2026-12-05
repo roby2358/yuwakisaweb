@@ -75,7 +75,6 @@ const POI_COLORS = {
 
 // Player
 const SKILL_SAFE_RADIUS = 2;         // non-combat skills need no enemy this close
-const SKILL_SEEK_OFFERS = 3;
 
 // Huts, villages, shops, loot
 const GEM_DROP_RADIUS = 5;
@@ -196,7 +195,7 @@ const actionCtx = {
     offerSettlementReward: (h) => engine.offerSettlementReward(h),
     showDialog: (...a) => showDialog(...a),
     showOnceDialog: (...a) => showOnceDialog(...a),
-    showSkillChoiceDialog: () => showSkillChoiceDialog(),
+    showSkillChoiceDialog: () => engine.skillSeekInsight(),
     showLevelUpDialog: (spGained) => new LevelUpDialog(dialogCtx, spGained).open(),
     invokeSanctuary: () => engine.invokeSanctuary(),
     showTrainDialog: () => showTrainDialog(),
@@ -273,6 +272,7 @@ const engineUi = {
     openPoi: (poi) => openPoiDialog(poi),
     refreshHud: () => hud.update(),
     refreshPanels: () => hud.refreshOpenPanels(),
+    showSkillChoice: (skills) => new SkillChoiceDialog(dialogCtx, skills).open(),
     showBreachLoot: (loot) => new BreachLootDialog(dialogCtx, loot).open(),
     render: () => render(),
     checkQuests: () => { questViews.checkGoal(); questViews.checkTimeout(); },
@@ -292,6 +292,7 @@ const dialogCtx = {
     formatLootHtml: (introHtml, loot) => formatLootHtml(introHtml, loot),
     skillBlurbHtml: (skill) => skillBlurbHtml(skill),
     dialogBody: () => document.getElementById('dialog-body'),
+    closeDialog: () => closeDialog(),
     hud,
     poiSymbol: (type) => POI_SYMBOLS[type],
     settlementTitle: (type) => say(SETTLEMENTS[type].titleKey, { symbol: POI_SYMBOLS[type] }),
@@ -2048,41 +2049,6 @@ function showTrainDialog() {
         lastTrainSkill = rowEl.dataset.row;
         root.querySelector('.train-info').innerHTML = trainInfoHtml(lastTrainSkill);
     }));
-}
-
-function showSkillChoiceDialog() {
-    const available = state.skillLibrary.poolSkills(state.player.learnedSkills, state.player.level);
-    if (available.length === 0) {
-        // Nothing left to learn at this level — the insight condenses into a Skill Point.
-        engine.grantConsolation();
-        hud.log(say('log_no_arts_sp', {}), 'log-info');
-        return;
-    }
-    Rando.shuffle(available);
-    const offered = available.slice(0, SKILL_SEEK_OFFERS);
-
-    let body = say('skill_choice_prompt', {}) + '<div style="max-height:260px;overflow-y:auto">';
-    for (const skill of offered) {
-        body += `<div class="skill-choice" data-skill="${skill.id}">
-            <div><span class="sc-name">${skill.name}</span> <span class="sc-cost">(${skillCostLabel(skill, state.player)})</span></div>
-            <div class="sc-desc">${skill.desc}</div>
-        </div>`;
-    }
-    body += '</div>';
-
-    showDialog(say('title_new_skill', {}), body, []);
-
-    // Wire up choices
-    document.getElementById('dialog-body').querySelectorAll('.skill-choice').forEach(el => {
-        el.addEventListener('click', () => {
-            const skillId = el.dataset.skill;
-            engine.learnSkill(skillId);
-            closeDialog();
-            hud.log(say('log_learned', { skill: SKILLS[skillId].name }), 'log-info');
-            render();
-            hud.update();
-        });
-    });
 }
 
 // ================================================================

@@ -14,6 +14,7 @@
 //   formatLootHtml(introHtml, loot)  the loot dialog's body
 //   skillBlurbHtml(skill)          a skill's name-less description block
 //   poiSymbol(poiType)             the glyph a place wears on the map
+//   closeDialog()                  takes the open dialog down (for one with no buttons of its own)
 //   dialogBody()                   the open dialog's body element, for a dialog that updates in place
 
 class Dialog {
@@ -334,5 +335,30 @@ class SettlementRewardDialog extends Dialog {
             { label: say('btn_accept', {}), cls: 'primary', action: () => this.engine.acceptSettlementReward(this.poi, this.gold) },
             { label: say('btn_decline', {}) },
         ]);
+    }
+}
+
+// Skill Seek's insight: the skills on offer, one to pick. There is no button; a click on a
+// skill learns it and takes the dialog down.
+class SkillChoiceDialog extends Dialog {
+    constructor(dctx, skills) {
+        super(dctx, null);
+        this.skills = skills;
+    }
+
+    open() {
+        const { player } = this.engine.state;
+        const cards = this.skills.map(skill => `<div class="skill-choice" data-skill="${skill.id}">
+            <div><span class="sc-name">${skill.name}</span> <span class="sc-cost">(${skillCostLabel(skill, player)})</span></div>
+            <div class="sc-desc">${skill.desc}</div>
+        </div>`).join('');
+        const body = say('skill_choice_prompt', {}) + `<div style="max-height:260px;overflow-y:auto">${cards}</div>`;
+        this.dctx.showDialog(say('title_new_skill', {}), body, []);
+        this.dctx.dialogBody().querySelectorAll('.skill-choice').forEach(card => {
+            card.addEventListener('click', () => {
+                this.dctx.closeDialog();
+                this.engine.chooseSeekSkill(card.dataset.skill);
+            });
+        });
     }
 }

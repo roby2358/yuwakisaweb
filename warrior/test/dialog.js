@@ -10,7 +10,7 @@ const { load } = require('./load.js');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-const { HavenDialog, VillageDialog, HutDialog, RuinDialog, LevelUpDialog, ShopDialog, ScrollDialog, BreachLootDialog, SettlementRewardDialog, ALL_EQUIPMENT, STAT_NAMES, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'RuinDialog', 'LevelUpDialog', 'ShopDialog', 'ScrollDialog', 'BreachLootDialog', 'SettlementRewardDialog', 'ALL_EQUIPMENT', 'STAT_NAMES', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
+const { HavenDialog, VillageDialog, HutDialog, RuinDialog, LevelUpDialog, ShopDialog, ScrollDialog, BreachLootDialog, SettlementRewardDialog, SkillChoiceDialog, ALL_EQUIPMENT, STAT_NAMES, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'RuinDialog', 'LevelUpDialog', 'ShopDialog', 'ScrollDialog', 'BreachLootDialog', 'SettlementRewardDialog', 'SkillChoiceDialog', 'ALL_EQUIPMENT', 'STAT_NAMES', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
 
 const calls = [];
 const record = name => (...args) => { calls.push([name, ...args]); };
@@ -19,11 +19,12 @@ const engine = { visitHaven: record('visitHaven'), restAtHaven: record('restAtHa
     searchNewRuin: record('searchNewRuin'), searchQuietRuin: record('searchQuietRuin'), finishRuinLoot: record('finishRuinLoot'),
     visitRuin: ruin => { calls.push(['visitRuin', ruin]); return outcome; },
     visitHut: hut => { calls.push(['visitHut', hut]); return outcome; } };
-const fakePlayer = { level: 4, statPoints: 2, stats: { might: 3, reflex: 3, warding: 2, vigor: 3 } };
+const fakePlayer = { sumEquipped: () => 0, level: 4, statPoints: 2, stats: { might: 3, reflex: 3, warding: 2, vigor: 3 } };
 engine.state = { player: fakePlayer };
 engine.spendStatPoint = stat => { calls.push(['spendStatPoint', stat]); if (fakePlayer.statPoints <= 0) return false; fakePlayer.stats[stat]++; fakePlayer.statPoints--; return true; };
 engine.pickUpScroll = scroll => { calls.push(['pickUpScroll', scroll]); return scroll.skill; };
 engine.acceptSettlementReward = record('acceptSettlementReward');
+engine.chooseSeekSkill = record('chooseSeekSkill');
 let liveBody = false;
 // A dialog body made from the html a dialog drew: it finds elements by the data attribute a
 // selector names, gives each its dataset, and keeps what the dialog sets on the scroll and info panes.
@@ -33,12 +34,12 @@ const htmlBody = html => {
     return {
         scroll, info, clicks,
         querySelectorAll: selector => {
-            const attr = selector.match(/\[data-([\w-]+)\]/)[1];
+            const attr = selector === '.skill-choice' ? 'skill' : selector.match(/\[data-([\w-]+)\]/)[1];
             const tag = selector.startsWith('button') ? 'button' : 'div';
             const found = [];
             for (const m of html.matchAll(new RegExp('<' + tag + '([^>]*)>', 'g'))) {
                 if (!m[1].includes(' data-' + attr) && !m[1].includes('data-' + attr + '=')) continue;
-                if (tag === 'div' && !m[1].includes('shop-item')) continue;
+                if (tag === 'div' && !m[1].includes('shop-item') && !m[1].includes('skill-choice')) continue;
                 const dataset = {};
                 for (const a of m[1].matchAll(/data-([\w-]+)(?:="([^"]*)")?/g)) dataset[camel(a[1])] = a[2] ?? '';
                 const el = { dataset, addEventListener: (ev, fn) => { clicks.push({ dataset, fn }); } };
@@ -72,6 +73,7 @@ const dctx = {
     skillBlurbHtml: skill => '[blurb of ' + skill.name + ']',
     poiSymbol: type => '<' + type + '>',
     dialogBody: () => body,
+    closeDialog: () => calls.push(['closeDialog']),
 };
 let body = null;
 const isVariantOf = (key, body) => TEXT[key].variants.some((_, i) => sayVariant(key, i, {}) === body);
@@ -270,4 +272,15 @@ press(opened.buttons, say('btn_accept', {}));
 assert.deepEqual(calls, [['acceptSettlementReward', town, 8]]);
 assert.equal(opened.buttons[1].action, undefined, 'Decline only closes');
 
-console.log('dialog ok: the haven, village, hut, ruin, level-up, shop, scroll, breach loot and settlement reward dialogs, their buttons and what each calls');
+// Skill Seek's choice: a card per skill offered; a click takes the dialog down, then learns that skill.
+calls.length = 0;
+liveBody = true;
+const offered = Object.keys(SKILLS).slice(0, 3).map(id => SKILLS[id]);
+new SkillChoiceDialog(dctx, offered).open();
+assert.equal(opened.buttons.length, 0, 'no button: the cards are the choice');
+for (const skill of offered) assert.ok(opened.body.includes('data-skill="' + skill.id + '"') && opened.body.includes(skill.desc));
+body.clicks.find(c => c.dataset.skill === offered[1].id).fn();
+assert.deepEqual(calls, [['closeDialog'], ['chooseSeekSkill', offered[1].id]]);
+liveBody = false;
+
+console.log('dialog ok: the haven, village, hut, ruin, level-up, shop, scroll, breach loot, settlement reward and skill choice dialogs, their buttons and what each calls');
