@@ -709,6 +709,23 @@ class GameEngine {
         this.restByFraction(1 / sanct.effectStrength);
     }
 
+    // ---- Stat points (LevelUpDialog in dialog.js, and the Character panel) ----
+
+    // Spends one stat point on a stat; false (nothing changes) with none to spend. Current HP
+    // and aether stay within the new maximums, as they do after any stat change.
+    spendStatPoint(stat) {
+        const { player } = this.state;
+        if (!STAT_NAMES.includes(stat)) throw new Error(`no stat ${stat}`);
+        if (player.statPoints <= 0) return false;
+        player.stats[stat]++;
+        player.statPoints--;
+        player.hp = Math.min(player.hp, player.maxHP());
+        player.aether = Math.min(player.aether, player.maxAether());
+        this.ui.refreshHud();
+        this.ui.refreshPanels();
+        return true;
+    }
+
     // ---- The Wise Man's hut (HutDialog in dialog.js) ----
 
     // A visit, case by case, and what it came to: { kind: 'gift', item }, { kind: 'lesson',

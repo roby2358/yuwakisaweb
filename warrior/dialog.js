@@ -13,6 +13,7 @@
 //   formatLootHtml(introHtml, loot)  the loot dialog's body
 //   skillBlurbHtml(skill)          a skill's name-less description block
 //   poiSymbol(poiType)             the glyph a place wears on the map
+//   dialogBody()                   the open dialog's body element, for a dialog that updates in place
 
 class Dialog {
     constructor(dctx, poi) {
@@ -143,5 +144,43 @@ class RuinDialog extends Dialog {
     showLoot(loot) {
         const body = this.dctx.formatLootHtml(say('ruins_loot', {}), loot);
         this.dctx.showDialog(this.title(), body, [{ label: say('btn_continue', {}), action: () => this.engine.finishRuinLoot() }]);
+    }
+}
+
+// The level-up dialog: assign the stat points the level gave (spGained is the Skill Points it
+// granted, 0 for Renew's refund). Each + spends one point at once and updates the numbers in
+// place, so the dialog stays open until Done.
+class LevelUpDialog extends Dialog {
+    constructor(dctx, spGained) {
+        super(dctx, null);
+        this.spGained = spGained;
+    }
+
+    open() {
+        const { player } = this.engine.state;
+        this.dctx.showDialog(say('title_assign_stats', {}), this.bodyHtml(player), [{ label: say('btn_done', {}), cls: 'primary' }]);
+        const body = this.dctx.dialogBody();
+        body.querySelectorAll('button[data-stat]').forEach(btn => {
+            btn.addEventListener('click', () => this.spend(body, player, btn.dataset.stat));
+        });
+    }
+
+    bodyHtml(player) {
+        let body = `<p style="color:#ffc107;font-size:16px">${say('levelup_level', { level: player.level })}</p>`;
+        if (this.spGained > 0) body += `<p style="color:#ffc107">${say('log_skill_point', { n: this.spGained })}</p>`;
+        body += say('levelup_prose', {});
+        body += say('levelup_assign', { n: player.statPoints });
+        for (const s of STAT_NAMES) {
+            body += `<div class="alloc-row"><span>${say('stat_line', { stat: say('stat_' + s, {}), n: `<span id="alloc-${s}">${player.stats[s]}</span>` })}</span>
+                <button data-stat="${s}">+</button></div>`;
+        }
+        body += `<div id="alloc-remaining" style="margin-top:8px;color:#ffc107">${say('levelup_remaining', { n: player.statPoints })}</div>`;
+        return body;
+    }
+
+    spend(body, player, stat) {
+        if (!this.engine.spendStatPoint(stat)) return;
+        body.querySelector(`#alloc-${stat}`).textContent = player.stats[stat];
+        body.querySelector('#alloc-remaining').textContent = say('levelup_remaining', { n: player.statPoints });
     }
 }

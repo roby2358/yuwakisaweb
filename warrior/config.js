@@ -87,6 +87,7 @@ const MAP_ROWS = 100;
 
 // ---- Player defaults ----
 const STARTING_STATS = { might: 3, reflex: 3, warding: 2, vigor: 3 };
+const STAT_NAMES = Object.keys(STARTING_STATS);
 
 // HP = 50 + vigor * 10
 function maxHP(vigor) { return 50 + vigor * 10; }

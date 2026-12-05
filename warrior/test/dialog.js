@@ -10,7 +10,7 @@ const { load } = require('./load.js');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-const { HavenDialog, VillageDialog, HutDialog, RuinDialog, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'RuinDialog', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
+const { HavenDialog, VillageDialog, HutDialog, RuinDialog, LevelUpDialog, STAT_NAMES, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'RuinDialog', 'LevelUpDialog', 'STAT_NAMES', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
 
 const calls = [];
 const record = name => (...args) => { calls.push([name, ...args]); };
@@ -19,7 +19,19 @@ const engine = { visitHaven: record('visitHaven'), restAtHaven: record('restAtHa
     searchNewRuin: record('searchNewRuin'), searchQuietRuin: record('searchQuietRuin'), finishRuinLoot: record('finishRuinLoot'),
     visitRuin: ruin => { calls.push(['visitRuin', ruin]); return outcome; },
     visitHut: hut => { calls.push(['visitHut', hut]); return outcome; } };
+const fakePlayer = { level: 4, statPoints: 2, stats: { might: 3, reflex: 3, warding: 2, vigor: 3 } };
+engine.state = { player: fakePlayer };
+engine.spendStatPoint = stat => { calls.push(['spendStatPoint', stat]); if (fakePlayer.statPoints <= 0) return false; fakePlayer.stats[stat]++; fakePlayer.statPoints--; return true; };
 let outcome = null;
+// A dialog body that finds the + buttons and the numbers by what the dialog's html names.
+const fakeBody = () => {
+    const text = {}, clicks = {};
+    return {
+        text, clicks,
+        querySelectorAll: () => STAT_NAMES.map(stat => ({ dataset: { stat }, addEventListener: (ev, fn) => { clicks[stat] = fn; } })),
+        querySelector: sel => ({ set textContent(v) { text[sel] = v; } }),
+    };
+};
 let opened = null;
 const dctx = {
     engine,
@@ -32,7 +44,9 @@ const dctx = {
     formatLootHtml: (intro, loot) => intro + '[loot ' + loot.goldFound + 'g]',
     skillBlurbHtml: skill => '[blurb of ' + skill.name + ']',
     poiSymbol: type => '<' + type + '>',
+    dialogBody: () => body,
 };
+let body = null;
 const isVariantOf = (key, body) => TEXT[key].variants.some((_, i) => sayVariant(key, i, {}) === body);
 const labels = buttons => Array.from(buttons, b => b.label);   // a plain array: the buttons come from another realm
 const press = (buttons, label) => buttons.find(b => b.label === label).action();
@@ -118,4 +132,23 @@ assert.deepEqual(labels(opened.buttons), [say('btn_continue', {})]);
 press(opened.buttons, say('btn_continue', {}));
 assert.deepEqual(calls.filter(c => c[0] !== 'visitRuin'), [['finishRuinLoot']]);
 
-console.log('dialog ok: the haven, village, hut and ruin dialogs, their buttons and what each calls');
+// The level-up dialog: the points to assign, a + for each stat, and the numbers updated in place.
+calls.length = 0;
+body = fakeBody();
+new LevelUpDialog(dctx, 3).open();
+assert.ok(opened.body.includes(say('log_skill_point', { n: 3 })), 'the Skill Points gained are shown');
+for (const s of STAT_NAMES) assert.ok(opened.body.includes('data-stat="' + s + '"'), s + ' has a + button');
+assert.deepEqual(labels(opened.buttons), [say('btn_done', {})]);
+body.clicks.might();
+assert.deepEqual(calls, [['spendStatPoint', 'might']]);
+assert.equal(body.text['#alloc-might'], 4);
+assert.equal(body.text['#alloc-remaining'], say('levelup_remaining', { n: 1 }));
+body.clicks.vigor();
+body.clicks.vigor();
+assert.equal(fakePlayer.statPoints, 0);
+assert.equal(body.text['#alloc-vigor'], 4, 'a click with no points left changes nothing');
+
+new LevelUpDialog(dctx, 0).open();
+assert.ok(!opened.body.includes(say('log_skill_point', { n: 0 })), 'Renew grants no Skill Points: no line');
+
+console.log('dialog ok: the haven, village, hut, ruin and level-up dialogs, their buttons and what each calls');

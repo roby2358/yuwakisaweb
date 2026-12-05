@@ -345,6 +345,13 @@ Updated: 2026-11-28T00:03:39Z
 
 After the chaos mix change a lone Drudge is an easy early chaos kill, so DYNAMICS.md's early-game advice to avoid chaos-spawned enemies and its "grinding Void Stalkers forever" anti-strategy row may be out of date. Revisit after playtest. Also: the Drudge's and Brute's fixed sprite cells can coincide with a cell dealt to another enemy type in a run (goes away when they get sprites the normal way).
 ----
+Score:   40
+ID: levelupundo-yyrv
+Created: 2026-12-05T09:45:05Z
+Updated: 2026-12-05T09:45:05Z
+
+An undo for the level-up dialog. Today each + in the level-up dialog spends a stat point at once and there is no way back, so a mis-click on the wrong stat is permanent (Renew is the only refund, and it resets everything). Let the player take back stat points spent in the current level-up dialog (per-stat minus buttons that only go down to what the stat was when the dialog opened, or an Undo that restores the dialog's starting state), and keep Done as the commit. Open: whether the Character panel's + buttons get the same undo, and whether undo is limited to the open dialog or reaches back across dialogs.
+----
 Score:   30
 ID: sprite-rows-s27w
 Created: 2026-11-26T18:38:29Z

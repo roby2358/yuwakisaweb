@@ -199,7 +199,7 @@ const actionCtx = {
     showDialog: (...a) => showDialog(...a),
     showOnceDialog: (...a) => showOnceDialog(...a),
     showSkillChoiceDialog: () => showSkillChoiceDialog(),
-    showLevelUpDialog: (spGained) => showLevelUpDialog(spGained),
+    showLevelUpDialog: (spGained) => new LevelUpDialog(dialogCtx, spGained).open(),
     invokeSanctuary: () => engine.invokeSanctuary(),
     showTrainDialog: () => showTrainDialog(),
     // selection / movement
@@ -267,7 +267,7 @@ const engineUi = {
     damageFloat: (q, r, n, who) => spawnDamageFloat(q, r, n, who === 'enemy' ? FLOAT_COLOR_ENEMY : FLOAT_COLOR_PLAYER),
     hitFlash: (q, r) => spawnHitFlash(q, r),
     showDialog: (...a) => showDialog(...a),
-    levelUp: (spGained) => setTimeout(() => showLevelUpDialog(spGained), 300),
+    levelUp: (spGained) => setTimeout(() => new LevelUpDialog(dialogCtx, spGained).open(), 300),
     endGame: (won) => endGame(won),
     trySpawnSkillGem: (q, r) => trySpawnSkillGem(q, r),
     offerSettlementReward: (hexes) => offerSettlementReward(hexes),
@@ -293,6 +293,7 @@ const dialogCtx = {
     showDialog: (...a) => showDialog(...a),
     formatLootHtml: (introHtml, loot) => formatLootHtml(introHtml, loot),
     skillBlurbHtml: (skill) => skillBlurbHtml(skill),
+    dialogBody: () => document.getElementById('dialog-body'),
     poiSymbol: (type) => POI_SYMBOLS[type],
     settlementTitle: (type) => say(SETTLEMENTS[type].titleKey, { symbol: POI_SYMBOLS[type] }),
 };
@@ -1565,10 +1566,9 @@ function enemyColor(type) {
 
 function updateCharPanel() {
     const panel = document.getElementById('char-stats');
-    const stats = ['might', 'reflex', 'warding', 'vigor'];
     let html = '';
     if (state.player.statPoints > 0) html += `<div style="color:#ffc107;margin-bottom:8px">${say('char_points', { n: state.player.statPoints })}</div>`;
-    for (const s of stats) {
+    for (const s of STAT_NAMES) {
         html += `<div class="stat-row"><span>${say('stat_line', { stat: say('stat_' + s, {}), n: state.player.stats[s] })}</span>`;
         if (state.player.statPoints > 0) {
             html += `<button class="plus-btn" data-stat="${s}">+</button>`;
@@ -1610,12 +1610,7 @@ function updateCharPanel() {
 
     // Stat point buttons
     Hud.fill(panel, html, [['.plus-btn', btn => {
-        state.player.stats[btn.dataset.stat]++;
-        state.player.statPoints--;
-        state.player.hp = Math.min(state.player.hp, state.player.maxHP());
-        state.player.aether = Math.min(state.player.aether, state.player.maxAether());
-        updateCharPanel();
-        hud.update();
+        engine.spendStatPoint(btn.dataset.stat);
         hud.updateSkillBar();
         render();
     }]]);
@@ -2314,39 +2309,6 @@ function showTrainDialog() {
         lastTrainSkill = rowEl.dataset.row;
         root.querySelector('.train-info').innerHTML = trainInfoHtml(lastTrainSkill);
     }));
-}
-
-// spGained: Skill Points the level-up granted (0 for Renew's stat refund).
-function showLevelUpDialog(spGained) {
-    // Stat allocation
-    let body = `<p style="color:#ffc107;font-size:16px">${say('levelup_level', { level: state.player.level })}</p>`;
-    if (spGained > 0) body += `<p style="color:#ffc107">${say('log_skill_point', { n: spGained })}</p>`;
-    body += say('levelup_prose', {});
-    body += say('levelup_assign', { n: state.player.statPoints });
-    const stats = ['might', 'reflex', 'warding', 'vigor'];
-    for (const s of stats) {
-        body += `<div class="alloc-row"><span>${say('stat_line', { stat: say('stat_' + s, {}), n: `<span id="alloc-${s}">${state.player.stats[s]}</span>` })}</span>
-            <button data-stat="${s}">+</button></div>`;
-    }
-    body += `<div id="alloc-remaining" style="margin-top:8px;color:#ffc107">${say('levelup_remaining', { n: state.player.statPoints })}</div>`;
-
-    showDialog(say('title_assign_stats', {}), body, [{ label: say('btn_done', {}), cls: 'primary' }]);
-
-    // Wire up allocation buttons
-    const dialogBody = document.getElementById('dialog-body');
-    dialogBody.querySelectorAll('button[data-stat]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            if (state.player.statPoints <= 0) return;
-            const stat = btn.dataset.stat;
-            state.player.stats[stat]++;
-            state.player.statPoints--;
-            document.getElementById(`alloc-${stat}`).textContent = state.player.stats[stat];
-            document.getElementById('alloc-remaining').textContent = say('levelup_remaining', { n: state.player.statPoints });
-            state.player.hp = Math.min(state.player.hp, state.player.maxHP());
-            state.player.aether = Math.min(state.player.aether, state.player.maxAether());
-            hud.update();
-        });
-    });
 }
 
 function showSkillChoiceDialog() {

@@ -1327,9 +1327,8 @@ function executeGroundWeeps(action) {
 
 function executeRespec(action) {
     const { player, logCombat, showLevelUpDialog } = action.gctx;
-    const stats = ['might', 'reflex', 'warding', 'vigor'];
     let refund = 0;
-    for (const s of stats) {
+    for (const s of STAT_NAMES) {
         refund += player.stats[s] - STARTING_STATS[s];
         player.stats[s] = STARTING_STATS[s];
     }

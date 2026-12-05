@@ -234,6 +234,22 @@ const cropped = g.hexNeighbors(village.q, village.r).map(n => state.world.getHex
 assert.equal(cropped.length, 1, 'one crop grew beside the village');
 assert.ok(cropped[0].goldDeposit >= 1 && cropped[0].goldDeposit <= 3);
 
+// Stat points: one spent at a time, none when there are none, HP and aether kept within the new maximums.
+state.player.statPoints = 2;
+const might = state.player.stats.might, hudBefore = seen.hudRefreshes;
+assert.equal(engine.spendStatPoint('might'), true);
+assert.equal(state.player.stats.might, might + 1);
+assert.equal(state.player.statPoints, 1);
+assert.ok(seen.hudRefreshes > hudBefore);
+assert.equal(engine.spendStatPoint('vigor'), true);
+assert.equal(engine.spendStatPoint('vigor'), false, 'no points left');
+assert.equal(state.player.stats.might, might + 1);
+assert.throws(() => engine.spendStatPoint('luck'), /no stat luck/);
+state.player.hp = state.player.maxHP();
+state.player.statPoints = 1;
+engine.spendStatPoint('warding');
+assert.ok(state.player.hp <= state.player.maxHP());
+
 // Huts: a gift (when the roll hits), else the hut's lesson, else nothing; one roll per turn.
 const hut = state.world.pois.find(p => p.type === g.POI.HUT);
 const unlearned = Object.keys(g.SKILLS).filter(id => !state.player.learnedSkills.has(id));
