@@ -186,8 +186,10 @@ Built: all five rows.
 "A settlement in reach" is a haven or village within `reach(level)` hexes of the source
 that the warrior can walk to from it,
 the source included for the clear quests and excluded for the haul quests. Reach at levels
-0 and 1 is less than POI_MIN_DIST, so low-level clear quests are about the source itself
-and haul quests are not offered until level 2. [P]
+0 and 1 is LOW_REACH, which equals POI_MIN_DIST, the closest two POIs may stand. So a
+level 0 or 1 clear quest is about the source itself, and no haul quest is offered at those
+levels, unless another settlement stands exactly LOW_REACH hexes away; that settlement can
+then be the anchor of a low-level clear quest or the dropoff of a low-level haul. [D]
 
 Cleanse counts shattered hexes only; distressed hexes are not a target. [P]
 
@@ -319,7 +321,7 @@ setup, relieve / cull:
 goalMet(quest): matches(def, anchor) is empty
 ```
 Relieve and Cull spawn at the full threat budget within the radius even when the anchor is
-the settlement the warrior is standing in, as at levels 0 and 1. To be watched in playtest. [D]
+the settlement the warrior is standing in, as it nearly always is at levels 0 and 1. To be watched in playtest. [D]
 
 "Setup has room" means at least one hex that can shatter (cleanse) or one free passable
 hex (relieve, cull) within the radius. A haven or village hex is never free: setup puts no
@@ -502,7 +504,7 @@ is `NUM_CREATURE_TIERS − 1`.
 
 ```
 n = level + 1
-reach(level)        = BASE_VISION at levels 0 and 1; level × POI_SPAN from 2; unlimited from MAP_REACH_LEVEL
+reach(level)        = LOW_REACH at levels 0 and 1; level × POI_SPAN from 2; unlimited from MAP_REACH_LEVEL
 threatBudget(level) = round(THREAT_BASE × THREAT_GROWTH ^ level)
 peakTier(level)     = min(top wildlife tier, level + 1)
 cleanseHexes(level) = CLEANSE_HEX_BASE + level
@@ -569,7 +571,8 @@ rules read are used so far.
 | OFFER_TURNS / RANDOM_TURNS / NONE_TURNS | 45-75 / 45-75 / 15-25 | turns | Ranges, so slots drift apart. |
 | WORDING_RANGE | 1000 | | Wrapped to the brief's 20 variants. |
 | WINDFALL_BOOSTS | +0 62%, +1 20%, +2 10%, +3 5%, +4 2%, +5 1% | | A weighted table; the weights are percentages. |
-| POI_SPAN | 11 | hexes | POI_MIN_DIST + 1. |
+| LOW_REACH | 10 | hexes | Reach at levels 0 and 1. [D] |
+| POI_SPAN | 11 | hexes | POI_MIN_DIST + 1; reach per level from level 2. |
 | MAP_REACH_LEVEL | 9 | level | From here reach is unlimited. |
 | CLEANSE_RADIUS / RELIEVE_RADIUS / CULL_RADIUS | 3 / 3 / 5 | hexes | Cleanse's matches SHATTER_RADIUS and SETTLEMENT_REWARD_RADIUS. |
 | CLEANSE_HEX_BASE | 4 | hexes | |
@@ -587,8 +590,8 @@ The curves worked out:
 
 | Level | Reach | Threat budget | Peak tier | Cleanse hexes | Renown to reach this level | Gold | Renown | Skill points | Magic item chance |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 | 6 | 6 | 1 | 4 | 0 | 10 | 1 | 1 | 4% |
-| 1 | 6 | 8 | 2 | 5 | 3 | 28 | 4 | 1 | 8% |
+| 0 | 10 | 6 | 1 | 4 | 0 | 10 | 1 | 1 | 4% |
+| 1 | 10 | 8 | 2 | 5 | 3 | 28 | 4 | 1 | 8% |
 | 2 | 22 | 12 | 3 | 6 | 15 | 52 | 9 | 2 | 12% |
 | 3 | 33 | 16 | 4 | 7 | 42 | 80 | 16 | 2 | 16% |
 | 4 | 44 | 23 | 5 | 8 | 90 | 112 | 25 | 2 | 20% |

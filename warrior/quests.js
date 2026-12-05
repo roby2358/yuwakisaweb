@@ -29,7 +29,7 @@ const QUEST_CURVES = {
     // Hexes from the source a quest may be anchored; Infinity is the whole map.
     reach(level) {
         if (level >= MAP_REACH_LEVEL) return Infinity;
-        if (level < 2) return BASE_VISION;
+        if (level < 2) return LOW_REACH;
         return level * POI_SPAN;
     },
     threatBudget(level) { return Math.round(THREAT_BASE * Math.pow(THREAT_GROWTH, level)); },

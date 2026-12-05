@@ -93,7 +93,7 @@ Every quest has a level, and the level sets its **reach**: how far from the give
 
 | Quest level | Reach (hexes) | In words |
 |---|---|---|
-| 0, 1 | 6 | Within sight of the giver (BASE_VISION) |
+| 0, 1 | 10 | A short trip from the giver (LOW_REACH) |
 | 2 | 22 | Two POI spans |
 | 3 to 8 | level × 11 | Three to eight POI spans |
 | 9, 10 | no limit | Anywhere on the map |
@@ -111,7 +111,7 @@ Reach is a ceiling on the target's distance, measured from the giver.
 | Escort, Unseen | Length of the route |
 | Defend, Oath | Nothing: the fight is at or near the giver, so these need another dial |
 
-In the first version every quest is anchored on a haven or village, and reach at levels 0 and 1 is shorter than the distance between two POIs. So a level 0 or 1 Cleanse, Relieve or Cull is about the giver itself, and Deliver and Courier are not offered until level 2.
+In the first version every quest is anchored on a haven or village, and reach at levels 0 and 1 (LOW_REACH, 10 hexes) is exactly the closest two POIs may stand. So a level 0 or 1 Cleanse, Relieve or Cull is nearly always about the giver itself, and Deliver and Courier nearly always wait for level 2. Where another settlement happens to stand exactly 10 hexes away, it can be the settlement in trouble or the dropoff of a level 0 or 1 quest; that is accepted.
 
 ### Still to decide for scaling
 
@@ -255,7 +255,7 @@ Working out an offer for a source is one step: draw a level the warrior's renown
 
 ### Quest level and renown level
 
-A quest's level is its own number, not the player's. Renown is kept as points, and the points make a renown level on the same 0 to 10 scale. A warrior at renown level R is offered quests of level R − 1, R and R + 1; the one above is shown but cannot be accepted until the warrior gets there. Renown opens levels and levels open reach, so a warrior earns the way from quests within sight to quests across the whole map.
+A quest's level is its own number, not the player's. Renown is kept as points, and the points make a renown level on the same 0 to 10 scale. A warrior at renown level R is offered quests of level R − 1, R and R + 1; the one above is shown but cannot be accepted until the warrior gets there. Renown opens levels and levels open reach, so a warrior earns the way from quests a short trip away to quests across the whole map.
 
 ### Difficulty and rewards
 
@@ -287,8 +287,8 @@ The offer card shows the boosted amounts and does not mark them: spotting that a
 
 | Level | Reach | Threat budget | Peak tier | Cleanse hexes | Renown to reach this level | Gold | Renown | Skill points | Magic item chance |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 | 6 | 6 | 1 | 4 | 0 | 10 | 1 | 1 | 4% |
-| 1 | 6 | 8 | 2 | 5 | 3 | 28 | 4 | 1 | 8% |
+| 0 | 10 | 6 | 1 | 4 | 0 | 10 | 1 | 1 | 4% |
+| 1 | 10 | 8 | 2 | 5 | 3 | 28 | 4 | 1 | 8% |
 | 2 | 22 | 12 | 3 | 6 | 15 | 52 | 9 | 2 | 12% |
 | 3 | 33 | 16 | 4 | 7 | 42 | 80 | 16 | 2 | 16% |
 | 4 | 44 | 23 | 5 | 8 | 90 | 112 | 25 | 2 | 20% |

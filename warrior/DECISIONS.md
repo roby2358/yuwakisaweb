@@ -641,6 +641,24 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — Quest reach at levels 0 and 1 became LOW_REACH (10 hexes), not sight range
+
+Reach at the two lowest quest levels was BASE_VISION (6 hexes), which made a low-level quest
+a single step from its giver; the designer wants it longer for every quest, and the fetch
+quests to come need the room. config.js gained `LOW_REACH = 10`, and `QUEST_CURVES.reach`
+in quests.js returns it at levels 0 and 1; from level 2 reach is unchanged (level ×
+POI_SPAN, unlimited from MAP_REACH_LEVEL). LOW_REACH equals POI_MIN_DIST, so a settlement
+exactly that far from the giver is now in reach: it can be the anchor of a level 0 or 1
+Cleanse, Relieve or Cull and the dropoff of a level 0 or 1 Deliver or Courier. That is
+accepted. The old statements that low-level clear quests are always about the source and
+that hauls start at level 2 now hold only where no settlement stands at that distance, and
+docs/ONTOLOGY.md and docs/MISSIONS.md say so; their curve tables read 10 at levels 0 and 1.
+`node test/quests.js` checks the two reach values against LOW_REACH and, with a village
+placed for it, that one exactly LOW_REACH from a haven is drawn as a level 0 and 1 dropoff
+and relieve anchor while one a hex further never is. Its checks about a source on its own
+now run on a world whose chosen haven and village have no settlement within LOW_REACH
+(generated again until so). The save shape did not change and SAVE_VERSION stays as it was.
+
 ### 2026-12-05 — The quest reward and lapse dialogs were built: owed quest notices
 
 The seventh piece of the quest system and its last screen (docs/ONTOLOGY.md, Events, with

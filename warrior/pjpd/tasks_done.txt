@@ -172,6 +172,22 @@ Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build 
 
 Done when: every test in test/ passes (for f in test/*.js; do node $f; done).
 ----
+Priority:   72
+Status: Done
+ID: lowreach-f4ud
+Created: 2026-12-05T02:28:42Z
+Updated: 2026-12-05T02:42:18Z
+
+Quest reach at levels 0 and 1 is LOW_REACH hexes, not sight range.
+
+Goal: reach at the two lowest quest levels is BASE_VISION (6 hexes), which makes a low-level quest a single step from its giver. The designer wants it longer for every quest.
+
+Settled design: a new constant LOW_REACH = 10 in config.js; QUEST_CURVES.reach returns it at levels 0 and 1 and is otherwise unchanged. A settlement exactly that far away can now be the anchor of a low-level quest, deliveries included; that is accepted. Update the reach tests in test/quests.js, the curve tables and reach wording in docs/ONTOLOGY.md and docs/MISSIONS.md (including the statements that low-level clear quests are always about the source and that deliveries start at level 2), and add a dated Record to DECISIONS.md. No save change.
+
+Follow CLAUDE.md. Do not commit.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); reach(0) and reach(1) are LOW_REACH.
+----
 Priority:   70
 Status: Done
 ID: questoffers-k9j5

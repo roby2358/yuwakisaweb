@@ -441,6 +441,7 @@ const WINDFALL_BOOSTS = [
     { item: 4, weight: 2 },
     { item: 5, weight: 1 },
 ];
+const LOW_REACH = 10;                // hexes of reach at levels 0 and 1
 const POI_SPAN = POI_MIN_DIST + 1;   // hexes of reach per level, from level 2
 const MAP_REACH_LEVEL = 9;           // from here reach is unlimited
 const CLEANSE_RADIUS = 3;            // matches SHATTER_RADIUS and SETTLEMENT_REWARD_RADIUS

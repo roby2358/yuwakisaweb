@@ -10,7 +10,8 @@
 // goalMet once the area is restored, emptied by killing or emptied by the
 // enemies being lured out past the radius. Then the Haul template (Deliver,
 // Courier): identify picking another settlement within reach that can be walked
-// to and nothing at levels 0 and 1, goalMet on the dropoff hex alone, and the
+// to, a settlement exactly LOW_REACH away in reach at levels 0 and 1 and one a
+// hex further not, goalMet on the dropoff hex alone, and the
 // timeout of a normal and a tight quest over routes of known cost. Then the
 // lifecycle through the Quests class: a settlement's random slots resolved into
 // offers with the map unchanged, the accept rules (refusals, the target
@@ -37,7 +38,7 @@ const { Quests, QUEST_CURVES, offerLevels, offerAcceptable, windfallBoost, WINDF
     CHAOS_SPAWN_POOL, SHATTER_RADIUS, UNSHATTERED_VERSION, UNDISTRESSED_VERSION, DISTRESSED_VERSION,
     CLEANSE_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEANSE_CHAOS_SHARE, WRAITH_CAP, TIMEOUT_TRAVEL_FACTOR, TIMEOUT_BASE, hexesInRange, hexDistance, hexKey,
     questTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors, TIGHT_TRAVEL_FACTOR, TIGHT_BASE, TIGHT_GOLD_FACTOR,
-    questRewards, questAbandonCost, Player, ALL_EQUIPMENT, WORDING_RANGE } =
+    questRewards, questAbandonCost, Player, ALL_EQUIPMENT, WORDING_RANGE, LOW_REACH } =
     load(scripts.slice(0, at + 1), ['Quests', 'QUEST_CURVES', 'offerLevels', 'offerAcceptable', 'windfallBoost', 'WINDFALL_BOOSTS',
         'QUEST_LEVEL_MAX', 'RENOWN_FLOOR', 'SLOTS_BY_POI', 'SLOT_STATE', 'SLOT_RANDOM_CHANCE', 'OFFER_TURNS', 'RANDOM_TURNS', 'NONE_TURNS',
         'GameWorld', 'POI', 'NUM_CREATURE_TIERS',
@@ -45,16 +46,33 @@ const { Quests, QUEST_CURVES, offerLevels, offerAcceptable, windfallBoost, WINDF
         'CHAOS_SPAWN_POOL', 'SHATTER_RADIUS', 'UNSHATTERED_VERSION', 'UNDISTRESSED_VERSION', 'DISTRESSED_VERSION',
         'CLEANSE_RADIUS', 'RELIEVE_RADIUS', 'CULL_RADIUS', 'CLEANSE_CHAOS_SHARE', 'WRAITH_CAP', 'TIMEOUT_TRAVEL_FACTOR', 'TIMEOUT_BASE', 'hexesInRange', 'hexDistance', 'hexKey',
         'questTimeout', 'bfsHexes', 'MOVEMENT_COST', 'PLAYER_MP', 'hexNeighbors', 'TIGHT_TRAVEL_FACTOR', 'TIGHT_BASE', 'TIGHT_GOLD_FACTOR',
-        'questRewards', 'questAbandonCost', 'Player', 'ALL_EQUIPMENT', 'WORDING_RANGE']);
+        'questRewards', 'questAbandonCost', 'Player', 'ALL_EQUIPMENT', 'WORDING_RANGE', 'LOW_REACH']);
 
 // Arrays made inside the vm context have another realm's prototype; copy them
 // before a strict deepEqual.
 const plain = value => JSON.parse(JSON.stringify(value));
 
-const world = new GameWorld();
-world.generate();
+// The world the checks run on, and the haven and the village they stand in: of
+// each type the one with the most room around it, so a top-level setup is not
+// cut short by water, mountains or the map's edge. Levels 0 and 1 reach
+// LOW_REACH hexes, which is as close as two settlements may stand, and many
+// checks below are about a source with no other settlement in that reach; a
+// world where this haven or this village has one is generated again. (A
+// settlement exactly LOW_REACH away is checked with one placed for it.)
+let world, settlements, haven, village;
+const around = (base, radius) => hexesInRange(base.q, base.r, radius).map(c => world.getHex(c.q, c.r)).filter(Boolean);
+const openSpace = poi => around(poi, CLEANSE_RADIUS).filter(h => world.canShatter(h)).length
+    + around(poi, CULL_RADIUS).filter(h => world.isPassable(h)).length;
+const mostOpen = type => settlements.filter(p => p.type === type).sort((a, b) => openSpace(b) - openSpace(a))[0];
+const standsAlone = poi => settlements.every(p => p === poi || hexDistance(p.q, p.r, poi.q, poi.r) > LOW_REACH);
+do {
+    world = new GameWorld();
+    world.generate();
+    settlements = world.pois.filter(p => p.type === POI.HAVEN || p.type === POI.VILLAGE);
+    haven = mostOpen(POI.HAVEN);
+    village = mostOpen(POI.VILLAGE);
+} while (haven && village && !(standsAlone(haven) && standsAlone(village)));
 const ctx = { world, turn: 1 };
-const settlements = world.pois.filter(p => p.type === POI.HAVEN || p.type === POI.VILLAGE);
 
 // ---- New game: 3 slots per haven, 2 per village, each a placeholder ----
 const TURN_RANGE = { [SLOT_STATE.RANDOM]: RANDOM_TURNS, [SLOT_STATE.NONE]: NONE_TURNS, [SLOT_STATE.OFFER]: OFFER_TURNS };
@@ -137,8 +155,8 @@ for (const [R, levels, acceptable] of OFFERS) {
 // level, gold, renown, skill points, magic item chance (%).
 const MAP = Infinity;
 const CURVE_TABLE = [
-    [0, 6, 6, 1, 4, 0, 10, 1, 1, 4],
-    [1, 6, 8, 2, 5, 3, 28, 4, 1, 8],
+    [0, 10, 6, 1, 4, 0, 10, 1, 1, 4],
+    [1, 10, 8, 2, 5, 3, 28, 4, 1, 8],
     [2, 22, 12, 3, 6, 15, 52, 9, 2, 12],
     [3, 33, 16, 4, 7, 42, 80, 16, 2, 16],
     [4, 44, 23, 5, 8, 90, 112, 25, 2, 20],
@@ -150,6 +168,9 @@ const CURVE_TABLE = [
     [10, MAP, 174, 11, 14, 1155, 365, 121, 3, 44],
 ];
 assert.equal(CURVE_TABLE.length, QUEST_LEVEL_MAX + 1);
+// Reach at the two lowest levels is LOW_REACH.
+assert.equal(LOW_REACH, 10);
+for (const level of [0, 1]) assert.equal(QUEST_CURVES.reach(level), LOW_REACH, 'reach at level ' + level + ' is not LOW_REACH');
 for (const [level, reach, threat, tier, hexes, renownToReach, gold, renown, sp, itemPct] of CURVE_TABLE) {
     const where = ' at level ' + level;
     assert.equal(QUEST_CURVES.reach(level), reach, 'reach' + where);
@@ -291,14 +312,6 @@ delete QUEST_DEFS.probe;
 // A game with no enemy on the map, the warrior standing in a haven.
 const em = new EnemyManager();
 em.generateCreatureTypes();
-const around = (base, radius) => hexesInRange(base.q, base.r, radius).map(c => world.getHex(c.q, c.r)).filter(Boolean);
-// The haven and the village with the most room around them, so a top-level
-// setup is not cut short by water, mountains or the map's edge.
-const openSpace = poi => around(poi, CLEANSE_RADIUS).filter(h => world.canShatter(h)).length
-    + around(poi, CULL_RADIUS).filter(h => world.isPassable(h)).length;
-const mostOpen = type => settlements.filter(p => p.type === type).sort((a, b) => openSpace(b) - openSpace(a))[0];
-const haven = mostOpen(POI.HAVEN);
-const village = mostOpen(POI.VILLAGE);
 const player = { q: haven.q, r: haven.r };
 // The path costs index.js gives questCtx: one search from a hex over the
 // terrain's own movement costs, enemies ignored, with no entry where no walking
@@ -376,12 +389,16 @@ const LEVELS = Array.from({ length: QUEST_LEVEL_MAX + 1 }, (_, level) => level);
 const TRIES = 40;   // identify draws at random among equal candidates
 
 // ---- identify: nothing on the map, so a setup plan ----
-// Levels 0 and 1 reach no further than the source itself.
+// Levels 0 and 1 reach LOW_REACH hexes, and this haven and this village have
+// no other settlement that close: the plan is about the source itself.
+assert.ok(standsAlone(haven) && standsAlone(village), 'the haven or the village has a settlement within LOW_REACH');
 for (const level of [0, 1]) {
-    assertFound(identify(cleanse, haven, level), haven, true, 'cleanse plan at a haven');
-    assertFound(identify(relieve, haven, level), haven, true, 'relieve plan at a haven');
-    assertFound(identify(relieve, village, level), village, true, 'relieve plan at a village');
-    assertFound(identify(cull, village, level), village, true, 'cull plan at a village');
+    for (let i = 0; i < TRIES; i++) {
+        assertFound(identify(cleanse, haven, level), haven, true, 'cleanse plan at a haven');
+        assertFound(identify(relieve, haven, level), haven, true, 'relieve plan at a haven');
+        assertFound(identify(relieve, village, level), village, true, 'relieve plan at a village');
+        assertFound(identify(cull, village, level), village, true, 'cull plan at a village');
+    }
 }
 // From level 9 the whole map is in reach: any settlement of an allowed type.
 const plannedAt = { cleanse: new Set(), cull: new Set() };
@@ -626,7 +643,7 @@ assert.equal(say(courier.tagKey, {}), 'tight');
 assert.deepEqual(plain({ ...courier, id: deliver.id, nameKey: deliver.nameKey, briefKey: deliver.briefKey, timeout: deliver.timeout, goldFactor: deliver.goldFactor, tagKey: deliver.tagKey }), plain(deliver),
     'Courier is Deliver but for its name, brief, timeout, gold factor and tag');
 
-// ---- identify: another settlement within reach that can be walked to, never the source; nothing at levels 0 and 1 ----
+// ---- identify: another settlement within reach that can be walked to, never the source ----
 const dropoffsFrom = (source, level) => {
     const costs = pathCosts(source);
     return settlements.filter(base =>
@@ -636,8 +653,7 @@ let offeredAtLevel2 = 0;
 let outOfReach = 0;   // draws where some other settlement lay beyond reach, so the limit was put to the test
 for (const def of hauls) {
     for (const source of settlements) {
-        for (const level of [0, 1]) assert.equal(identify(def, source, level), null, def.id + ' offered at level ' + level);
-        for (const level of LEVELS.slice(2)) {
+        for (const level of LEVELS) {
             const dropoffs = dropoffsFrom(source, level);
             if (dropoffs.length === 0) {
                 assert.equal(identify(def, source, level), null, def.id + ' with no settlement in reach');
@@ -656,6 +672,38 @@ for (const def of hauls) {
 }
 assert.ok(offeredAtLevel2 > 0, 'no settlement of the generated world offers a haul at level 2');
 assert.ok(outOfReach > 0, 'every settlement is in reach of every other: the reach limit went unchecked');
+// Levels 0 and 1 reach LOW_REACH hexes: a settlement exactly that far from the
+// source is in reach, for a haul and for a clear quest, and one a hex further is not.
+{
+    const hexAt = distance => [...world.hexes.values()].find(h =>
+        !h.poi && world.isPassable(h) && hexDistance(h.q, h.r, haven.q, haven.r) === distance && pathCost(haven, h) !== undefined);
+    const anchorsDrawn = (def, level) => {
+        const ids = new Set();
+        for (let i = 0; i < TRIES * 5; i++) {
+            const found = identify(def, haven, level);
+            if (found) ids.add(found.anchorPoiId);
+        }
+        return [...ids].sort((a, b) => a - b);
+    };
+    const withVillageAt = (distance, fn) => {
+        const hex = hexAt(distance);
+        assert.ok(hex, 'no free hex ' + distance + ' from the haven that can be walked to');
+        const added = world.addPoi(hex, POI.VILLAGE, {});
+        fn(added);
+        world.removePoi(added);
+    };
+    for (const level of [0, 1]) {
+        const near = dropoffsFrom(haven, level).map(p => p.id);
+        withVillageAt(LOW_REACH, edge => {
+            assert.deepEqual(anchorsDrawn(deliver, level), [...near, edge.id].sort((a, b) => a - b), 'dropoffs at level ' + level + ' with a village at LOW_REACH');
+            assert.ok(anchorsDrawn(relieve, level).includes(edge.id), 'relieve at level ' + level + ' never anchored on a village at LOW_REACH');
+        });
+        withVillageAt(LOW_REACH + 1, beyond => {
+            assert.deepEqual(anchorsDrawn(deliver, level), [...near].sort((a, b) => a - b), 'dropoffs at level ' + level + ' with a village a hex past LOW_REACH');
+            assert.ok(!anchorsDrawn(relieve, level).includes(beyond.id), 'relieve at level ' + level + ' anchored a hex past LOW_REACH');
+        });
+    }
+}
 // Any settlement in reach may be drawn, not always the same one.
 const dropoffsDrawn = new Set();
 for (let i = 0; i < TRIES * 5; i++) dropoffsDrawn.add(identify(deliver, haven, 9).anchorPoiId);
@@ -761,8 +809,9 @@ function standingOffer(q, base, slotIndex, def, anchorBase, level, rewardLevel, 
 const makeRandom = slots => slots.forEach(slot => { slot.state = SLOT_STATE.RANDOM; delete slot.offer; });
 
 // ---- Resolving a settlement's slots ----
-// A new warrior (renown level 0) is offered levels 0 and 1, which reach no
-// further than the settlement itself: each quest it may offer, once.
+// A new warrior (renown level 0) is offered levels 0 and 1, which reach
+// LOW_REACH hexes. This haven and this village have no other settlement that
+// close, so: each clear quest the settlement may offer, once, about itself.
 const OFFERED_AT_START = { [POI.HAVEN]: ['cleanse', 'relieve'], [POI.VILLAGE]: ['cleanse', 'cull', 'relieve'] };
 for (const base of [haven, village]) {
     const q = freshQuests();
