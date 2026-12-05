@@ -1,17 +1,3 @@
-Priority:   56
-Status: ToDo
-ID: fetchport-9gic
-Created: 2026-12-05T02:29:52Z
-Updated: 2026-12-05T02:29:52Z
-
-Port the fetch quests to Star Warrior as an idea in its tracker.
-
-Goal: Warrior's quest system is a fantasy copy of Star Warrior's mission system, and Warrior has now moved up three fetch quests (Fetch, Gather, Rescue) plus a longer low-level reach. Star Warrior should carry the same idea so it can be taken up there.
-
-Settled design: add one idea to ../starwarrior/pjpd/ideas.txt by editing the file directly (the designer has allowed this once; Warrior's pjpd tools only write Warrior's own tracker). Match that file's record format exactly (read the existing records: the Score, ID, Created and Updated header lines, the blank line, the description, the ---- separator); give it a tag-style ID in the same form as its neighbours with a fresh 4-character suffix, today's UTC timestamps, and a score of 60. The idea's text is self-contained and in Star Warrior's words (mission, reputation, ship, starbase, outpost, fauna, credits, xenotech item), not Warrior's: three missions on one new template that goes out to marked hexes and returns to the giver. Fetch has one pickup; Gather has 2 + level/2; Rescue is a stranded crew shown as a figure, taken only once no enemy is within 2 hexes, then brought home. The guard is rolled once per offer as none, half or the full threat budget and never shown (Rescue: half or full). Pickups lie in the outer half of the reach and are taken by entering the hex. The stranded crew cannot be harmed. Rewards are the level's normal ones, paid at the giver. The timeout counts the trip both ways. Reach at levels 0 and 1 grows from 6 hexes to 10 for every mission. Say that Warrior's docs/ONTOLOGY.md ("Fetch template") and quests.js hold the worked-out rules and, once built, the code to model it on, and list what Star Warrior would still need to decide (what the pickup is in its fiction, how its existing Rescue, Collect and Evacuate notes in missions/MISSIONS.md change). Change nothing else in ../starwarrior. In Warrior, change nothing but pjpd.
-
-Done when: ../starwarrior/pjpd/ideas.txt holds the new idea in the file's own format and its other records are byte-for-byte unchanged (git diff shows only added lines).
-----
 Priority:   50
 Status: ToDo
 ID: failfastai-ywjt
