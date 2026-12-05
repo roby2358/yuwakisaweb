@@ -106,6 +106,18 @@ const POI = {
     GARRISON: 'garrison'
 };
 
+const POI_SYMBOLS = {
+    [POI.HAVEN]: '\u{1F3F0}', // 🏰 castle
+    [POI.VILLAGE]: '\u{1F3E1}', // 🏡 house with garden
+    [POI.RUIN]: '\u26EB',    // ⛫ castle ruins
+    [POI.BREACH]: '\u058D',  // ֍ swirl
+    [POI.MAW]: '\u2738',     // ✸ pulsing star
+    [POI.HUT]: '\u2302',     // ⌂ house
+    [POI.SCROLL]: '\u{1F4DC}', // 📜 scroll
+    [POI.GARRISON_BUILD]: '\u{1F6A7}', // 🚧 construction sign
+    [POI.GARRISON]: '\u265C'  // ♜ black rook
+};
+
 // ---- Enemy types ----
 const ENEMY_TYPE = {
     VOID_STALKER: 'void_stalker',

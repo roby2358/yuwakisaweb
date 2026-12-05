@@ -49,30 +49,6 @@ const TERRAIN_NAMES = {
 };
 
 
-const POI_SYMBOLS = {
-    [POI.HAVEN]: '\u{1F3F0}', // 🏰 castle
-    [POI.VILLAGE]: '\u{1F3E1}', // 🏡 house with garden
-    [POI.RUIN]: '\u26EB',    // ⛫ castle ruins
-    [POI.BREACH]: '\u058D',  // ֍ swirl
-    [POI.MAW]: '\u2738',     // ✸ pulsing star
-    [POI.HUT]: '\u2302',     // ⌂ house
-    [POI.SCROLL]: '\u{1F4DC}', // 📜 scroll
-    [POI.GARRISON_BUILD]: '\u{1F6A7}', // 🚧 construction sign
-    [POI.GARRISON]: '\u265C'  // ♜ black rook
-};
-
-const POI_COLORS = {
-    [POI.HAVEN]: '#4fc3f7',
-    [POI.VILLAGE]: '#ffb74d',
-    [POI.RUIN]: '#b0bec5',
-    [POI.BREACH]: '#e040fb',
-    [POI.MAW]: '#ff1744',
-    [POI.HUT]: '#b0bec5',
-    [POI.SCROLL]: '#d8c690',
-    [POI.GARRISON_BUILD]: '#ffb74d',
-    [POI.GARRISON]: '#fff'
-};
-
 // Player
 const SKILL_SAFE_RADIUS = 2;         // non-combat skills need no enemy this close
 
@@ -81,43 +57,6 @@ const SKILL_SAFE_RADIUS = 2;         // non-combat skills need no enemy this clo
 const mainSheet = new SpriteSheet('sprites.png', 48, 51);
 const guardianSheet = new SpriteSheet('sprites_guardians.png', 1024 / 5, 412 / 2);
 let sprites = new Sprites(mainSheet, guardianSheet);
-
-// ---- Display constants ----
-const COUNTER_SIZE = 28;
-const TERRAIN_COLORS = {
-    [TERRAIN.WATER]: '#2a6faa',
-    [TERRAIN.PLAINS]: '#7db344',
-    [TERRAIN.HILLS]: '#c4a44a',
-    [TERRAIN.MOUNTAIN]: '#7a7a7a',
-    [TERRAIN.FOREST]: '#2d6e2d',
-    [TERRAIN.QUARRY]: '#9e8c6c',
-    // Prize hexes — noticeably lighter tints of plains / forest / hills.
-    [TERRAIN.SPECIAL_PLAINS]: '#95d23f',
-    [TERRAIN.SPECIAL_FOREST]: '#58aa3e',
-    [TERRAIN.SPECIAL_HILLS]: '#dec474',
-    [TERRAIN.SHATTERED_PLAINS]: '#5a3020',
-    [TERRAIN.SHATTERED_HILLS]: '#6e3e1e',
-    [TERRAIN.SHATTERED_FOREST]: '#321a12',
-    [TERRAIN.SHATTERED_QUARRY]: '#4e2c24',
-    [TERRAIN.DISTRESSED_PLAINS]: '#8a9a6a',
-    [TERRAIN.DISTRESSED_HILLS]: '#9a8a5a',
-    [TERRAIN.DISTRESSED_FOREST]: '#5a7a3a',
-    [TERRAIN.DISTRESSED_QUARRY]: '#7a7a6a',
-    [TERRAIN.RUINS]: '#c8c8c8',
-    [TERRAIN.BREACH]: '#3a1040',
-    [TERRAIN.MAW]: '#400810',
-};
-const PLAYER_COLOR = '#daa520';
-
-// A "special" hex hides its reward — gold, a skill gem, a magic item, or a
-// story scroll — behind a single sparkle, so you can't tell what you're getting
-// until you step on it.
-// (SPECIAL_TERRAINS is defined in world.js.)
-const PRIZE_GLYPH = '✨'; // ✨
-function specialPrizeHex(hex) {
-    return SPECIAL_TERRAINS.has(hex.terrain)
-        && (hex.goldDeposit > 0 || hex.skillGem || hex.magicItem || hex.poi === POI.SCROLL);
-}
 
 // ---- Game state ----
 const state = new GameState();   // the run: world, player, enemies, quests, turn (game_state.js); a new game or a load replaces its contents
@@ -132,7 +71,6 @@ let gameGeneration = 0;     // incremented on new game to stop old loops
 let targeting = null;       // { skill, validHexes: Set } or null
 let hoveredHex = null;
 let threatOverlay = null;   // Map<string, number> or null — threat heatmap for Ground Weeps
-let showingWorldMap = false;
 
 // Turn timing metrics (session-only, rolling window of last 1000 turns).
 const TURN_METRICS_CAP = 1000;
@@ -174,7 +112,7 @@ const actionCtx = {
     logCombat: (...a) => hud.log(...a),
     refreshVision: () => engine.refreshVision(),
     checkHexEntry: () => engine.checkHexEntry(),
-    centerOn: (h) => centerOn(h),
+    centerOn: (h) => view.centerOn(h),
     closeBreach: (p) => engine.closeBreach(p),
     endGame: (won) => endGame(won),
     offerSettlementReward: (h) => engine.offerSettlementReward(h),
@@ -216,7 +154,7 @@ const questViewCtx = {
     closeDialog: () => closeDialog(),
     dialogIsOpen: () => dialogIsOpen(),
     isPlayerTurn: () => isPlayerTurn(),
-    render: () => render(),
+    render: () => view.render(),
     checkEndTurn: () => checkEndTurn(),
     logCombat: (msg, cls) => hud.log(msg, cls),
     poiSymbol: (type) => POI_SYMBOLS[type],
@@ -246,8 +184,8 @@ const hud = new Hud(hudCtx);
 const engineUi = {
     log: (msg, cls) => hud.log(msg, cls),
     sound,
-    damageFloat: (q, r, n, who) => spawnDamageFloat(q, r, n, who === 'enemy' ? FLOAT_COLOR_ENEMY : FLOAT_COLOR_PLAYER),
-    hitFlash: (q, r) => spawnHitFlash(q, r),
+    damageFloat: (q, r, n, who) => view.damageFloat(q, r, n, who),
+    hitFlash: (q, r) => view.hitFlash(q, r),
     showDialog: (...a) => showDialog(...a),
     levelUp: (spGained) => setTimeout(() => new LevelUpDialog(dialogCtx, spGained).open(), 300),
     endGame: (won) => endGame(won),
@@ -258,7 +196,7 @@ const engineUi = {
     refreshPanels: () => hud.refreshOpenPanels(),
     showSkillChoice: (skills) => new SkillChoiceDialog(dialogCtx, skills).open(),
     showBreachLoot: (loot) => new BreachLootDialog(dialogCtx, loot).open(),
-    render: () => render(),
+    render: () => view.render(),
     checkQuests: () => { questViews.checkGoal(); questViews.checkTimeout(); },
     turnEnding: () => { recordTurnTime(); deselectPlayer(); },
     refreshSkills: () => { hud.updateSkillBar(); skillsPanel.update(); },
@@ -273,7 +211,7 @@ const panelCtx = {
     isPlayerTurn: () => isPlayerTurn(),
     checkSkillUsage: (skill) => checkSkillUsage(skill),
     activateSkill: (skillId) => activateSkill(skillId),
-    render: () => render(),
+    render: () => view.render(),
     turnTimes: { all: turnTimesAll, nonPoi: turnTimesNonPoi },
 };
 const skillSummaries = new SkillSummaries(panelCtx);
@@ -324,359 +262,39 @@ const enemyAiCtx = {
     killEnemy: (...a) => engine.killEnemy(...a),
     gainXP: (...a) => engine.gainXP(...a),
     logCombat: (...a) => hud.log(...a),
-    render: () => render(),
+    render: () => view.render(),
     animDelay: (ms) => animDelay(ms),
-    onScreen: (q, r) => {
-        const { x, y } = hexToScreen(q, r);
-        return x >= -HEX_SIZE * 2 && x <= canvas.width + HEX_SIZE * 2 &&
-               y >= -HEX_SIZE * 2 && y <= canvas.height + HEX_SIZE * 2;
-    },
+    onScreen: (q, r) => view.onScreen(q, r),
     enemyActing: (e) => sprites.dropFace(e),
     // round bookkeeping
     tickGarrisons: () => engine.tickGarrisons(),
     advanceTurn: () => engine.advanceTurn(),
 };
 
-// ---- View state ----
-let panX = 0, panY = 0;
+// ---- View state (the camera and the canvas are the GameView's) ----
 let panning = false, dragCandidate = false, panStartX = 0, panStartY = 0, panOrigX = 0, panOrigY = 0;
 
-// ---- Canvas ----
+// ---- Canvas and the view of the run (game_view.js) ----
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
-function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; render(); }
-window.addEventListener('resize', resize);
-
-// ---- Coordinate helpers ----
-function hexToScreen(q, r) { const p = hexToPixel(q, r); return { x: p.x + panX, y: p.y + panY }; }
-function screenToHex(sx, sy) { return pixelToHex(sx - panX, sy - panY); }
-
-
-// ---- Drawing helpers ----
-function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y);
-    ctx.arcTo(x + w, y, x + w, y + r, r); ctx.lineTo(x + w, y + h - r);
-    ctx.arcTo(x + w, y + h, x + w - r, y + h, r); ctx.lineTo(x + r, y + h);
-    ctx.arcTo(x, y + h, x, y + h - r, r); ctx.lineTo(x, y + r);
-    ctx.arcTo(x, y, x + r, y, r); ctx.closePath();
-}
-
-function contrastText(hexColor) {
-    const r = parseInt(hexColor.slice(1, 3), 16) / 255;
-    const g = parseInt(hexColor.slice(3, 5), 16) / 255;
-    const b = parseInt(hexColor.slice(5, 7), 16) / 255;
-    return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.4 ? '#000' : '#fff';
-}
-
-function drawStunOverlay(cx, cy) {
-    ctx.fillStyle = 'rgba(180, 180, 180, 0.85)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, COUNTER_SIZE / 4, 0, Math.PI * 2);
-    ctx.fill();
-}
-
-// Ranged-threat badge: an amber disc with a dark arrow in the token's top-right
-// corner, clear of the sprite (centered) and the stats (bottom row).
-const RANGED_MARKER_FILL = '#ffb300';
-
-function drawRangedMarker(cx, cy) {
-    const r = 5.5;
-    const bx = cx + COUNTER_SIZE / 2 - 1, by = cy - COUNTER_SIZE / 2 + 1;
-    ctx.fillStyle = RANGED_MARKER_FILL;
-    ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(bx, by, r, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
-    // Arrow: shaft lower-left to upper-right, head at the upper right
-    const a = r * 0.55;
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.moveTo(bx - a, by + a); ctx.lineTo(bx + a, by - a);
-    ctx.moveTo(bx + a, by - a); ctx.lineTo(bx + a - 3, by - a);
-    ctx.moveTo(bx + a, by - a); ctx.lineTo(bx + a, by - a + 3);
-    ctx.stroke();
-}
-
-const ATTACK_ICON_STROKE = 'rgba(200, 200, 200, 0.9)';
-
-function drawCrosshair(cx, cy) {
-    const r = HEX_SIZE * 0.35, arm = HEX_SIZE * 0.55;
-    ctx.strokeStyle = ATTACK_ICON_STROKE;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.moveTo(cx - arm, cy); ctx.lineTo(cx + arm, cy);
-    ctx.moveTo(cx, cy - arm); ctx.lineTo(cx, cy + arm);
-    ctx.stroke();
-}
-
-function drawSword(cx, cy) {
-    const h = HEX_SIZE * 0.95;
-    const top = cy - h * 0.5;
-    const shoulderY = top + HEX_SIZE * 0.16;
-    const crossY = cy + h * 0.18;
-    const gripBot = cy + h * 0.45;
-    const bladeW = HEX_SIZE * 0.13;
-    const gripW = HEX_SIZE * 0.11;
-    const crossW = HEX_SIZE * 0.5;
-    ctx.strokeStyle = ATTACK_ICON_STROKE;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    // Blade: pointy tip + parallel sides to crossguard
-    ctx.moveTo(cx, top);
-    ctx.lineTo(cx - bladeW / 2, shoulderY);
-    ctx.lineTo(cx - bladeW / 2, crossY);
-    ctx.moveTo(cx, top);
-    ctx.lineTo(cx + bladeW / 2, shoulderY);
-    ctx.lineTo(cx + bladeW / 2, crossY);
-    // Crossguard
-    ctx.moveTo(cx - crossW / 2, crossY);
-    ctx.lineTo(cx + crossW / 2, crossY);
-    // Grip: open at the crossguard, closed at the bottom
-    ctx.moveTo(cx - gripW / 2, crossY);
-    ctx.lineTo(cx - gripW / 2, gripBot);
-    ctx.lineTo(cx + gripW / 2, gripBot);
-    ctx.lineTo(cx + gripW / 2, crossY);
-    ctx.stroke();
-}
-
-function drawStarBurst(cx, cy) {
-    // 7-pointed star traced out-in-out-in around the perimeter (no crossing lines).
-    const outer = HEX_SIZE * 0.45, inner = HEX_SIZE * 0.2, N = 7;
-    ctx.strokeStyle = ATTACK_ICON_STROKE;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (let i = 0; i < N * 2; i++) {
-        const a = (i * Math.PI / N) - Math.PI / 2;
-        const rad = i % 2 === 0 ? outer : inner;
-        const x = cx + rad * Math.cos(a), y = cy + rad * Math.sin(a);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    ctx.stroke();
-}
-
-// --- Damage "bang" impact stars ------------------------------------------
-// One filled spiky star pops over a counter each time it takes damage, lasting
-// the length of the hit sfx. Position, rotation, and point count are slightly
-// randomized per hit; color is randomly red or yellow.
-const HIT_FLASH_MS = 100;            // matches the hit sfx (sound.js NOTE_DUR)
-const HIT_BANG_COLORS = ['#ff3b30', '#ffd60a'];
-let hitFlashes = [];
-
-// --- Motion: token slides and floating damage numbers (see fx.js) ---------
-const fx = new Fx();
-const SLIDE_MAX_JUMP = HEX_SIZE * 12;   // further than this (teleports, Return) just appears
-const FLOAT_RISE = HEX_SIZE * 0.9;
-const FLOAT_COLOR_ENEMY = '#fff3c4';
-const FLOAT_COLOR_PLAYER = '#ff6b5e';
-let animFrame = 0;
-
-// Screen position to draw a token at: its hex, or mid-glide toward it.
-function tokenScreenPos(entity) {
-    const p = fx.tokenPos(entity, hexToPixel(entity.q, entity.r), SLIDE_MAX_JUMP);
-    return { x: p.x + panX, y: p.y + panY };
-}
-
-function spawnFloat(q, r, text, color) {
-    fx.floatText(q, r, text, color, Rando.float(-COUNTER_SIZE * 0.3, COUNTER_SIZE * 0.3), performance.now());
-}
-
-function spawnDamageFloat(q, r, amount, color) {
-    spawnFloat(q, r, '-' + amount, color);
-}
-
-// HP and aether are restored in many places, so gains are noticed here instead:
-// any rise in a token's stat since the previous frame floats a "+N" in that
-// stat's colour. Called for each token as it is drawn; one that wasn't drawn
-// last frame (out of sight, new game, load) is only noted, so nothing floats
-// for a gain nobody watched. During the player's turn the player's own rises
-// are added to turnGains instead and float once, as a turn total, when the
-// turn ends (floatTurnGains).
-const GAIN_FLOATS = {
-    hp:     { color: '#8fe07a', seen: new WeakMap() },   // entity -> { value, frame }
-    aether: { color: '#6fb8ff', seen: new WeakMap() },
+// What game_view.js reads of the rest (see its header): the selection and overlays through getters.
+const viewCtx = {
+    state,
+    engine,
+    hud,
+    questViews,
+    get sprites() { return sprites; },
+    get selected() { return selected; },
+    get reachable() { return reachable; },
+    get attackable() { return attackable; },
+    get targeting() { return targeting; },
+    get threatOverlay() { return threatOverlay; },
+    get phase() { return phase; },
 };
-const turnGains = { hp: 0, aether: 0 };
-let totallingTurnGains = false;   // true from startPlayerTurn until floatTurnGains
-// The rise in an entity's stat since it was noted at sinceFrame (0 when it
-// wasn't noted then, or didn't rise); notes the current value at fx.frame.
-function sampleGain(entity, stat, sinceFrame) {
-    const { seen } = GAIN_FLOATS[stat];
-    const last = seen.get(entity);
-    seen.set(entity, { value: entity[stat], frame: fx.frame });
-    if (!last || last.frame !== sinceFrame || entity[stat] <= last.value) return 0;
-    return entity[stat] - last.value;
-}
-function floatGain(entity, stat) {
-    const rise = sampleGain(entity, stat, fx.frame - 1);
-    if (rise === 0) return;
-    if (entity === state.player && totallingTurnGains) turnGains[stat] += rise;
-    else spawnFloat(entity.q, entity.r, '+' + rise, GAIN_FLOATS[stat].color);
-}
-function resetTurnGains() {
-    for (const stat in turnGains) turnGains[stat] = 0;
-}
-// Picks up any gain since the last drawn frame first (an action can end the
-// turn before a frame shows its gain), then floats each stat's total.
-function floatTurnGains() {
-    totallingTurnGains = false;
-    for (const stat in turnGains) {
-        turnGains[stat] += sampleGain(state.player, stat, fx.frame);
-        if (turnGains[stat] > 0) spawnFloat(state.player.q, state.player.r, '+' + turnGains[stat], GAIN_FLOATS[stat].color);
-    }
-    resetTurnGains();
-    kickAnim();
-}
+const view = new GameView(viewCtx, canvas);
+window.addEventListener('resize', () => view.resize());
 
-function drawFloats() {
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3; ctx.strokeStyle = '#000';
-    for (const f of fx.liveFloats()) {
-        const { x, y } = hexToScreen(f.q, f.r);
-        const fy = y - COUNTER_SIZE / 2 - FLOAT_RISE * f.t;
-        ctx.globalAlpha = 1 - f.t * f.t;
-        ctx.strokeText(f.text, x + f.dx, fy);
-        ctx.fillStyle = f.color;
-        ctx.fillText(f.text, x + f.dx, fy);
-    }
-    ctx.globalAlpha = 1;
-}
 
-// Keep redrawing the map (not the HUD or panels) while anything is in motion.
-function kickAnim() {
-    if (animFrame || !fx.busy) return;
-    animFrame = requestAnimationFrame(() => {
-        animFrame = 0;
-        if (!showingWorldMap) drawScene();
-    });
-}
 
-function drawHitBang(cx, cy, color, rot, points) {
-    const outer = HEX_SIZE * 0.5, inner = HEX_SIZE * 0.2, N = points;
-    ctx.beginPath();
-    for (let i = 0; i < N * 2; i++) {
-        const a = rot + (i * Math.PI / N);
-        const rad = i % 2 === 0 ? outer : inner;
-        const x = cx + rad * Math.cos(a), y = cy + rad * Math.sin(a);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-}
-
-function spawnHitFlash(q, r) {
-    hitFlashes.push({
-        q, r,
-        expiry: performance.now() + HIT_FLASH_MS,
-        dx: Rando.float(-COUNTER_SIZE * 0.18, COUNTER_SIZE * 0.18),
-        dy: Rando.float(-COUNTER_SIZE * 0.18, COUNTER_SIZE * 0.18),
-        rot: Rando.float(0, Math.PI * 2),
-        points: Rando.int(6, 8),
-        color: Rando.choice(HIT_BANG_COLORS),
-    });
-    render();                        // show it now...
-    setTimeout(render, HIT_FLASH_MS + 16);  // ...and clear it after it expires
-}
-
-function drawHitFlashes() {
-    if (!hitFlashes.length) return;
-    const now = performance.now();
-    hitFlashes = hitFlashes.filter(f => f.expiry > now);
-    for (const f of hitFlashes) {
-        const { x, y } = hexToScreen(f.q, f.r);
-        drawHitBang(x + f.dx, y + f.dy, f.color, f.rot, f.points);
-    }
-}
-
-function attackIconForTargeting(t) {
-    if (t.skill === '__ranged__') return drawCrosshair;
-    if (t.skill === '__melee__') return drawSword;
-    const skill = SKILLS[t.skill];
-    if (!skill) return null;
-    if (skill.target === SKILL_TARGET.MELEE) return drawSword;
-    if (skill.target === SKILL_TARGET.RANGED) return drawCrosshair;
-    if (skill.target === SKILL_TARGET.RANGED_AOE) return drawStarBurst;
-    return null;
-}
-
-function drawIconOnHexes(iconFn, hexKeys) {
-    for (const key of hexKeys) {
-        const { q, r } = parseHexKey(key);
-        const { x, y } = hexToScreen(q, r);
-        iconFn(x, y);
-    }
-}
-
-function drawAttackIcons() {
-    if (targeting) {
-        const iconFn = attackIconForTargeting(targeting);
-        if (iconFn) drawIconOnHexes(iconFn, targeting.validHexes);
-        return;
-    }
-    if (selected && attackable) {
-        const wep = state.player.weapon();
-        const iconFn = weaponIsRanged(wep) ? drawCrosshair : drawSword;
-        drawIconOnHexes(iconFn, attackable);
-    }
-}
-
-// stats: { atk, def, mov } — all required for player/enemy counters
-// hpPct: 0..1 — draws HP bar when < 1; pass 1 to skip bar
-// labelColor: explicit text color; pass null to auto-contrast
-function drawCounter(cx, cy, color, label, hpPct, labelColor, stats, sprite, spriteTint) {
-    const s = COUNTER_SIZE;
-    const x = cx - s / 2, y = cy - s / 2;
-    const r = 4;
-    const textColor = labelColor || contrastText(color);
-    // Shadow
-    ctx.strokeStyle = '#888'; ctx.lineWidth = 1;
-    for (let i = 0; i < 2; i++) {
-        ctx.beginPath();
-        ctx.moveTo(x + r + i, y + s + 1 + i);
-        ctx.arcTo(x + s + 1 + i, y + s + 1 + i, x + s + 1 + i, y + s - r + 1 + i, r);
-        ctx.lineTo(x + s + 1 + i, y + r + i);
-        ctx.stroke();
-    }
-    // Body
-    roundRect(ctx, x, y, s, s, r);
-    ctx.fillStyle = color; ctx.fill();
-    ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
-    // Sprite or label
-    const spriteDrawn = sprite && sprite.isReady();
-    if (spriteDrawn) {
-        const ds = 16, dx = cx - ds / 2, dy = cy - ds / 2 - 2;
-        sprite.draw(ctx, dx, dy, ds, spriteTint);
-    }
-    if (!spriteDrawn) {
-        ctx.fillStyle = textColor;
-        ctx.font = 'bold ' + Math.floor(s * 0.55) + 'px monospace';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(label, cx, cy - 2);
-    }
-    // Stats: atk-def bottom-left, movement bottom-right
-    if (stats) {
-        ctx.font = Math.floor(s * 0.28) + 'px monospace';
-        ctx.fillStyle = textColor;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(stats.atk + '-' + stats.def, x + 1, y + s - 1);
-        ctx.textAlign = 'right';
-        ctx.fillText(stats.mov, x + s - 1, y + s - 1);
-    }
-    // HP bar under counter
-    if (hpPct < 1) {
-        const bw = s, bh = 3, bx = cx - bw / 2, by = cy + s / 2 + 3;
-        ctx.fillStyle = '#333'; ctx.fillRect(bx, by, bw, bh);
-        const g = Math.round(hpPct * 255);
-        const rd = Math.round((1 - hpPct) * 255);
-        ctx.fillStyle = `rgb(${rd},${g},0)`;
-        ctx.fillRect(bx, by, bw * hpPct, bh);
-    }
-}
 
 
 // ================================================================
@@ -722,7 +340,7 @@ function refreshSelectionAfterAction() {
 // quest's progress and goal are checked once it is done, and the screen redrawn if it changed.
 function playerAct(action) {
     action.execute();
-    if (questViews.checkGoal()) render();
+    if (questViews.checkGoal()) view.render();
 }
 
 function rangedAttack(targetQ, targetR) {
@@ -1003,9 +621,8 @@ async function runEnemyPhase() {
 function startPlayerTurn() {
     engine.startPlayerTurn();
     turnStartTime = performance.now();
-    resetTurnGains();
-    totallingTurnGains = true;
-    render();
+    view.startTurnGains();
+    view.render();
 }
 
 async function gameLoop() {
@@ -1019,7 +636,7 @@ async function gameLoop() {
 
         if (state.gameOver || gameGeneration !== gen) break;
 
-        floatTurnGains();
+        view.floatTurnGains();
         saveGame();
         changePhase('enemy');
         await runEnemyPhase();
@@ -1080,9 +697,8 @@ function loadGame() {
     document.getElementById('intro-overlay').classList.add('hidden');
     changePhase('player');
 
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    centerOn(state.player);
+    view.fitCanvas();
+    view.centerOn(state.player);
     hud.updateSkillBar();
     gameLoop();
 }
@@ -1170,392 +786,14 @@ function initGame() {
     deleteSave();
     changePhase('player');
 
-    // Set canvas size before centering so centerOn has correct dimensions
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    centerOn(state.player);
+    // Size the canvas before centering so centerOn has correct dimensions
+    view.fitCanvas();
+    view.centerOn(state.player);
     hud.updateSkillBar();
     gameLoop();
 }
 
 
-function centerOn(hex) {
-    const p = hexToPixel(hex.q, hex.r);
-    panX = canvas.width / 2 - p.x;
-    panY = canvas.height / 2 - p.y;
-}
-
-// ================================================================
-// RENDERING
-// ================================================================
-
-function render() {
-    drawScene();
-    if (!state.em || !state.world || !state.player) return;
-    hud.update();
-    hud.refreshOpenPanels();
-}
-
-// The canvas alone — what the motion loop redraws each frame.
-function drawScene() {
-    ctx.fillStyle = '#111';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!state.em || !state.world || !state.player) return;
-    fx.beginFrame(performance.now());
-
-    // Terrain
-    for (const [key, hex] of state.world.hexes) {
-        const { x, y } = hexToScreen(hex.q, hex.r);
-        if (x < -HEX_SIZE * 2 || x > canvas.width + HEX_SIZE * 2 ||
-            y < -HEX_SIZE * 2 || y > canvas.height + HEX_SIZE * 2) continue;
-
-        const isRevealed = state.world.revealed.has(key);
-        const isVisible = state.world.visible.has(key);
-
-        if (!isRevealed) {
-            // Black fog
-            drawHexPath(ctx, x, y, HEX_SIZE);
-            ctx.fillStyle = '#0a0a0a';
-            ctx.fill();
-            ctx.strokeStyle = '#00000044'; ctx.lineWidth = 1; ctx.stroke();
-            continue;
-        }
-
-        // Draw terrain
-        drawHexPath(ctx, x, y, HEX_SIZE);
-        ctx.fillStyle = TERRAIN_COLORS[hex.terrain] || '#555';
-        ctx.fill();
-        ctx.strokeStyle = '#00000044'; ctx.lineWidth = 1; ctx.stroke();
-
-        // Dim if not currently visible
-        if (!isVisible) {
-            drawHexPath(ctx, x, y, HEX_SIZE);
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-            ctx.fill();
-        }
-
-        if (specialPrizeHex(hex)) {
-            // Mystery prize — a little sparkle in the wild, reward concealed until claimed.
-            ctx.font = 'bold ' + Math.floor(HEX_SIZE * 0.6) + 'px monospace';
-            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillText(PRIZE_GLYPH, x, y);
-        } else {
-            // Gold / crop indicator
-            if (hex.goldDeposit > 0) {
-                ctx.fillStyle = hex.crop ? '#66bb6a' : '#ffd700';
-                ctx.font = 'bold ' + Math.floor(HEX_SIZE * 1.2) + 'px monospace';
-                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                ctx.fillText(hex.crop || '\u{1FA99}', x, y);
-            }
-
-            // Skill gem indicator
-            if (hex.skillGem) {
-                ctx.fillStyle = '#4dd0e1';
-                ctx.font = 'bold ' + Math.floor(HEX_SIZE * 1.1) + 'px monospace';
-                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                ctx.fillText('✦', x, y);
-            }
-
-            // POI symbols
-            if (hex.poi) {
-                const poi = state.world.poiAt(hex.q, hex.r);
-                if (poi) {
-                    const symbol = POI_SYMBOLS[poi.type] || '?';
-                    let color = POI_COLORS[poi.type] || '#fff';
-                    if ((poi.type === POI.BREACH || poi.type === POI.MAW) && poi.closed) color = '#555';
-                    if (poi.type === POI.RUIN) color = poi.ruinState === 'explored' ? '#000' : '#fff';
-                    ctx.fillStyle = color;
-                    ctx.font = 'bold ' + Math.floor(HEX_SIZE * 1.2) + 'px monospace';
-                    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                    ctx.fillText(symbol, x, y);
-                }
-            }
-        }
-    }
-
-    // Reachable highlights
-    if (reachable && selected && !targeting) {
-        for (const [key] of reachable) {
-            const { q, r } = parseHexKey(key);
-            const { x, y } = hexToScreen(q, r);
-            drawHexPath(ctx, x, y, HEX_SIZE);
-            ctx.fillStyle = 'rgba(255, 255, 0, 0.25)';
-            ctx.fill();
-        }
-        // Attackable highlights
-        if (attackable) {
-            for (const key of attackable) {
-                const { q, r } = parseHexKey(key);
-                const { x, y } = hexToScreen(q, r);
-                drawHexPath(ctx, x, y, HEX_SIZE);
-                ctx.fillStyle = 'rgba(255, 60, 60, 0.35)';
-                ctx.fill();
-            }
-        }
-    }
-
-    // Threat heatmap overlay (Ground Weeps)
-    if (threatOverlay) {
-        let maxThreat = 0;
-        for (const t of threatOverlay.values()) if (t > maxThreat) maxThreat = t;
-        if (maxThreat > 0) {
-            for (const [key, threat] of threatOverlay) {
-                const { q, r } = parseHexKey(key);
-                const { x, y } = hexToScreen(q, r);
-                const intensity = threat / maxThreat;
-                // Blue (safe) → Yellow → Red (deadly)
-                let red, green, blue;
-                if (intensity < 0.5) {
-                    const t = intensity * 2;
-                    red = Math.round(255 * t); green = Math.round(255 * t); blue = Math.round(180 * (1 - t));
-                } else {
-                    const t = (intensity - 0.5) * 2;
-                    red = 255; green = Math.round(255 * (1 - t)); blue = 0;
-                }
-                drawHexPath(ctx, x, y, HEX_SIZE);
-                ctx.fillStyle = `rgba(${red}, ${green}, ${blue}, 0.45)`;
-                ctx.fill();
-            }
-        }
-        // Draw "Press Space to dismiss" label
-        ctx.fillStyle = 'rgba(0,0,0,0.7)';
-        ctx.fillRect(canvas.width / 2 - 120, 50, 240, 30);
-        ctx.fillStyle = '#fff';
-        ctx.font = '13px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(say('hud_threat_map', {}), canvas.width / 2, 70);
-        ctx.textAlign = 'left';
-    }
-
-    // Targeting highlights
-    if (targeting) {
-        const skill = SKILLS[targeting.skill];
-        const isMovement = skill && (skill.target === SKILL_TARGET.TELEPORT || skill.target === SKILL_TARGET.TELEPORT_REVEALED || skill.target === SKILL_TARGET.WATER_SKIP || skill.target === SKILL_TARGET.MOUNTAIN_SKIP);
-        const color = isMovement ? 'rgba(100, 200, 255, 0.3)' : 'rgba(255, 60, 60, 0.35)';
-        for (const key of targeting.validHexes) {
-            const { q, r } = parseHexKey(key);
-            const { x, y } = hexToScreen(q, r);
-            drawHexPath(ctx, x, y, HEX_SIZE);
-            ctx.fillStyle = color;
-            ctx.fill();
-        }
-    }
-
-    // The hexes the active quest marks, seen or not, under the tokens
-    if (state.quests.active) {
-        for (const hex of questTemplate(state.quests.active.questId).markHexes(state.quests.active)) {
-            const { x, y } = hexToScreen(hex.q, hex.r);
-            questViews.drawMarks(ctx, x, y, HEX_SIZE, HEX_SIZE * QuestViews.MARKER_HEXES);
-        }
-        // Whoever waits for the warrior there, on a hex that has been seen
-        for (const hex of questTemplate(state.quests.active.questId).figureHexes(state.quests.active)) {
-            const key = hexKey(hex.q, hex.r);
-            if (!state.world.visible.has(key) && !state.world.revealed.has(key)) continue;
-            const { x, y } = hexToScreen(hex.q, hex.r);
-            questViews.drawFigure(ctx, x, y, HEX_SIZE);
-        }
-    }
-
-    // Enemies (only visible ones)
-    for (const enemy of state.em.enemies) {
-        const ek = hexKey(enemy.q, enemy.r);
-        if (!state.world.visible.has(ek)) continue;
-        const def = state.em.getDef(enemy.type);
-        if (!def) { console.warn('Missing def for enemy type:', enemy.type); continue; }
-        const { x, y } = tokenScreenPos(enemy);
-        const color = enemyColor(enemy.type);
-        const effMaxHp = engine.enemyEffectiveMaxHp(enemy);
-        const isGuardianSprite = sprites.isShifter(enemy.type);
-        const sprite = sprites.forEnemy(enemy);
-        const chaosLabelColor = (def.chaosSpawned && enemy.type !== ENEMY_TYPE.PHASE_WRAITH && !isGuardianSprite) ? '#d580ff' : null;
-        const spriteTint = (def.chaosSpawned && !isGuardianSprite) ? '#d580ff' : null;
-        drawCounter(x, y, color, def.label, enemy.hp / effMaxHp, chaosLabelColor, { atk: engine.enemyMeleeAttack(enemy, def), def: engine.enemyDefense(enemy, def), mov: def.speed || 1 }, sprite, spriteTint);
-        if (enemyIsRanged(def)) drawRangedMarker(x, y);
-        if (enemy.stunnedNextTurn) drawStunOverlay(x, y);
-        floatGain(enemy, 'hp');
-    }
-
-    // Player
-    if (state.player) {
-        floatGain(state.player, 'hp');
-        floatGain(state.player, 'aether');
-        const { x, y } = tokenScreenPos(state.player);
-        const playerLabelColor = phase === 'player' ? '#000' : '#b8941a';
-        const wep = state.player.weapon();
-        const pAtk = (wep ? wep.damage : 0) + (weaponIsRanged(wep) ? state.player.stats.reflex : state.player.stats.might);
-        const pDef = engine.playerDefense();
-        drawCounter(x, y, PLAYER_COLOR, 'C', state.player.hp / state.player.maxHP(), playerLabelColor, { atk: pAtk, def: pDef, mov: state.player.mp }, sprites.forPlayer());
-        if (selected) {
-            const s = COUNTER_SIZE + 4;
-            roundRect(ctx, x - s / 2, y - s / 2, s, s, 6);
-            ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-        }
-        // Warp Shield indicator
-        if (state.player.warpShieldTurns > 0) {
-            ctx.strokeStyle = '#7c4dff'; ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(x, y, COUNTER_SIZE / 2 + 6, 0, Math.PI * 2);
-            ctx.stroke();
-        }
-        // Reflect indicator
-        if (state.player.reflectTurns > 0) {
-            ctx.strokeStyle = '#ffb74d'; ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(x, y, COUNTER_SIZE / 2 + 6, 0, Math.PI * 2);
-            ctx.stroke();
-        }
-    }
-
-    // Damage bangs — over the counters that just took a hit
-    drawHitFlashes();
-
-    // Attack-target icon overlays — drawn after enemies/player so sprites don't cover them
-    drawAttackIcons();
-
-    drawFloats();
-    kickAnim();
-}
-
-function renderWorldMap() {
-    const pad = 40;
-    const padBottom = 80;
-    const cw = canvas.width, ch = canvas.height;
-    // Compute hex size to fit the full map on screen
-    // hexToPixel: x = size * (sqrt3 * q + sqrt3/2 * r), y = size * (3/2 * r)
-    // For a rect grid: col 0..MAP_COLS-1, row 0..MAP_ROWS-1
-    // Max pixel extent at size=1: x ~ sqrt3 * MAP_COLS, y ~ 1.5 * MAP_ROWS
-    const mapPixelW = Math.sqrt(3) * MAP_COLS;
-    const mapPixelH = 1.5 * MAP_ROWS;
-    const scale = Math.min((cw - pad * 2) / mapPixelW, (ch - pad - padBottom) / mapPixelH);
-    const miniSize = scale; // hex size in minimap pixels
-    const sqrt3 = Math.sqrt(3);
-
-    // Find pixel bounds to center
-    const miniRaw = (q, r) => ({
-        x: miniSize * (sqrt3 * q + sqrt3 / 2 * r),
-        y: miniSize * (1.5 * r)
-    });
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const [, hex] of state.world.hexes) {
-        const { x, y } = miniRaw(hex.q, hex.r);
-        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-    }
-    const offX = (cw - (maxX - minX)) / 2 - minX;
-    const offY = (ch - padBottom + pad - (maxY - minY)) / 2 - minY;
-    const mini = (q, r) => ({ x: miniRaw(q, r).x + offX, y: miniRaw(q, r).y + offY });
-
-    // Background
-    ctx.fillStyle = 'rgba(0,0,0,0.92)';
-    ctx.fillRect(0, 0, cw, ch);
-
-    // Draw hexes
-    for (const [key, hex] of state.world.hexes) {
-        const { x: mx, y: my } = mini(hex.q, hex.r);
-
-        const isRevealed = state.world.revealed.has(key);
-        if (!isRevealed) {
-            drawHexPath(ctx, mx, my, miniSize);
-            ctx.fillStyle = '#0a0a0a';
-            ctx.fill();
-            continue;
-        }
-
-        drawHexPath(ctx, mx, my, miniSize);
-        ctx.fillStyle = TERRAIN_COLORS[hex.terrain] || '#555';
-        ctx.fill();
-
-        if (!state.world.visible.has(key)) {
-            drawHexPath(ctx, mx, my, miniSize);
-            ctx.fillStyle = 'rgba(0,0,0,0.35)';
-            ctx.fill();
-        }
-    }
-
-    // Draw POIs on revealed hexes
-    const poiFontSize = Math.max(6, Math.floor(miniSize * 1.4));
-    ctx.font = 'bold ' + poiFontSize + 'px monospace';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (const poi of state.world.pois) {
-        if (!state.world.revealed.has(hexKey(poi.q, poi.r))) continue;
-        const { x: mx, y: my } = mini(poi.q, poi.r);
-        const poiHex = state.world.getHex(poi.q, poi.r);
-        if (poiHex && specialPrizeHex(poiHex)) {
-            ctx.fillText(PRIZE_GLYPH, mx, my);
-            continue;
-        }
-        const symbol = POI_SYMBOLS[poi.type] || '?';
-        let color = POI_COLORS[poi.type] || '#fff';
-        if ((poi.type === POI.BREACH || poi.type === POI.MAW) && poi.closed) color = '#555';
-        if (poi.type === POI.RUIN) color = poi.ruinState === 'explored' ? '#000' : '#fff';
-        ctx.fillStyle = color;
-        ctx.fillText(symbol, mx, my);
-    }
-
-    // The hexes the active quest marks, seen or not, under the tokens
-    if (state.quests.active) {
-        for (const hex of questTemplate(state.quests.active.questId).markHexes(state.quests.active)) {
-            const { x: ax, y: ay } = mini(hex.q, hex.r);
-            questViews.drawMarks(ctx, ax, ay, miniSize, Math.max(QuestViews.MARKER_MIN_RADIUS, miniSize * QuestViews.MARKER_WORLD_MAP_HEXES));
-        }
-    }
-
-    // Draw enemies on visible hexes
-    const enemySize = Math.max(2, miniSize * 0.5);
-    for (const enemy of state.em.enemies) {
-        if (!state.world.visible.has(hexKey(enemy.q, enemy.r))) continue;
-        const { x: ex, y: ey } = mini(enemy.q, enemy.r);
-        ctx.fillStyle = enemyColor(enemy.type);
-        ctx.beginPath();
-        ctx.arc(ex, ey, enemySize, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Draw player
-    const { x: px, y: py } = mini(state.player.q, state.player.r);
-    const pr = Math.max(3, miniSize * 0.8);
-    ctx.fillStyle = PLAYER_COLOR;
-    ctx.beginPath();
-    ctx.arc(px, py, pr, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Label
-    ctx.fillStyle = 'rgba(0,0,0,0.7)';
-    ctx.fillRect(cw / 2 - 100, ch - 36, 200, 28);
-    ctx.fillStyle = '#aaa';
-    ctx.font = '13px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(say('hud_world_map', {}), cw / 2, ch - 18);
-    ctx.textAlign = 'left';
-}
-
-function toggleWorldMap() {
-    showingWorldMap = !showingWorldMap;
-    if (showingWorldMap) {
-        renderWorldMap();
-    } else {
-        render();
-    }
-}
-
-function enemyColor(type) {
-    const def = state.em.getDef(type);
-    if (def && def.color) return def.color;
-    switch (type) {
-        case ENEMY_TYPE.VOID_STALKER: return '#2a2a2a';
-        case ENEMY_TYPE.BREACH_CRAWLER: return '#3a3a3a';
-        case ENEMY_TYPE.FLUX_ARCHER: return '#333333';
-        case ENEMY_TYPE.PHASE_WRAITH: return '#9b59b6';
-        case ENEMY_TYPE.DRUDGE: return '#3b3226';
-        case ENEMY_TYPE.BRUTE: return '#4a2424';
-        case ENEMY_TYPE.BREACH_GUARDIAN: return '#b890d8';
-        case ENEMY_TYPE.UNRAVELER: return '#d580ff';
-        default: return '#cc3333';
-    }
-}
 
 // ================================================================
 // HUD & PANELS
@@ -1597,7 +835,7 @@ function showDialog(title, bodyHtml, buttons) {
         btn.addEventListener('click', () => {
             closeDialog();
             if (action) action();
-            render();
+            view.render();
             hud.update();
             checkEndTurn();
         });
@@ -1680,15 +918,14 @@ canvas.addEventListener('mousedown', e => {
     dragCandidate = true;
     panning = false;
     panStartX = e.clientX; panStartY = e.clientY;
-    panOrigX = panX; panOrigY = panY;
+    panOrigX = view.panX; panOrigY = view.panY;
     e.preventDefault();
 });
 
 // The stationary-click action. Reached from mouseup only when the press didn't become a pan.
 function handleClick(e) {
-    if (showingWorldMap) {
-        showingWorldMap = false;
-        render();
+    if (view.showingWorldMap) {
+        view.hideWorldMap();
         return;
     }
 
@@ -1696,11 +933,11 @@ function handleClick(e) {
         // Dismiss threat overlay on click
         if (threatOverlay) {
             threatOverlay = null;
-            render();
+            view.render();
             return;
         }
 
-        const hex = screenToHex(e.clientX, e.clientY);
+        const hex = view.screenToHex(e.clientX, e.clientY);
         const key = hexKey(hex.q, hex.r);
 
         // Targeting mode
@@ -1718,7 +955,7 @@ function handleClick(e) {
             } else {
                 targeting = null;
             }
-            render();
+            view.render();
             hud.updateSkillBar();
             skillsPanel.update();
             checkEndTurn();
@@ -1742,7 +979,7 @@ function handleClick(e) {
                 selectPlayer();
             }
         }
-        render();
+        view.render();
         hud.updateSkillBar();
         checkEndTurn();
     }
@@ -1755,12 +992,11 @@ canvas.addEventListener('mousemove', e => {
         if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) panning = true;
     }
     if (panning) {
-        panX = panOrigX + (e.clientX - panStartX);
-        panY = panOrigY + (e.clientY - panStartY);
-        render();
+        view.panTo(panOrigX + (e.clientX - panStartX), panOrigY + (e.clientY - panStartY));
+        view.render();
         return;
     }
-    const hex = screenToHex(e.clientX, e.clientY);
+    const hex = view.screenToHex(e.clientX, e.clientY);
     if (hex.q !== hoveredHex?.q || hex.r !== hoveredHex?.r) {
         hoveredHex = hex;
         hud.update();
@@ -1778,7 +1014,7 @@ window.addEventListener('mouseup', e => {
 });
 canvas.addEventListener('contextmenu', e => {
     e.preventDefault();
-    if (targeting) { targeting = null; render(); hud.updateSkillBar(); }
+    if (targeting) { targeting = null; view.render(); hud.updateSkillBar(); }
 });
 
 document.getElementById('end-turn').addEventListener('click', hexAction);
@@ -1793,7 +1029,7 @@ document.getElementById('btn-char').addEventListener('click', () => hud.showPane
 document.getElementById('btn-skills').addEventListener('click', () => hud.showPanel('skills-panel'));
 document.getElementById('btn-inv').addEventListener('click', () => hud.showPanel('inv-panel'));
 document.getElementById('btn-quest').addEventListener('click', () => hud.showPanel('quest-panel'));
-document.getElementById('btn-map').addEventListener('click', toggleWorldMap);
+document.getElementById('btn-map').addEventListener('click', () => view.toggleWorldMap());
 document.getElementById('btn-collapse').addEventListener('click', () => hud.toggleCollapse());
 
 // Skill bar clicks
@@ -1809,24 +1045,23 @@ window.addEventListener('keydown', e => {
     if (state.gameOver) return;
 
     // Dismiss world map
-    if (showingWorldMap && (e.key === 'm' || e.key === 'M' || e.key === 'Escape')) {
+    if (view.showingWorldMap && (e.key === 'm' || e.key === 'M' || e.key === 'Escape')) {
         e.preventDefault();
-        showingWorldMap = false;
-        render();
+        view.hideWorldMap();
         return;
     }
-    if (showingWorldMap) return;
+    if (view.showingWorldMap) return;
 
     // Dismiss threat overlay
     if (threatOverlay && (e.key === ' ' || e.key === 'Escape')) {
         e.preventDefault();
         threatOverlay = null;
-        render();
+        view.render();
         return;
     }
 
     if (e.key === 'm' || e.key === 'M') {
-        toggleWorldMap();
+        view.toggleWorldMap();
         return;
     }
 
@@ -1834,8 +1069,8 @@ window.addEventListener('keydown', e => {
         e.preventDefault();
         hexAction();
     } else if (e.key === 'Escape') {
-        if (targeting) { targeting = null; render(); hud.updateSkillBar(); }
-        else { deselectPlayer(); hud.closeAllPanels(); render(); }
+        if (targeting) { targeting = null; view.render(); hud.updateSkillBar(); }
+        else { deselectPlayer(); hud.closeAllPanels(); view.render(); }
     } else if (e.key === 'c' || e.key === 'C') {
         hud.showPanel('char-panel');
     } else if (e.key === 's' || e.key === 'S') {
@@ -1863,7 +1098,7 @@ function activateMeleeAttack() {
     selected = false;
     attackable = null;
     targeting = { skill: '__melee__', validHexes };
-    render();
+    view.render();
     hud.updateSkillBar();
 }
 
@@ -1877,7 +1112,7 @@ function activateRangedWeapon() {
     if (validHexes.size === 0) { hud.log(say('log_no_targets_in_range', {}), 'log-info'); return; }
     targeting = { skill: '__ranged__', validHexes };
     deselectPlayer();
-    render();
+    view.render();
     hud.updateSkillBar();
 }
 
@@ -1902,7 +1137,7 @@ function activateSkill(skillId) {
         // can immediately spend it, same as clicking the player counter.
         if (skillId === 'sprint') selectPlayer();
         else if (selected) computeReachable();
-        render();
+        view.render();
         hud.updateSkillBar();
         skillsPanel.update();
         checkEndTurn();
@@ -1918,7 +1153,7 @@ function activateSkill(skillId) {
     targeting = { skill: skillId, validHexes };
     if (isMeleeSkill(skill)) selected = false; // hide selection box; keep reachable for the move step
     else deselectPlayer();
-    render();
+    view.render();
     hud.updateSkillBar();
 }
 
