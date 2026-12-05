@@ -10,11 +10,14 @@ const { load } = require('./load.js');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-const { HavenDialog, VillageDialog, say, sayVariant, TEXT } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'say', 'sayVariant', 'TEXT']);
+const { HavenDialog, VillageDialog, HutDialog, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
 
 const calls = [];
 const record = name => (...args) => { calls.push([name, ...args]); };
-const engine = { visitHaven: record('visitHaven'), restAtHaven: record('restAtHaven'), visitVillage: record('visitVillage'), restAtVillage: record('restAtVillage') };
+const engine = { visitHaven: record('visitHaven'), restAtHaven: record('restAtHaven'), visitVillage: record('visitVillage'), restAtVillage: record('restAtVillage'),
+    restAtHut: record('restAtHut'), learnHutLesson: record('learnHutLesson'),
+    visitHut: hut => { calls.push(['visitHut', hut]); return outcome; } };
+let outcome = null;
 let opened = null;
 const dctx = {
     engine,
@@ -23,6 +26,8 @@ const dctx = {
     showTrainDialog: record('showTrainDialog'),
     showOffers: record('showOffers'),
     settlementTitle: type => 'title of ' + type,
+    skillBlurbHtml: skill => '[blurb of ' + skill.name + ']',
+    poiSymbol: type => '<' + type + '>',
 };
 const isVariantOf = (key, body) => TEXT[key].variants.some((_, i) => sayVariant(key, i, {}) === body);
 const labels = buttons => Array.from(buttons, b => b.label);   // a plain array: the buttons come from another realm
@@ -56,4 +61,31 @@ press(opened.buttons, say('btn_weaponsmith', {}));
 press(opened.buttons, say('btn_quests', {}));
 assert.deepEqual(calls, [['restAtVillage'], ['showShopDialog', village, 'weapon'], ['showOffers', village]]);
 
-console.log('dialog ok: the haven and village menus, their buttons and what each calls');
+// A hut: what the visit came to decides the sage's words and whether Learn is offered.
+const hut = { id: 12, type: 'hut', q: 2, r: 2 };
+const skillId = Object.keys(SKILLS)[0];
+const hutLabels = (...keys) => keys.map(k => say(k, {}));
+
+calls.length = 0;
+outcome = { kind: 'lesson', skillId };
+new HutDialog(dctx, hut).open();
+assert.deepEqual(calls.shift(), ['visitHut', hut]);
+assert.ok(opened.title.includes('<hut>'), 'the hut title carries its symbol');
+assert.ok(opened.body.includes('[blurb of ' + SKILLS[skillId].name + ']'), 'the lesson shows the skill blurb');
+assert.deepEqual(labels(opened.buttons), hutLabels('btn_learn', 'btn_rest', 'btn_train', 'btn_leave'));
+press(opened.buttons, say('btn_learn', {}));
+press(opened.buttons, say('btn_rest', {}));
+press(opened.buttons, say('btn_train', {}));
+assert.deepEqual(calls, [['learnHutLesson', skillId], ['restAtHut'], ['showTrainDialog']]);
+
+calls.length = 0;
+outcome = { kind: 'gift', item: { name: 'Odd Blade' } };
+new HutDialog(dctx, hut).open();
+assert.ok(opened.body.includes('Odd Blade'), 'the gift names the item');
+assert.deepEqual(labels(opened.buttons), hutLabels('btn_rest', 'btn_train', 'btn_leave'), 'no Learn with a gift');
+
+outcome = { kind: 'nothing' };
+new HutDialog(dctx, hut).open();
+assert.deepEqual(labels(opened.buttons), hutLabels('btn_rest', 'btn_train', 'btn_leave'), 'no Learn with nothing to teach');
+
+console.log('dialog ok: the haven, village and hut menus, their buttons and what each calls');

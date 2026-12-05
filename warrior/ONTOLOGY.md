@@ -1223,8 +1223,8 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | SKILL_HELD_OUT_FRACTION | 0.5 | | skills.js |
 | STORY_SCROLL_SKILLS | 6 | scrolls | skills.js |
 | CHANNEL_SCROLL_RADIUS / NEAR_CORE_SCROLL_RADIUS | 11 / 50 | hexes | skills.js |
-| HUT_GIFT_CHANCE / HUT_REROLL_CHANCE | 0.02 / 0.02 | per hut per turn | index.js (HUT_GIFT_CHANCE), config.js (HUT_REROLL_CHANCE); used in index.js |
-| HUT_REST_HP_FRACTION / HUT_REST_AE_FRACTION | 0.25 / 0.5 | of max (hp floored, min 1; ae rounded up) | index.js; used in index.js |
+| HUT_GIFT_CHANCE / HUT_REROLL_CHANCE | 0.02 / 0.02 | per hut per turn | game_engine.js; used in GameEngine.visitHut |
+| HUT_REST_HP_FRACTION / HUT_REST_AE_FRACTION | 0.25 / 0.5 | of max (hp floored, min 1; ae rounded up) | game_engine.js; used in GameEngine.restAtHut |
 | SKILL_SEEK_OFFERS | 3 | skills | index.js; used in index.showSkillChoiceDialog |
 | GEM_DROP_PEAK_CHANCE | 0.25 | | index.js |
 | GEM_DROP_RADIUS | 5 | hexes | index.js; used in index.trySpawnSkillGem |

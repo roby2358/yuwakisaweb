@@ -12,10 +12,10 @@ const { load } = require('./load.js');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
 const g = load(scripts.slice(0, scripts.indexOf('game_engine.js') + 1),
-    ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors', 'Rando']);
+    ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors', 'Rando', 'SKILLS']);
 
 // ---- a stub ui that records what the rules asked the display to do ----
-const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: 0, sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0 };
+const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: 0, sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0, skillRefreshes: 0 };
 const sound = new Proxy({}, { get: (_, name) => () => seen.sounds.push(name) });
 const ui = {
     log: (msg, cls) => seen.log.push([msg, cls]),
@@ -35,6 +35,7 @@ const ui = {
     render: () => { seen.renders++; },
     checkQuests: () => { seen.questChecks++; },
     turnEnding: () => { seen.turnEnds++; },
+    refreshSkills: () => { seen.skillRefreshes++; },
 };
 
 // ---- a started run ----
@@ -233,6 +234,47 @@ const cropped = g.hexNeighbors(village.q, village.r).map(n => state.world.getHex
 assert.equal(cropped.length, 1, 'one crop grew beside the village');
 assert.ok(cropped[0].goldDeposit >= 1 && cropped[0].goldDeposit <= 3);
 
+// Huts: a gift (when the roll hits), else the hut's lesson, else nothing; one roll per turn.
+const hut = state.world.pois.find(p => p.type === g.POI.HUT);
+const unlearned = Object.keys(g.SKILLS).filter(id => !state.player.learnedSkills.has(id));
+hut.skill = unlearned[0];
+hut.rolledTurn = undefined;
+const invBefore = state.player.inventory.length;
+g.Rando.bool = () => true;
+const gift = engine.visitHut(hut);
+assert.equal(gift.kind, 'gift');
+assert.equal(state.player.inventory.length, invBefore + 1);
+assert.equal(state.player.inventory.at(-1), gift.item.id);
+hut.rolledTurn = undefined;
+g.Rando.bool = () => false;
+const lesson = engine.visitHut(hut);
+assert.deepEqual({ ...lesson }, { kind: 'lesson', skillId: unlearned[0] });
+// Same turn: no second try at the gift, even where the roll would hit.
+g.Rando.bool = () => true;
+assert.equal(engine.visitHut(hut).kind, 'lesson');
+g.Rando.bool = realBool;
+
+// Learning the lesson: known, latent (not trained), the MP spent; teaching it twice does nothing more.
+state.player.mp = 3;
+engine.learnHutLesson(unlearned[0]);
+assert.equal(state.player.learnedSkills.has(unlearned[0]), true);
+assert.equal(state.player.mp, 0);
+assert.equal(engine.learnSkill(unlearned[0]), false, 'a known skill is not learned again');
+assert.ok(seen.skillRefreshes >= 1);
+
+// With nothing left to teach and no reroll, the visit comes to nothing.
+hut.rolledTurn = undefined;
+g.Rando.bool = () => false;
+assert.equal(engine.visitHut(hut).kind, 'nothing');
+g.Rando.bool = realBool;
+
+// Hut Rest: a quarter of max HP (at least 1) and half of max aether (rounded up); the MP spent.
+state.player.hp = 1; state.player.aether = 0; state.player.mp = 3;
+engine.restAtHut();
+assert.equal(state.player.hp, 1 + Math.max(1, Math.floor(state.player.maxHP() * 0.25)));
+assert.equal(state.player.aether, Math.ceil(state.player.maxAether() * 0.5));
+assert.equal(state.player.mp, 0);
+
 // Ending the turn: the loop's wait is released once, and not once the game is over.
     let released = 0;
     const waiting = engine.waitForEndTurn().then(() => { released++; });
@@ -246,5 +288,5 @@ assert.ok(cropped[0].goldDeposit >= 1 && cropped[0].goldDeposit <= 3);
     assert.equal(seen.turnEnds, 2, 'no end of turn in a finished game');
     state.gameOver = false;
 
-    console.log('game_engine ok: damage, kills, XP and levels, death, stun, the item rules, vision, reach, hex entry, breaches, the turn, ending it, garrisons, havens and villages, with no display');
+    console.log('game_engine ok: damage, kills, XP and levels, death, stun, the item rules, vision, reach, hex entry, breaches, the turn, ending it, garrisons, havens, villages and huts, with no display');
 })();

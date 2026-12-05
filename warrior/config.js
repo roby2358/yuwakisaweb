@@ -135,7 +135,6 @@ const POI_MIN_DIST = 10;
 const MAX_SP = 50;                   // most SP that can be applied to skills; SP owned has no ceiling
 
 // Huts, villages, shops, loot
-const HUT_REROLL_CHANCE = 0.02;
 const SETTLEMENT_REWARD_RADIUS = 3;
 
 // Restore, sealing, corruption

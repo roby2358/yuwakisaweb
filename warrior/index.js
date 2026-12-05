@@ -78,9 +78,6 @@ const SKILL_SAFE_RADIUS = 2;         // non-combat skills need no enemy this clo
 const SKILL_SEEK_OFFERS = 3;
 
 // Huts, villages, shops, loot
-const HUT_GIFT_CHANCE = 0.02;
-const HUT_REST_HP_FRACTION = 0.25;
-const HUT_REST_AE_FRACTION = 0.5;
 const SHOP_NEW_ITEM_CHANCE = 0.03;
 const RUIN_LOOT_GOLD = [5, 20];
 const BREACH_LOOT_GOLD = [50, 100];
@@ -290,6 +287,7 @@ const engineUi = {
     render: () => render(),
     checkQuests: () => { questViews.checkGoal(); questViews.checkTimeout(); },
     turnEnding: () => { recordTurnTime(); deselectPlayer(); },
+    refreshSkills: () => { hud.updateSkillBar(); updateSkillsPanel(); },
 };
 const engine = new GameEngine(state, engineUi);
 
@@ -300,6 +298,8 @@ const dialogCtx = {
     showShopDialog: (poi, kind) => showShopDialog(poi, kind),
     showTrainDialog: () => showTrainDialog(),
     showOffers: (poi) => questViews.showOffers(poi, ''),
+    skillBlurbHtml: (skill) => skillBlurbHtml(skill),
+    poiSymbol: (type) => POI_SYMBOLS[type],
     settlementTitle: (type) => say(SETTLEMENTS[type].titleKey, { symbol: POI_SYMBOLS[type] }),
 };
 
@@ -990,7 +990,7 @@ function showBreachLootDialog() {
 function openPoiDialog(poi) {
     if (poi.type === POI.HAVEN) new HavenDialog(dialogCtx, poi).open();
     else if (poi.type === POI.VILLAGE) new VillageDialog(dialogCtx, poi).open();
-    else if (poi.type === POI.HUT) showHutDialog(poi);
+    else if (poi.type === POI.HUT) new HutDialog(dialogCtx, poi).open();
     else if (poi.type === POI.RUIN) tryRuinInteraction(poi);
     else if (poi.type === POI.SCROLL) pickUpScroll(poi);
 }
@@ -1627,45 +1627,9 @@ function updateCharPanel() {
     }]]);
 }
 
-// The single path every discovery channel uses to grant a skill. Returns false
-// if the player already has it (a no-op the caller can fall back from). Scroll
-// skills come pre-attuned (active) when an SP slot is free; every other channel
-// grants the skill latent, to be trained later at a Magicsmith.
-function learnSkill(skillId, { active = false } = {}) {
-    if (state.player.learnedSkills.has(skillId)) return false;
-    state.player.learnedSkills.add(skillId);
-    // freeAttune skills (RETURN, Channel Aether) cost no SP, so they come active
-    // the moment they're learned — no Magicsmith trip, no SP slot needed.
-    if (SKILLS[skillId].freeAttune || (active && state.player.freeSP() > 0)) setSkillActive(skillId, true);
-    autoEquipIfActive(skillId);
-    hud.updateSkillBar();
-    updateSkillsPanel();
-    return true;
-}
 
 
-// Auto-equip a freshly learned skill, but only if it's trained (active). New
-// skills are latent by default, so this is a no-op until the player trains them.
-function autoEquipIfActive(skillId) {
-    if (!state.player.activeSkills.has(skillId)) return;
-    const emptySlot = state.player.skills.indexOf(null);
-    if (emptySlot >= 0) state.player.skills[emptySlot] = skillId;
-}
 
-// Make latent (active=false) or train (active=true) a learned skill. Going
-// latent also clears it from any hotbar slot, since latent skills can't be equipped.
-function setSkillActive(skillId, active) {
-    if (active) {
-        state.player.activeSkills.add(skillId);
-        state.player.skillRanks[skillId] = 1;
-    } else {
-        state.player.activeSkills.delete(skillId);
-        delete state.player.skillRanks[skillId];
-        for (let i = 0; i < state.player.skills.length; i++) {
-            if (state.player.skills[i] === skillId) state.player.skills[i] = null;
-        }
-    }
-}
 
 function updateSkillsPanel() {
     const list = document.getElementById('skills-list');
@@ -1927,76 +1891,11 @@ function trySpawnSkillGem(q, r) {
 
 
 
-// A Wise Man's Hut, case by case: its assigned optional skill if the player
-// lacks it, then HUT_REROLL_CHANCE per turn visited to dig up a fresh skill from the
-// obtainable pool (optional only; never core, held out, shop or scroll-taken),
-// which becomes the hut's standing assignment. Huts are never spent: camping
-// one until the roll hits is fine. Separately, HUT_GIFT_CHANCE per
-// turn visited the sage hands over a magic item instead, leaving the hut's skill state
-// untouched for the next visit. Every outcome ends in showHutMenu, the one place
-// a hut dialog opens; Rest there is a small, unlimited heal (see hutRest).
-function showHutDialog(poi) {
-    engine.grantVisitSP(poi);
 
-    // The gift and reroll chances are rolled once per hut per turn, so leaving and
-    // stepping back in on the same turn is not another try.
-    const firstVisitThisTurn = poi.rolledTurn !== state.turn;
-    poi.rolledTurn = state.turn;
 
-    if (firstVisitThisTurn && Rando.bool(HUT_GIFT_CHANCE)) { giveHutGift(); return; }
 
-    if (poi.skill && !state.player.learnedSkills.has(poi.skill)) { offerHutLesson(poi.skill); return; }
 
-    const foundId = firstVisitThisTurn && Rando.bool(HUT_REROLL_CHANCE) ? state.skillLibrary.rerollHutSkill(state.player.learnedSkills) : null;
-    if (foundId) { poi.skill = foundId; offerHutLesson(foundId); return; }
 
-    showHutMenu(say('sage_peers', {}) + `<div style="color:#a1887f">${say('sage_nothing', {})}</div>`, null);
-}
-
-// The hut dialog: Learn (only when a lesson is offered; null otherwise), Rest,
-// Train, Leave, stacked like the village menu.
-function showHutMenu(bodyHtml, learnButton) {
-    const lesson = learnButton ? [learnButton] : [];
-    showVerticalDialog(hutTitle(), bodyHtml, [
-        ...lesson,
-        { label: say('btn_rest', {}), action: hutRest },
-        { label: say('btn_train', {}), action: () => showTrainDialog() },
-        { label: say('btn_leave', {}) }
-    ]);
-}
-
-// Hut Rest: a quarter of max HP rounded down (at least 1), half of max AE rounded up.
-function hutRest() {
-    engine.restHeal(
-        Math.max(1, Math.floor(state.player.maxHP() * HUT_REST_HP_FRACTION)),
-        Math.ceil(state.player.maxAether() * HUT_REST_AE_FRACTION));
-}
-
-// The sage's gift: a random magic item straight into the inventory.
-function giveHutGift() {
-    const item = MagicItems.roll();
-    state.player.inventory.push(item.id);
-    hud.log(say('log_sage_gift', { item: item.name }), 'log-gold');
-    showHutMenu(say('sage_rummages', {}) + `<div style="color:#a1887f">${say('sage_gift', {})}</div><p style="color:#e040fb">${say('gift_item', { item: item.name })}</p>`, null);
-}
-
-function hutTitle() {
-    return say('title_hut', { symbol: POI_SYMBOLS[POI.HUT] });
-}
-
-// The hut's lesson for one skill: the sage's pitch plus the Learn button.
-function offerHutLesson(teachId) {
-    const skill = SKILLS[teachId];
-    showHutMenu(
-        say('sage_eyes_light', {}) + `<div style="color:#b388ff">${say('sage_teach', { skill: skill.name })}</div>${skillBlurbHtml(skill)}`,
-        {
-            label: say('btn_learn', {}), cls: 'primary', action: () => {
-                learnSkill(teachId);
-                state.player.mp = 0;
-                hud.log(say('log_sage_teaches', { skill: skill.name }), 'log-info');
-            }
-        });
-}
 
 // Stepping onto a scroll claims its skill and consumes the scroll. Every scroll
 // carries a skill nothing else gives (core, story or RETURN), so a scroll with no
@@ -2006,7 +1905,7 @@ function pickUpScroll(poi) {
     if (state.player.learnedSkills.has(poi.skill)) throw new Error(`scroll at ${poi.q},${poi.r} teaches known skill ${poi.skill}`);
     const skill = SKILLS[poi.skill];
     state.world.removePoi(poi);
-    learnSkill(poi.skill, { active: true });
+    engine.learnSkill(poi.skill, { active: true });
 
     hud.log(say('log_scroll_learn', { skill: skill.name }), 'log-info');
 
@@ -2118,7 +2017,7 @@ function renderShopDialog(poi, kind) {
             const price = parseInt(btn.dataset.price);
             if (state.player.gold < price) return;
             state.player.gold -= price;
-            learnSkill(skillId);
+            engine.learnSkill(skillId);
             hud.log(say('log_bought_skill', { skill: SKILLS[skillId].name }), 'log-gold');
             hud.refreshOpenPanels();
             showShopDialog(poi, kind);
@@ -2399,7 +2298,7 @@ function showTrainDialog() {
         const targetRank = active ? state.player.rankOf(id) + 1 : 1;
         if (state.player.freeSP() < targetRank) return;  // step cost = target rank
         if (active) state.player.skillRanks[id] = targetRank;
-        else setSkillActive(id, true);
+        else engine.setSkillActive(id, true);
         lastTrainSkill = id;
         rerender();
     };
@@ -2408,7 +2307,7 @@ function showTrainDialog() {
         if (state.player.rankOf(id) > 1) {
             state.player.skillRanks[id] = state.player.rankOf(id) - 1;
         } else {
-            setSkillActive(id, false);
+            engine.setSkillActive(id, false);
         }
         lastTrainSkill = id;
         rerender();
@@ -2555,7 +2454,7 @@ function showSkillChoiceDialog() {
     document.getElementById('dialog-body').querySelectorAll('.skill-choice').forEach(el => {
         el.addEventListener('click', () => {
             const skillId = el.dataset.skill;
-            learnSkill(skillId);
+            engine.learnSkill(skillId);
             closeDialog();
             hud.log(say('log_learned', { skill: SKILLS[skillId].name }), 'log-info');
             render();

@@ -14,6 +14,7 @@
 //   showOnceDialog(key, title, body, buttons), openPoi(poi), showBreachLoot()
 //   refreshHud(), refreshPanels(), render()
 //   checkQuests()                the quest goal and timeout checks (and their lines and dialogs)
+//   refreshSkills()              redraw the skill bar and the Skills panel
 //   turnEnding()                 the player ended the turn: clear the selection, time the turn
 // A test passes a stub `ui` and plays the rules with no display.
 
@@ -38,6 +39,10 @@ const GARRISON_KILL_RANGE = 5;
 const VILLAGE_REST_FRACTION = 0.5;
 const VILLAGE_CROP_CHANCE = 0.25;
 const CROP_GOLD = [1, 3];
+const HUT_GIFT_CHANCE = 0.02;
+const HUT_REROLL_CHANCE = 0.02;
+const HUT_REST_HP_FRACTION = 0.25;
+const HUT_REST_AE_FRACTION = 0.5;
 
 const POI_DEFENSE_BONUS = {
     [POI.HAVEN]: 3,
@@ -693,5 +698,97 @@ class GameEngine {
         this.trySpawnVillageCrop({ q: this.state.player.q, r: this.state.player.r });
         const sanct = effectiveSkill(SKILLS.sanctuary, this.state.player.rankOf('sanctuary'));
         this.restByFraction(1 / sanct.effectStrength);
+    }
+
+    // ---- The Wise Man's hut (HutDialog in dialog.js) ----
+
+    // A visit, case by case, and what it came to: { kind: 'gift', item }, { kind: 'lesson',
+    // skillId } or { kind: 'nothing' }. A visit first gives the hut's Skill Point (once).
+    // HUT_GIFT_CHANCE per turn visited the sage hands over a magic item, leaving the hut's
+    // skill state untouched for the next visit. Otherwise its assigned optional skill is
+    // taught if the player lacks it, then HUT_REROLL_CHANCE per turn visited digs up a fresh
+    // skill from the obtainable pool (optional only; never core, held out, shop or
+    // scroll-taken), which becomes the hut's standing assignment. Huts are never spent:
+    // camping one until the roll hits is fine.
+    visitHut(hut) {
+        const { player, skillLibrary, turn } = this.state;
+        this.grantVisitSP(hut);
+
+        // The gift and reroll chances are rolled once per hut per turn, so leaving and
+        // stepping back in on the same turn is not another try.
+        const firstVisitThisTurn = hut.rolledTurn !== turn;
+        hut.rolledTurn = turn;
+
+        if (firstVisitThisTurn && Rando.bool(HUT_GIFT_CHANCE)) return this.hutGift();
+        if (hut.skill && !player.learnedSkills.has(hut.skill)) return { kind: 'lesson', skillId: hut.skill };
+        const foundId = firstVisitThisTurn && Rando.bool(HUT_REROLL_CHANCE) ? skillLibrary.rerollHutSkill(player.learnedSkills) : null;
+        if (foundId) {
+            hut.skill = foundId;
+            return { kind: 'lesson', skillId: foundId };
+        }
+        return { kind: 'nothing' };
+    }
+
+    // The sage's gift: a random magic item straight into the inventory.
+    hutGift() {
+        const item = MagicItems.roll();
+        this.state.player.inventory.push(item.id);
+        this.ui.log(say('log_sage_gift', { item: item.name }), 'log-gold');
+        return { kind: 'gift', item };
+    }
+
+    // Hut Rest: a quarter of max HP rounded down (at least 1), half of max AE rounded up.
+    restAtHut() {
+        const { player } = this.state;
+        this.restHeal(
+            Math.max(1, Math.floor(player.maxHP() * HUT_REST_HP_FRACTION)),
+            Math.ceil(player.maxAether() * HUT_REST_AE_FRACTION));
+    }
+
+    // The hut's lesson accepted: the skill is learned latent, and the turn's MP is spent.
+    learnHutLesson(skillId) {
+        this.learnSkill(skillId);
+        this.state.player.mp = 0;
+        this.ui.log(say('log_sage_teaches', { skill: SKILLS[skillId].name }), 'log-info');
+    }
+
+    // ---- Learning skills ----
+
+    // The single path every discovery channel uses to grant a skill. Returns false
+    // if the player already has it (a no-op the caller can fall back from). Scroll
+    // skills come pre-attuned (active) when an SP slot is free; every other channel
+    // grants the skill latent, to be trained later at a Magicsmith.
+    learnSkill(skillId, { active = false } = {}) {
+        if (this.state.player.learnedSkills.has(skillId)) return false;
+        this.state.player.learnedSkills.add(skillId);
+        // freeAttune skills (RETURN, Channel Aether) cost no SP, so they come active
+        // the moment they're learned — no Magicsmith trip, no SP slot needed.
+        if (SKILLS[skillId].freeAttune || (active && this.state.player.freeSP() > 0)) this.setSkillActive(skillId, true);
+        this.autoEquipIfActive(skillId);
+        this.ui.refreshSkills();
+        return true;
+    }
+
+    // Auto-equip a freshly learned skill, but only if it's trained (active). New
+    // skills are latent by default, so this is a no-op until the player trains them.
+    autoEquipIfActive(skillId) {
+        if (!this.state.player.activeSkills.has(skillId)) return;
+        const emptySlot = this.state.player.skills.indexOf(null);
+        if (emptySlot >= 0) this.state.player.skills[emptySlot] = skillId;
+    }
+
+    // Make latent (active=false) or train (active=true) a learned skill. Going
+    // latent also clears it from any hotbar slot, since latent skills can't be equipped.
+    setSkillActive(skillId, active) {
+        if (active) {
+            this.state.player.activeSkills.add(skillId);
+            this.state.player.skillRanks[skillId] = 1;
+        } else {
+            this.state.player.activeSkills.delete(skillId);
+            delete this.state.player.skillRanks[skillId];
+            for (let i = 0; i < this.state.player.skills.length; i++) {
+                if (this.state.player.skills[i] === skillId) this.state.player.skills[i] = null;
+            }
+        }
     }
 }
