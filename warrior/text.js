@@ -1182,6 +1182,32 @@ const TEXT = (() => {
         ),
         quest_goal_fetch: label('Take what waits at the marked place: {n} left, then return to {base}'),
         quest_goal_fetch_return: label('Return to {base}'),
+        // Gather: several marked places, in any order. Its briefs name no number: the card's count line does.
+        quest_gather: label('Gather'),
+        quest_brief_gather: narration(
+            'The healer\'s herbs grow in scattered patches, and she has marked each one. Pick them all and bring them back to {anchor}.',
+            'A pedlar\'s mule bolted and shed its load piece by piece. The pieces are marked. Gather them up for {anchor}.',
+            'The boundary stones want their offerings collected before the season turns. Visit every mark and return to {anchor}.',
+            'Snares were set at several places and never checked. Empty each of them and carry the catch to {anchor}.',
+            'The beekeeper left skeps out in the wild, each at a marked spot. Bring the honey from all of them home to {anchor}.',
+            'A survey party cached its tools in more than one place. Every cache is marked, and all of it is wanted at {anchor}.',
+            'The dyer needs bark, root and lichen, and each grows somewhere else. She has marked where. Bring the lot to {anchor}.',
+            'When the wagon train broke up, its goods were hidden in a hurry, here and there. Collect them all for {anchor}.',
+            'Old waystones around here hold lamp oil in sealed jars. The folk of {anchor} want every jar brought in.',
+            'A shepherd\'s strays have been penned at marked folds by whoever found them. Round them up and walk them home to {anchor}.',
+            'The smith pays for bog iron, and it has been dug and left in heaps at the marks. Carry every heap back to {anchor}.',
+            'Letters were left under cairns by travellers who never came through. Their kin wait at {anchor} for all of them.',
+            'The granary is short, and seed was buried in several pits in the bad years. Dig up each one and bring it to {anchor}.',
+            'A fowler set her nets wide before she took ill. Go round the marks, take them all in, and come back to {anchor}.',
+            'Charcoal was burned at clearings out in the wild and is ready to sack. Fetch it from every clearing to {anchor}.',
+            'The shrine\'s bells were hidden apart from one another so that no one finder would have them all. Bring them together again at {anchor}.',
+            'Salt pans were worked at a few marked springs and the salt left to dry. It is needed at {anchor}, every pan of it.',
+            'A plain round, by the look of it: go to each marked place, take what is there, and come back to {anchor}.',
+            'The mapmaker left a marker flag at each point she measured and wants them back. Pull them all and return to {anchor}.',
+            'Things were left out there, more than one and not together. Whoever brings all of them in to {anchor} will be paid.',
+        ),
+        quest_goal_gather: label('Gather from the marked places: {n} left, then return to {base}'),
+        quest_goal_gather_return: label('Carry what you gathered back to {base}'),
         // The offer panel and its cards (index.js). A brief's {anchor} is one of the two quest_anchor_ lines.
         title_quests: label('{symbol} Quests'),
         quest_none_on_offer: label('Nothing is on offer here.'),
@@ -1190,6 +1216,7 @@ const TEXT = (() => {
         quest_card_title: label('{quest} · level {level}'),
         quest_card_here: label('At this {base}'),
         quest_card_away: label('{distance} {hexes} {direction}'),
+        quest_card_gather_count: label('{n} marked places, the farthest'),
         quest_card_timeout: label('{turns} turns'),
         quest_card_rewards: label('Pays {gold}g, +{renown} renown, +{sp} SP'),
         quest_card_rewards_item: label('Pays {gold}g, +{renown} renown, +{sp} SP and a magic item'),
@@ -1244,6 +1271,7 @@ const TEXT = (() => {
         log_quest_lapsed: log('Quest lapsed: {quest}. -{renown} renown.'),
         log_quest_withdrawn: log('Offer withdrawn: {quest}. Nothing is left to do there.'),
         log_quest_fetch_taken: log('You take what you were sent for. Now to carry it back.'),
+        log_quest_gather_taken: log('You gather what waits at the mark.'),
     };
 })();
 

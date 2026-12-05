@@ -641,6 +641,42 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — The Gather quest was built: a fetch with several pickups
+
+The fetch quest that grows with level (docs/ONTOLOGY.md "Fetch template", the Gather row).
+quests.js gained `QUEST_DEFS.gather`, a second def on the fetch template, and
+`QUEST_CURVES.gatherCount(level)` = GATHER_BASE + floor(level / GATHER_LEVELS_PER_ITEM);
+config.js gained the two constants (2 and 2), so a Gather has 2 pickups at levels 0 and 1
+and 7 at level 10. The template itself did not change: the count, the guard shares
+(FETCH_GUARD_SHARES, the budget split evenly over the pickups) and the pickups taken in
+any order were already what it read from a def's params. Identify offers nothing when the
+band holds fewer usable hexes than the count. An offer and a quest hold what a Fetch's
+do, with longer `pickups` and `taken`, so the save shape did not change and SAVE_VERSION
+stays at 11.
+
+Calls the design did not settle:
+
+- "The offer card names the count" is a new QuestDef field, `countKey`: the text key of
+  the words that open the card's distance line, filled with how many hexes the template's
+  `destinations(offer)` gives, null on every other def. It sits beside `tagKey` and is read
+  the same way, so `questCardHtml` has no test on the quest id and the template contract
+  did not grow. A Gather's card reads "3 marked places, the farthest 7 hexes north-east ·
+  80 turns". The briefs name no number, since one brief serves every level.
+- A Gather has its own goal line, return line and taken log line. Fetch's taken line ends
+  "Now to carry it back", which is wrong while pickups are left, and `advance` passes a
+  taken line no vars, so Gather's says nothing of how many remain; the journal's goal line
+  counts them.
+- Nothing spaces the pickups apart: they are drawn at random among the usable hexes of the
+  band, each on its own hex. Two may fall close together and their guards may overlap.
+- The timeout is the fetch template's: twice the path to the farthest pickup, whatever the
+  count. A seven-pickup round is longer than that walk; the factor of ten leaves room.
+
+text.js gained the name, a 20-variant brief, the two goal lines, the card's count and the
+taken log line. `node test/quests.js` checks the count at every level, that identify
+draws that many distinct hexes in the band and nothing with too few, a level 10 Gather's
+seven pickups taken out of order, and a level 0 Gather from a haven's offer to its pay,
+unpaid at the giver while a pickup is left. `node test/text.js` counts seven briefs.
+
 ### 2026-12-05 — The Fetch template and the Fetch quest were built; save version 11
 
 The gentle quest for a low-level warrior: out to one marked hex within reach and back to

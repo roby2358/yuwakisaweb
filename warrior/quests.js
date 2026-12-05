@@ -9,8 +9,8 @@
 //
 // The templates are here: Clear (Cleanse, Relieve, Cull), the rules that find
 // or make a target around a settlement and tell when the area is clear,
-// Haul (Deliver, Courier), a walk to another settlement, and Fetch (Fetch), out
-// to marked hexes and back to the giver; and questTimeout, the
+// Haul (Deliver, Courier), a walk to another settlement, and Fetch (Fetch,
+// Gather), out to marked hexes and back to the giver; and questTimeout, the
 // turn limit every quest carries. Everything that needs a quest's behaviour
 // goes through questTemplate(id), never an if on the id. The Quests class runs
 // a quest's life: a settlement's 'random' slots become offers when they are read
@@ -36,6 +36,8 @@ const QUEST_CURVES = {
     threatBudget(level) { return Math.round(THREAT_BASE * Math.pow(THREAT_GROWTH, level)); },
     peakTier(level) { return Math.min(NUM_CREATURE_TIERS - 1, level + 1); },
     cleanseHexes(level) { return CLEANSE_HEX_BASE + level; },
+    // How many pickups a Gather has.
+    gatherCount(level) { return GATHER_BASE + Math.floor(level / GATHER_LEVELS_PER_ITEM); },
     rewardGold(rewardLevel) { return Math.round(GOLD_BASE * Math.pow(rewardLevel + 1, GOLD_POWER)); },
     rewardRenown(rewardLevel) { return (rewardLevel + 1) * (rewardLevel + 1); },
     rewardSP(rewardLevel) { return Math.round(Math.sqrt(rewardLevel + 1)); },
@@ -69,12 +71,15 @@ function windfallBoost() {
 
 // ---- Quest data and template dispatch (docs/ONTOLOGY.md §1 "QuestDef") ----
 // QUEST_DEFS: id -> { id, nameKey, briefKey, goalKey, template, sources, params,
-//   timeout: { travelFactor, base }, goldFactor, tagKey }
+//   timeout: { travelFactor, base }, goldFactor, tagKey, countKey }
 // (briefKey: the offer's brief, which takes {anchor}, the anchor settlement
 // named; goalKey: the journal's goal line, which takes {base}, the same name,
 // and the template's goalFacts; timeout: what the travel turns are multiplied
 // by and what is added (questTimeout); goldFactor: what the reward gold is multiplied by;
-// tagKey: the text key of the tag beside the quest's name, null for none).
+// tagKey: the text key of the tag beside the quest's name, null for none;
+// countKey: the text key of the words that open the offer card's distance
+// line with the count of the hexes the quest leads out to, as {n}, null for a
+// card that names no count).
 // QUEST_TEMPLATES: template name -> {
 //   identify(ctx, def, poi, level): { anchor: {q, r}, anchorPoiId, needsSetup }, or
 //     null when the settlement `poi` has nothing to offer; changes nothing on the map
@@ -292,13 +297,13 @@ QUEST_TEMPLATES.clear = {
 };
 
 QUEST_DEFS.cleanse = { id: 'cleanse', nameKey: 'quest_cleanse', briefKey: 'quest_brief_cleanse', goalKey: 'quest_goal_cleanse', template: 'clear',
-    sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null,
+    sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null, countKey: null,
     params: { filter: CLEAR_FILTERS.shattered, radius: CLEANSE_RADIUS, anchors: SETTLEMENT_POI_TYPES } };
 QUEST_DEFS.relieve = { id: 'relieve', nameKey: 'quest_relieve', briefKey: 'quest_brief_relieve', goalKey: 'quest_goal_relieve', template: 'clear',
-    sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null,
+    sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null, countKey: null,
     params: { filter: CLEAR_FILTERS.enemies, radius: RELIEVE_RADIUS, anchors: SETTLEMENT_POI_TYPES } };
 QUEST_DEFS.cull = { id: 'cull', nameKey: 'quest_cull', briefKey: 'quest_brief_cull', goalKey: 'quest_goal_cull', template: 'clear',
-    sources: [POI.VILLAGE], timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null,
+    sources: [POI.VILLAGE], timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null, countKey: null,
     params: { filter: CLEAR_FILTERS.peakWildlife, radius: CULL_RADIUS, anchors: [POI.VILLAGE] } };
 
 // ---- Haul template (docs/ONTOLOGY.md §4 "Haul template") ----
@@ -333,7 +338,7 @@ QUEST_TEMPLATES.haul = {
 };
 
 QUEST_DEFS.deliver = { id: 'deliver', nameKey: 'quest_deliver', briefKey: 'quest_brief_deliver', goalKey: 'quest_goal_deliver', template: 'haul',
-    sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null, params: {} };
+    sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null, countKey: null, params: {} };
 QUEST_DEFS.courier = { ...QUEST_DEFS.deliver, id: 'courier', nameKey: 'quest_courier', briefKey: 'quest_brief_courier',
     timeout: TIGHT_TIMEOUT, goldFactor: TIGHT_GOLD_FACTOR, tagKey: 'quest_tag_tight' };
 
@@ -449,9 +454,15 @@ QUEST_TEMPLATES.fetch = {
 };
 
 QUEST_DEFS.fetch = { id: 'fetch', nameKey: 'quest_fetch', briefKey: 'quest_brief_fetch', goalKey: 'quest_goal_fetch', template: 'fetch',
-    sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null,
+    sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null, countKey: null,
     params: { pickupCount: level => 1, guardShares: FETCH_GUARD_SHARES, clearRadius: 0,
         returnKey: 'quest_goal_fetch_return', takenKey: 'log_quest_fetch_taken' } };
+// Gather: a Fetch with more pickups as the level rises, taken in any order; its
+// card names how many.
+QUEST_DEFS.gather = { ...QUEST_DEFS.fetch, id: 'gather', nameKey: 'quest_gather', briefKey: 'quest_brief_gather', goalKey: 'quest_goal_gather',
+    countKey: 'quest_card_gather_count',
+    params: { ...QUEST_DEFS.fetch.params, pickupCount: QUEST_CURVES.gatherCount,
+        returnKey: 'quest_goal_gather_return', takenKey: 'log_quest_gather_taken' } };
 
 // ---- Rewards (docs/ONTOLOGY.md §4 "Complete", "Abandon and timeout") ----
 // What completing an offer or a quest pays, at its reward level: the one

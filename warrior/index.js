@@ -2736,12 +2736,15 @@ function questRewardsText(offer) {
 // One offer of the settlement `poi` as a card; `index` is its place among the
 // settlement's offers. The brief reads as the variant the offer drew for
 // itself (offer.wording), so the card says the same thing each time it is drawn.
-// Its distance and direction are to the farthest hex the quest leads out to.
+// Its distance and direction are to the farthest hex the quest leads out to,
+// after the count of those hexes where the def has a line for it (a Gather).
 function questCardHtml(poi, offer, index) {
     const def = QUEST_DEFS[offer.questId];
     const anchorPoi = world.poiById(offer.anchorPoiId);
     const anchor = settlementWhereText(poi, anchorPoi);
-    const farthest = hexesByDistance(poi, questTemplate(offer.questId).destinations(offer)).at(-1);
+    const destinations = questTemplate(offer.questId).destinations(offer);
+    const farthest = hexesByDistance(poi, destinations).at(-1);
+    const count = def.countKey ? say(def.countKey, { n: destinations.length }) + ' ' : '';
     const why = quests.whyNotAccept(poi, offer);
     // Every reason that holds: a locked offer names the level it needs even while a quest is active.
     const locked = quests.canAccept(offer.level) ? null : 'why_quest_locked';
@@ -2749,7 +2752,7 @@ function questCardHtml(poi, offer, index) {
     return `<div class="quest-card">
         <div>${questTitleHtml(offer)}</div>
         <div class="qc-brief">${sayVariant(def.briefKey, offer.wording, { anchor: anchor.name })}</div>
-        <div class="qc-facts">${questWhereText(poi, farthest, anchorPoi)} · ${say('quest_card_timeout', { turns: questTimeout(questCtx, offer, poi) })}</div>
+        <div class="qc-facts">${count}${questWhereText(poi, farthest, anchorPoi)} · ${say('quest_card_timeout', { turns: questTimeout(questCtx, offer, poi) })}</div>
         <div class="qc-rewards">${questRewardsText(offer)}</div>
         <div class="qc-abandon">${say('quest_card_abandon', { renown: questAbandonCost(offer) })}</div>
         <div class="qc-foot"><span class="qc-why">${reason}</span><button data-accept="${index}" ${why ? 'disabled' : ''}>${say('btn_accept', {})}</button></div>

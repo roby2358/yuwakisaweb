@@ -49,7 +49,7 @@ assert.equal(say('log_xp', { n: 5 }), '+5 XP');
 // and fails fast as say() does.
 const FLAVOR_VARIANTS = 20;
 const briefKeys = Object.keys(TEXT).filter(k => k.startsWith('quest_brief_'));
-assert.equal(briefKeys.length, 6, 'a brief for each of the six quests');
+assert.equal(briefKeys.length, 7, 'a brief for each of the seven quests');
 for (const key of briefKeys) {
     const variants = TEXT[key].variants;
     assert.equal(variants.length, FLAVOR_VARIANTS, key + ': ' + variants.length + ' variants');
@@ -94,6 +94,14 @@ assert.equal(say('quest_fetch', {}), 'Fetch');
 assert.equal(say('quest_goal_fetch', { base: 'the village to the south', n: 1 }), 'Take what waits at the marked place: 1 left, then return to the village to the south');
 assert.equal(say('quest_goal_fetch_return', { base: 'this haven' }), 'Return to this haven');
 assert.equal(say('log_quest_fetch_taken', {}), 'You take what you were sent for. Now to carry it back.');
+// A Gather: its own goal lines and taken line, and the count that opens its card's distance line.
+assert.equal(say('quest_gather', {}), 'Gather');
+assert.equal(say('quest_goal_gather', { base: 'this village', n: 3 }), 'Gather from the marked places: 3 left, then return to this village');
+assert.equal(say('quest_goal_gather_return', { base: 'this haven' }), 'Carry what you gathered back to this haven');
+assert.equal(say('log_quest_gather_taken', {}), 'You gather what waits at the mark.');
+assert.equal(say('quest_card_gather_count', { n: 7 }), '7 marked places, the farthest');
+// A Gather brief names no number: the count is the card's to give.
+TEXT.quest_brief_gather.variants.forEach(v => assert.ok(!/\d|\b(two|three|four|five|six|seven)\b/i.test(v), 'quest_brief_gather names a number: ' + v));
 
 assert.throws(() => textVarsFrom('no_such_key', {}), /no entry/);
 assert.equal(JSON.stringify(textVarsFrom('spec_chain', { chainCount: 3, damage: 9 })), '{"chainCount":3}');

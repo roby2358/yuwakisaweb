@@ -286,6 +286,22 @@ Updated: 2026-04-26T21:49:42Z
 
 When the player tries to Restore the Maw but the Unraveler is still alive, show a dialog saying the Unraveler must be defeated first before the Maw can be sealed. Only show this dialog once, because the player will have to Restore multiple times.
 ----
+Priority:   64
+Status: Done
+ID: gatherquest-y6jb
+Created: 2026-12-05T02:28:42Z
+Updated: 2026-12-05T03:05:19Z
+
+Add the Gather quest: several marked hexes to visit before returning.
+
+Goal: a fetch quest that grows with level.
+
+Settled design (docs/ONTOLOGY.md, "Fetch template", the Gather row): a QUEST_DEFS entry on the fetch template whose pickup count is gatherCount(level) = GATHER_BASE + floor(level / GATHER_LEVELS_PER_ITEM) (new constants 2 and 2), guard shares FETCH_GUARD_SHARES with the budget split evenly over the pickups, pickups taken in any order. Identify offers nothing when fewer usable hexes than the count lie in the reach band. The offer card names the count. Quest name, goal lines and a 20-variant brief in text.js. No save-shape change beyond what the fetch template already saves.
+
+Reference: docs/ONTOLOGY.md, section "Fetch template" (build from it; the rest of that file describes the built quest system) and quests.js, where the Clear and Haul templates show the pattern (QUEST_DEFS, QUEST_TEMPLATES, dispatch through questTemplate(id), never an if on the quest id). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js, player-facing text in text.js via say() (flavor briefs carry 20 variants with the same placeholders, no vampire imagery), randomness through Rando, no inline defaults or optional parameters. Extend test/quests.js for the rules and test/text.js for new text. Update docs/ONTOLOGY.md to describe what is built as coded, and add a dated Record to DECISIONS.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); a level 0 Gather has 2 pickups and a level 10 Gather has 7, and it completes only after all are taken and the warrior is back at the giver.
+----
 Priority:   62
 Status: Done
 ID: skill-groups-tikw

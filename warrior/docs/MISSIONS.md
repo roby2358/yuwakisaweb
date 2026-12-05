@@ -42,7 +42,7 @@ Building it adds the quest record to the save, so it breaks old saves; the desig
 
 ## Moved up after the first version
 
-Decided on 2026-12-05: three fetch quests come next, as work a low-level warrior can take. **Fetch** goes to one marked hex and back; **Gather** to several; **Rescue** finds a stranded party with monsters around it, clears them, steps in and leads the party home. The guard on a Fetch or Gather is rolled as none, half or the full threat budget and is a surprise; a Rescue always has monsters. The party cannot be harmed. Reach at levels 0 and 1 grows from sight range to 10 hexes for every quest, so these are a real trip. The rules are in `ONTOLOGY.md` under "Fetch template". Fetch is built; Gather and Rescue are not. This replaces the earlier Gather and Rescue rows below where they differ (Rescue is no longer tight, and the traveller cannot be lost).
+Decided on 2026-12-05: three fetch quests come next, as work a low-level warrior can take. **Fetch** goes to one marked hex and back; **Gather** to several; **Rescue** finds a stranded party with monsters around it, clears them, steps in and leads the party home. The guard on a Fetch or Gather is rolled as none, half or the full threat budget and is a surprise; a Rescue always has monsters. The party cannot be harmed. Reach at levels 0 and 1 grows from sight range to 10 hexes for every quest, so these are a real trip. The rules are in `ONTOLOGY.md` under "Fetch template". Fetch and Gather are built; Rescue is not. This replaces the earlier Gather and Rescue rows below where they differ (Rescue is no longer tight, and the traveller cannot be lost).
 
 ## The shape of the system
 
