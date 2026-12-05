@@ -7,9 +7,10 @@
 // receives `questCtx` (built in index.js, like actionCtx), which exposes the
 // live world, enemy manager, player and turn through getters.
 //
-// Both templates are here: Clear (Cleanse, Relieve, Cull), the rules that find
-// or make a target around a settlement and tell when the area is clear, and
-// Haul (Deliver, Courier), a walk to another settlement; and questTimeout, the
+// The templates are here: Clear (Cleanse, Relieve, Cull), the rules that find
+// or make a target around a settlement and tell when the area is clear,
+// Haul (Deliver, Courier), a walk to another settlement, and Fetch (Fetch), out
+// to marked hexes and back to the giver; and questTimeout, the
 // turn limit every quest carries. Everything that needs a quest's behaviour
 // goes through questTemplate(id), never an if on the id. The Quests class runs
 // a quest's life: a settlement's 'random' slots become offers when they are read
@@ -77,14 +78,24 @@ function windfallBoost() {
 // QUEST_TEMPLATES: template name -> {
 //   identify(ctx, def, poi, level): { anchor: {q, r}, anchorPoiId, needsSetup }, or
 //     null when the settlement `poi` has nothing to offer; changes nothing on the map
-//   identifyAt(ctx, def, base, level): the same for a quest anchored on `base`
-//     and no other, or null when there is no target there and no room for one
+//     (a template may add fields of its own to the offer: Fetch's pickups and guard)
+//   identifyAt(ctx, def, offer): the same for a standing offer, on its own
+//     anchor and no other, with whatever accept adds to the offer to make the
+//     quest; null when its target is gone and there is no room for one
 //   setup(ctx, quest): puts the quest's target on the map
-//   goalMet(ctx, quest): bool, a live condition on the world
-//   goalFacts(ctx, quest): the live numbers the def's goal line (goalKey)
-//     shows beside the anchor, as its text vars
-//   rangeHexes(quest): how many hexes around the anchor the goal watches, 0
-//     when it is the anchor hex alone }
+//   advance(ctx, quest): records what the warrior has just done toward the goal
+//     (a pickup taken) and returns a log line for each thing, [{ key, vars }]
+//   goalMet(ctx, quest): bool, a live condition on the world and the quest
+//   goalKey(quest): the text key of the journal's goal line as things stand
+//   goalFacts(ctx, quest): the live numbers that line shows beside the
+//     anchor, as its text vars
+//   rangeHexes(quest): how many hexes around each marked hex the goal watches,
+//     0 when it is the hex alone
+//   markHexes(quest): the hexes the active quest sends the warrior to next: the
+//     map marks each and the journal measures to the nearest
+//   destinations(offer): the hexes the quest leads out to from its source: the
+//     timeout is measured to the farthest by path, the card to the farthest by distance
+//   tripLegs: how many times that path is walked (1 one way, 2 out and back) }
 // ctx is questCtx: the live world, enemy manager (em), player, victory and turn, and
 // pathCosts(from), one search from a hex: a Map of hexKey -> the warrior's
 // movement cost over the best walking route there, enemies ignored. It holds 0
@@ -107,11 +118,14 @@ const TIGHT_TIMEOUT = { travelFactor: TIGHT_TRAVEL_FACTOR, base: TIGHT_BASE };
 
 // ---- Timeout (docs/ONTOLOGY.md §4 "Timeout") ----
 // Turns a quest accepted at the settlement `source` may run: a multiple of the
-// turns its route takes at full MP, plus a base.
+// turns its route takes at full MP (the path to its farthest destination, walked
+// tripLegs times), plus a base.
 function questTimeout(ctx, quest, source) {
-    const cost = ctx.pathCosts(source).get(hexKey(quest.anchor.q, quest.anchor.r));
-    if (cost === undefined) throw new Error('no route from settlement ' + source.id + ' to the anchor of ' + quest.questId);
-    const travel = Math.ceil(cost / PLAYER_MP);
+    const template = questTemplate(quest.questId);
+    const costs = ctx.pathCosts(source);
+    const legCosts = template.destinations(quest).map(hex => costs.get(hexKey(hex.q, hex.r)));
+    if (legCosts.includes(undefined)) throw new Error('no route from settlement ' + source.id + ' to where ' + quest.questId + ' leads');
+    const travel = Math.ceil(template.tripLegs * Math.max(...legCosts) / PLAYER_MP);
     const { travelFactor, base } = QUEST_DEFS[quest.questId].timeout;
     return travelFactor * travel + base;
 }
@@ -131,6 +145,27 @@ function settlementsInReach(ctx, poi, types, level) {
 // What identify returns for a quest anchored on this settlement.
 function anchoredOn(base, needsSetup) {
     return { anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup };
+}
+
+// Whether the warrior stands on this hex.
+function warriorOn(ctx, hex) {
+    return ctx.player.q === hex.q && ctx.player.r === hex.r;
+}
+
+// What a template whose quest is about its anchor hex alone gives: the anchor is
+// the one hex it marks and leads to, its goal line is the def's, and nothing is
+// recorded along the way.
+const ANCHOR_ONLY = {
+    advance(ctx, quest) { return []; },
+    goalKey(quest) { return QUEST_DEFS[quest.questId].goalKey; },
+    markHexes(quest) { return [quest.anchor]; },
+    destinations(offer) { return [offer.anchor]; },
+    tripLegs: 1,
+};
+
+// The spawn weights of wildlife around the level's peak tier.
+function questWildlifeWeights(ctx, level) {
+    return spawnTierWeights(ctx.em.creatureDefs, QUEST_CURVES.peakTier(level));
 }
 
 // ---- Clear template (docs/ONTOLOGY.md §4 "Clear template") ----
@@ -173,8 +208,7 @@ function enemyClearFilter(counts) {
             return questFreeHexes(ctx, anchor, radius).length > 0;
         },
         setup(ctx, anchor, radius, level) {
-            const defs = ctx.em.creatureDefs;
-            const weights = spawnTierWeights(defs, QUEST_CURVES.peakTier(level)).filter(w => counts(defs[w.item], level));
+            const weights = questWildlifeWeights(ctx, level).filter(w => counts(ctx.em.creatureDefs[w.item], level));
             ctx.em.spawnToThreat(() => Rando.weighted(weights), questFreeHexes(ctx, anchor, radius), QUEST_CURVES.threatBudget(level));
         },
     };
@@ -209,13 +243,24 @@ function clearRemaining(ctx, quest) {
     return filter.matches(ctx, quest.anchor, radius, quest.level);
 }
 
+// A clear quest of this def and level anchored on this settlement: matches
+// already there, else room for setup to put some there, else null.
+function clearPlanAt(ctx, def, base, level) {
+    const { filter, radius } = def.params;
+    if (filter.matches(ctx, base, radius, level).length > 0) return anchoredOn(base, false);
+    if (filter.hasRoom(ctx, base, radius)) return anchoredOn(base, true);
+    return null;
+}
+
 QUEST_TEMPLATES.clear = {
+    ...ANCHOR_ONLY,
+
     // A settlement of a type the def anchors on, within reach of `poi` and a
     // walk from it (itself included): one that already has matches if any does,
     // else one where setup has room.
     identify(ctx, def, poi, level) {
         const plans = settlementsInReach(ctx, poi, def.params.anchors, level)
-            .map(base => QUEST_TEMPLATES.clear.identifyAt(ctx, def, base, level))
+            .map(base => clearPlanAt(ctx, def, base, level))
             .filter(plan => plan !== null);
         const withTarget = plans.filter(plan => !plan.needsSetup);
         if (withTarget.length > 0) return Rando.choice(withTarget);
@@ -223,12 +268,9 @@ QUEST_TEMPLATES.clear = {
         return null;
     },
 
-    // Matches already at this settlement, else room for setup to put some there.
-    identifyAt(ctx, def, base, level) {
-        const { filter, radius } = def.params;
-        if (filter.matches(ctx, base, radius, level).length > 0) return anchoredOn(base, false);
-        if (filter.hasRoom(ctx, base, radius)) return anchoredOn(base, true);
-        return null;
+    // The offer's own settlement, looked at again.
+    identifyAt(ctx, def, offer) {
+        return clearPlanAt(ctx, def, ctx.world.poiById(offer.anchorPoiId), offer.level);
     },
 
     setup(ctx, quest) {
@@ -263,6 +305,8 @@ QUEST_DEFS.cull = { id: 'cull', nameKey: 'quest_cull', briefKey: 'quest_brief_cu
 // The goal: the warrior stands on the dropoff hex, another settlement within
 // reach of the source.
 QUEST_TEMPLATES.haul = {
+    ...ANCHOR_ONLY,
+
     // A random haven or village within reach of `poi` and a walk from it, never
     // `poi` itself.
     identify(ctx, def, poi, level) {
@@ -272,15 +316,15 @@ QUEST_TEMPLATES.haul = {
     },
 
     // A dropoff is always there to deliver to.
-    identifyAt(ctx, def, base, level) {
-        return anchoredOn(base, false);
+    identifyAt(ctx, def, offer) {
+        return anchoredOn(ctx.world.poiById(offer.anchorPoiId), false);
     },
 
     // Nothing to put on the map: the parcel is implied by the active quest.
     setup(ctx, quest) {},
 
     goalMet(ctx, quest) {
-        return ctx.player.q === quest.anchor.q && ctx.player.r === quest.anchor.r;
+        return warriorOn(ctx, quest.anchor);
     },
 
     // Nothing to count: the goal line names the dropoff and no more.
@@ -292,6 +336,122 @@ QUEST_DEFS.deliver = { id: 'deliver', nameKey: 'quest_deliver', briefKey: 'quest
     sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null, params: {} };
 QUEST_DEFS.courier = { ...QUEST_DEFS.deliver, id: 'courier', nameKey: 'quest_courier', briefKey: 'quest_brief_courier',
     timeout: TIGHT_TIMEOUT, goldFactor: TIGHT_GOLD_FACTOR, tagKey: 'quest_tag_tight' };
+
+// ---- Fetch template (docs/ONTOLOGY.md §4 "Fetch template") ----
+// The goal: every pickup, a marked hex within reach of the giver, has been
+// stepped on, and the warrior is back on the giver's hex. The anchor is the
+// giver. A def's params:
+//   pickupCount(level): how many pickups the quest has
+//   guardShares: the shares of the threat budget the guard is drawn from
+//   clearRadius: a pickup is taken only with no enemy within this many hexes of
+//     it (0: stepping on the hex is enough, since no enemy shares the warrior's hex)
+//   returnKey: the goal line once every pickup is taken; takenKey: the log line of a pickup taken
+
+// A hex a pickup may lie on: passable, no POI, no prize, and a walk from the
+// giver (`costs`: the path costs from the giver).
+function fetchPickupUsable(ctx, hex, costs) {
+    return ctx.world.isPassable(hex) && !hex.poi && !(hex.goldDeposit > 0) && !hex.skillGem && !hex.magicItem
+        && costs.has(hexKey(hex.q, hex.r));
+}
+
+// How far from the giver a pickup of this level lies: { min, max } in hexes.
+// Unlimited reach counts as MAP_REACH_LEVEL x POI_SPAN for the lower bound.
+function fetchDistanceBounds(level) {
+    const reach = QUEST_CURVES.reach(level);
+    const nominal = reach === Infinity ? MAP_REACH_LEVEL * POI_SPAN : reach;
+    return { min: FETCH_MIN_REACH_SHARE * nominal, max: reach };
+}
+
+// The pickups of an active quest not yet taken.
+function fetchPickupsLeft(quest) {
+    return quest.pickups.filter((pickup, i) => !quest.taken[i]);
+}
+
+QUEST_TEMPLATES.fetch = {
+    // Pickups drawn among the usable hexes in the level's band around `poi`,
+    // and the guard share, rolled here once and never shown. Null when the band
+    // has too few hexes.
+    identify(ctx, def, poi, level) {
+        const { min, max } = fetchDistanceBounds(level);
+        const costs = ctx.pathCosts(poi);
+        const hexes = [...costs.keys()].map(key => ctx.world.hexes.get(key)).filter(hex => {
+            const distance = hexDistance(hex.q, hex.r, poi.q, poi.r);
+            return distance >= min && distance <= max && fetchPickupUsable(ctx, hex, costs);
+        });
+        const count = def.params.pickupCount(level);
+        if (hexes.length < count) return null;
+        const pickups = Rando.shuffle(hexes).slice(0, count).map(hex => ({ q: hex.q, r: hex.r }));
+        const guard = Rando.choice(def.params.guardShares);
+        return { ...anchoredOn(poi, guard > 0), pickups, guard };
+    },
+
+    // The offer's own pickups, looked at again: null when one is no longer
+    // usable. Accept gets the quest's `taken` from here, one flag per pickup.
+    identifyAt(ctx, def, offer) {
+        const giver = ctx.world.poiById(offer.anchorPoiId);
+        const costs = ctx.pathCosts(giver);
+        if (!offer.pickups.every(pickup => fetchPickupUsable(ctx, ctx.world.getHex(pickup.q, pickup.r), costs))) return null;
+        return { ...anchoredOn(giver, offer.guard > 0), taken: offer.pickups.map(() => false) };
+    },
+
+    // Wildlife around the level's peak tier near each pickup, the guard's share
+    // of the threat budget split over the pickups, at least one creature each.
+    setup(ctx, quest) {
+        const weights = questWildlifeWeights(ctx, quest.level);
+        const budget = QUEST_CURVES.threatBudget(quest.level) * quest.guard / quest.pickups.length;
+        for (const pickup of quest.pickups)
+            ctx.em.spawnToThreat(() => Rando.weighted(weights), questFreeHexes(ctx, pickup, FETCH_GUARD_RADIUS), budget);
+    },
+
+    // The warrior on a pickup hex not yet taken takes it, where no enemy stands
+    // within the def's clear radius.
+    advance(ctx, quest) {
+        const { clearRadius, takenKey } = QUEST_DEFS[quest.questId].params;
+        const lines = [];
+        quest.pickups.forEach((pickup, i) => {
+            if (quest.taken[i] || !warriorOn(ctx, pickup)) return;
+            if (ctx.em.enemies.some(e => hexDistance(e.q, e.r, pickup.q, pickup.r) <= clearRadius)) return;
+            quest.taken[i] = true;
+            lines.push({ key: takenKey, vars: {} });
+        });
+        return lines;
+    },
+
+    goalMet(ctx, quest) {
+        return fetchPickupsLeft(quest).length === 0 && warriorOn(ctx, quest.anchor);
+    },
+
+    // The def's goal line while a pickup is left, then its return line.
+    goalKey(quest) {
+        const def = QUEST_DEFS[quest.questId];
+        return fetchPickupsLeft(quest).length > 0 ? def.goalKey : def.params.returnKey;
+    },
+
+    // {n}: the pickups left; nothing once the line reads "return to".
+    goalFacts(ctx, quest) {
+        const left = fetchPickupsLeft(quest).length;
+        return left > 0 ? { n: left } : {};
+    },
+
+    // A pickup is watched to the def's clear radius; the giver's hex stands alone.
+    rangeHexes(quest) {
+        return fetchPickupsLeft(quest).length > 0 ? QUEST_DEFS[quest.questId].params.clearRadius : 0;
+    },
+
+    // Every pickup not yet taken, then the giver.
+    markHexes(quest) {
+        const left = fetchPickupsLeft(quest);
+        return left.length > 0 ? left : [quest.anchor];
+    },
+
+    destinations(offer) { return offer.pickups; },
+    tripLegs: 2,
+};
+
+QUEST_DEFS.fetch = { id: 'fetch', nameKey: 'quest_fetch', briefKey: 'quest_brief_fetch', goalKey: 'quest_goal_fetch', template: 'fetch',
+    sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null,
+    params: { pickupCount: level => 1, guardShares: FETCH_GUARD_SHARES, clearRadius: 0,
+        returnKey: 'quest_goal_fetch_return', takenKey: 'log_quest_fetch_taken' } };
 
 // ---- Rewards (docs/ONTOLOGY.md §4 "Complete", "Abandon and timeout") ----
 // What completing an offer or a quest pays, at its reward level: the one
@@ -381,7 +541,7 @@ class Quests {
     canAccept(level) { return offerAcceptable(level, this.renownLevel()); }
 
     // The warrior is on the POI's hex.
-    isAt(poi) { return this.ctx.player.q === poi.q && this.ctx.player.r === poi.r; }
+    isAt(poi) { return warriorOn(this.ctx, poi); }
 
     // ---- Offers (docs/ONTOLOGY.md §4 "Opening the offer panel", "Working out an offer") ----
 
@@ -443,7 +603,7 @@ class Quests {
 
         const ctx = this.ctx;
         const template = questTemplate(offer.questId);
-        const found = template.identifyAt(ctx, QUEST_DEFS[offer.questId], ctx.world.poiById(offer.anchorPoiId), offer.level);
+        const found = template.identifyAt(ctx, QUEST_DEFS[offer.questId], offer);
         if (!found) {
             this.rollSlot(slot);
             return { accepted: false, why: WHY_QUEST_WITHDRAWN, offer };
@@ -459,6 +619,14 @@ class Quests {
     }
 
     // ---- The active quest (docs/ONTOLOGY.md §4 "Checking the goal", "Complete", "Abandon and timeout") ----
+
+    // After every player action and on turn advance, before the goal check:
+    // what the warrior has just done toward the active quest's goal is recorded.
+    // Returns a log line for each thing, [{ key, vars }]; none with no quest.
+    advance() {
+        if (!this.active) return [];
+        return questTemplate(this.active.questId).advance(this.ctx, this.active);
+    }
 
     // After every player action and on turn advance: a met goal completes the
     // quest. Returns what complete() paid, or null.

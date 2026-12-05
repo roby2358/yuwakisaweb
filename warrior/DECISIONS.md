@@ -641,6 +641,56 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — The Fetch template and the Fetch quest were built; save version 11
+
+The gentle quest for a low-level warrior: out to one marked hex within reach and back to
+the giver. quests.js gained `QUEST_TEMPLATES.fetch` and `QUEST_DEFS.fetch`, built from
+docs/ONTOLOGY.md "Fetch template". Gather and Rescue will use the same template, so
+everything that differs between the three is in the def's params: `pickupCount(level)`
+(1), `guardShares` (FETCH_GUARD_SHARES), `clearRadius` (0), and the text keys of the
+"return to" goal line and the taken log line. config.js gained FETCH_MIN_REACH_SHARE,
+FETCH_GUARD_SHARES and FETCH_GUARD_RADIUS. An offer now may carry `pickups` and `guard`
+and the active quest `taken`, so SAVE_VERSION went from 10 to 11.
+
+The template contract grew, because a quest that goes somewhere other than its anchor and
+records progress did not fit the old one. These were calls the design did not settle:
+
+- `identifyAt` takes the standing offer (`identifyAt(ctx, def, offer)`) in place of a
+  settlement and a level: a fetch offer is identified again on its own pickups, which only
+  the offer holds. What it returns is laid over the offer by accept, and the fetch template
+  returns `taken` there, so accept needed no fetch-specific line. Clear's identify now calls
+  `clearPlanAt` for each candidate settlement.
+- `advance(ctx, quest)` is new: it records what the warrior has just done (a pickup taken)
+  and returns log lines as `{ key, vars }`. `Quests.advance()` runs it and
+  `checkQuestGoal()` in index.js calls that before the goal check, so a pickup is taken
+  wherever the goal is checked, and writes the lines. Taking was kept out of `goalMet`,
+  which stays a pure question. `checkQuestGoal()` now returns whether the quest changed,
+  so `playerAct` redraws when a pickup is taken and the ring moves to the giver.
+- `goalKey(quest)` is new: the journal's goal line can change as the quest goes (pickups
+  left, then "return to"), and `say()` refuses a var a line does not use, so one line
+  could not serve both.
+- `markHexes(quest)`, `destinations(offer)` and `tripLegs` are new: the hexes the map
+  marks and the journal measures to, the hexes the card and the timeout measure to, and how
+  many times the path is walked (2 for a fetch: "twice the path cost to the farthest
+  pickup"). `questTimeout` reads the last two in place of the anchor. Clear and Haul share
+  one set of these for a quest about its anchor alone (`ANCHOR_ONLY`).
+- The clear radius is checked as "no enemy within clearRadius of the pickup". At 0 that
+  can never refuse, since no enemy shares the warrior's hex; a guard standing on the pickup
+  hex has to be dealt with before the warrior can enter it.
+- At accept only the usability of each pickup hex is looked at again (passable, no POI, no
+  prize, a walk from the giver), not its distance, which cannot change.
+- The card measures to the farthest pickup by straight distance, the timeout to the
+  farthest by path cost. With one pickup they are the same hex.
+- A fetch brief takes `{anchor}` like every brief; it is the giver ("bring it back to this
+  haven"), and the briefs say nothing of what guards the place.
+
+index.js: the map and the world map mark every hex of `markHexes`; the card and the
+journal take their distance line from `questWhereText`. text.js gained the name, a
+20-variant brief, the two goal lines and the taken log line. `node test/quests.js` checks
+the template against a generated world and walks a level 0 Fetch from a haven's offer
+through accept, the save, the pickup and the return to its pay; its checks of
+`identifyAt` pass an offer now. `node test/text.js` counts six briefs.
+
 ### 2026-12-05 — Quest reach at levels 0 and 1 became LOW_REACH (10 hexes), not sight range
 
 Reach at the two lowest quest levels was BASE_VISION (6 hexes), which made a low-level quest

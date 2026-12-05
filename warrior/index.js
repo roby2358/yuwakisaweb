@@ -911,7 +911,7 @@ function refreshSelectionAfterAction() {
 }
 
 // Every player action (move, attack, skill) runs through here: the active
-// quest's goal is checked once it is done.
+// quest's progress and goal are checked once it is done, and the screen redrawn if it changed.
 function playerAct(action) {
     action.execute();
     if (checkQuestGoal()) render();
@@ -1414,7 +1414,7 @@ function animDelay(ms) { return new Promise(r => setTimeout(r, ms)); }
 const SAVE_KEY = 'warrior_save';
 // Bump by 1 whenever a change breaks old saves (a field added to or renamed in any
 // toJSON/fromJSON, a changed save shape); leave it for non-breaking changes.
-const SAVE_VERSION = 10;
+const SAVE_VERSION = 11;
 
 function saveGame() {
     const data = {
@@ -1608,7 +1608,7 @@ function render() {
     refreshOpenPanels();
 }
 
-// The mark on the active quest's anchor hex: a ring with a thin one inside
+// The mark on a hex the active quest marks (its anchor, or a pickup): a ring with a thin one inside
 // it, the same on the map and on the world map.
 const QUEST_MARKER_COLOR = '#ffd54a';
 const QUEST_MARKER_HEXES = 0.9;            // ring radius on the map, in hex sizes
@@ -1625,9 +1625,9 @@ function drawQuestMarker(cx, cy, radius) {
     }
 }
 
-// The active quest's mark, on a map whose hexes are hexSize px: for a goal that
-// watches an area ("within range of") a circle that takes in every hex of it,
-// otherwise the marker on the anchor hex.
+// The active quest's mark on one of its marked hexes, on a map whose hexes are
+// hexSize px: for a goal that watches an area ("within range of") a circle
+// that takes in every hex of it, otherwise the marker on the hex.
 const QUEST_RANGE_LINE_WIDTH = 2;
 function drawQuestMarks(cx, cy, hexSize, markerRadius) {
     const range = questTemplate(quests.active.questId).rangeHexes(quests.active);
@@ -1785,10 +1785,12 @@ function drawScene() {
         }
     }
 
-    // The active quest's anchor, seen or not, under the tokens
+    // The hexes the active quest marks, seen or not, under the tokens
     if (quests.active) {
-        const { x, y } = hexToScreen(quests.active.anchor.q, quests.active.anchor.r);
-        drawQuestMarks(x, y, HEX_SIZE, HEX_SIZE * QUEST_MARKER_HEXES);
+        for (const hex of questTemplate(quests.active.questId).markHexes(quests.active)) {
+            const { x, y } = hexToScreen(hex.q, hex.r);
+            drawQuestMarks(x, y, HEX_SIZE, HEX_SIZE * QUEST_MARKER_HEXES);
+        }
     }
 
     // Enemies (only visible ones)
@@ -1927,10 +1929,12 @@ function renderWorldMap() {
         ctx.fillText(symbol, mx, my);
     }
 
-    // The active quest's anchor, seen or not, under the tokens
+    // The hexes the active quest marks, seen or not, under the tokens
     if (quests.active) {
-        const { x: ax, y: ay } = mini(quests.active.anchor.q, quests.active.anchor.r);
-        drawQuestMarks(ax, ay, miniSize, Math.max(QUEST_MARKER_MIN_RADIUS, miniSize * QUEST_MARKER_WORLD_MAP_HEXES));
+        for (const hex of questTemplate(quests.active.questId).markHexes(quests.active)) {
+            const { x: ax, y: ay } = mini(hex.q, hex.r);
+            drawQuestMarks(ax, ay, miniSize, Math.max(QUEST_MARKER_MIN_RADIUS, miniSize * QUEST_MARKER_WORLD_MAP_HEXES));
+        }
     }
 
     // Draw enemies on visible hexes
@@ -2684,9 +2688,27 @@ function settlementWhereText(from, poi) {
     const base = say(SETTLEMENTS[poi.type].nameKey, {});
     const distance = hexDistance(from.q, from.r, poi.q, poi.r);
     if (distance === 0) return { name: say('quest_anchor_here', { base }), where: say('quest_card_here', { base }) };
-    const direction = compassDirection(from, poi);
+    return { name: say('quest_anchor_away', { base, direction: compassDirection(from, poi) }), where: hexAwayText(from, poi) };
+}
+
+// The straight distance and the compass point from one hex to another ("6 hexes north-east").
+function hexAwayText(from, to) {
+    const distance = hexDistance(from.q, from.r, to.q, to.r);
     const hexes = sayCount(distance, { one: 'word_hex', many: 'word_hexes' }, {});
-    return { name: say('quest_anchor_away', { base, direction }), where: say('quest_card_away', { distance, hexes, direction }) };
+    return say('quest_card_away', { distance, hexes, direction: compassDirection(from, to) });
+}
+
+// The distance-and-direction line from `from` to a hex a quest leads to: the
+// settlement's own line when the hex is the settlement `poi`, which may read
+// "At this haven".
+function questWhereText(from, hex, poi) {
+    if (hex.q === poi.q && hex.r === poi.r) return settlementWhereText(from, poi).where;
+    return hexAwayText(from, hex);
+}
+
+// The hexes ordered by straight distance from `from`, nearest first.
+function hexesByDistance(from, hexes) {
+    return [...hexes].sort((a, b) => hexDistance(from.q, from.r, a.q, a.r) - hexDistance(from.q, from.r, b.q, b.r));
 }
 
 // A refusal's line; the locked one names the renown level the offer needs.
@@ -2714,9 +2736,12 @@ function questRewardsText(offer) {
 // One offer of the settlement `poi` as a card; `index` is its place among the
 // settlement's offers. The brief reads as the variant the offer drew for
 // itself (offer.wording), so the card says the same thing each time it is drawn.
+// Its distance and direction are to the farthest hex the quest leads out to.
 function questCardHtml(poi, offer, index) {
     const def = QUEST_DEFS[offer.questId];
-    const anchor = settlementWhereText(poi, world.poiById(offer.anchorPoiId));
+    const anchorPoi = world.poiById(offer.anchorPoiId);
+    const anchor = settlementWhereText(poi, anchorPoi);
+    const farthest = hexesByDistance(poi, questTemplate(offer.questId).destinations(offer)).at(-1);
     const why = quests.whyNotAccept(poi, offer);
     // Every reason that holds: a locked offer names the level it needs even while a quest is active.
     const locked = quests.canAccept(offer.level) ? null : 'why_quest_locked';
@@ -2724,7 +2749,7 @@ function questCardHtml(poi, offer, index) {
     return `<div class="quest-card">
         <div>${questTitleHtml(offer)}</div>
         <div class="qc-brief">${sayVariant(def.briefKey, offer.wording, { anchor: anchor.name })}</div>
-        <div class="qc-facts">${anchor.where} · ${say('quest_card_timeout', { turns: questTimeout(questCtx, offer, poi) })}</div>
+        <div class="qc-facts">${questWhereText(poi, farthest, anchorPoi)} · ${say('quest_card_timeout', { turns: questTimeout(questCtx, offer, poi) })}</div>
         <div class="qc-rewards">${questRewardsText(offer)}</div>
         <div class="qc-abandon">${say('quest_card_abandon', { renown: questAbandonCost(offer) })}</div>
         <div class="qc-foot"><span class="qc-why">${reason}</span><button data-accept="${index}" ${why ? 'disabled' : ''}>${say('btn_accept', {})}</button></div>
@@ -2762,17 +2787,20 @@ function showQuestsDialog(poi, notice) {
 // ---- The quest journal (docs/ONTOLOGY.md §7 "What the journal shows") ----
 
 // The active quest as the journal shows it: where things lie is told from the
-// warrior, and the goal's count is live.
+// warrior, and the goal's count is live. Its distance and direction are to the
+// nearest hex the quest marks.
 function activeQuestHtml(quest) {
-    const def = QUEST_DEFS[quest.questId];
-    const anchor = settlementWhereText(player, world.poiById(quest.anchorPoiId));
+    const template = questTemplate(quest.questId);
+    const anchorPoi = world.poiById(quest.anchorPoiId);
+    const anchor = settlementWhereText(player, anchorPoi);
     const source = settlementWhereText(player, world.poiById(quest.sourcePoiId));
-    const goalFacts = questTemplate(quest.questId).goalFacts(questCtx, quest);
+    const goalFacts = template.goalFacts(questCtx, quest);
+    const nearest = hexesByDistance(player, template.markHexes(quest))[0];
     return `<div class="quest-card">
         <div>${questTitleHtml(quest)}</div>
         <div class="qc-facts">${say('journal_source', { source: source.name })}</div>
-        <div class="qc-goal">${say(def.goalKey, { ...goalFacts, base: anchor.name })}</div>
-        <div class="qc-facts">${anchor.where}</div>
+        <div class="qc-goal">${say(template.goalKey(quest), { ...goalFacts, base: anchor.name })}</div>
+        <div class="qc-facts">${questWhereText(player, nearest, anchorPoi)}</div>
         <div class="qc-turns">${say('journal_turns_left', { turns: quest.timeoutTurn - turn })}</div>
         <div class="qc-rewards">${questRewardsText(quest)}</div>
         <div class="qc-foot"><span class="qc-abandon">${say('quest_card_abandon', { renown: questAbandonCost(quest) })}</span><button${isPlayerTurn() ? '' : ' disabled'}>${say('btn_abandon', {})}</button></div>
@@ -3544,17 +3572,20 @@ function acceptQuest(poi, slot) {
     return result;
 }
 
-// After every player action and on turn advance: a met goal pays the active
-// quest where the warrior stands and owes the reward dialog. Returns what was
-// paid, or null.
+// After every player action and on turn advance: what the warrior has just
+// done toward the active quest is logged (a pickup taken), then a met goal pays
+// the quest where the warrior stands and owes the reward dialog. Returns
+// whether the quest changed: something was taken or it was paid.
 function checkQuestGoal() {
+    const progress = quests.advance();
+    for (const line of progress) logCombat(say(line.key, line.vars), 'log-info');
     const levelBefore = quests.renownLevel();
     const reward = quests.checkQuest();
-    if (!reward) return null;
+    if (!reward) return progress.length > 0;
     logCombat(say('log_quest_completed', { quest: questName(reward.quest), gold: reward.gold, renown: reward.renown, sp: reward.sp }), 'log-gold');
     if (reward.item) logCombat(say('found_magic_item', { item: reward.item.name }), 'log-gold');
     oweQuestNotice(questRewardNotice(reward, levelBefore));
-    return reward;
+    return true;
 }
 
 // On turn advance, after the goal check: a quest out of time lapses and owes

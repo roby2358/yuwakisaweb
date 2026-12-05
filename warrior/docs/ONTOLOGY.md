@@ -10,13 +10,13 @@ and POI ids that are never reused (the "Built" lists under "Changes to the main 
 arithmetic in `quests.js`: the `Quests` class with its slots, renown and levels, the curves
 and the windfall draw, saved with the game, the Clear template with its three quests
 (Cleanse, Relieve, Cull: identify, setup and the goal), the Haul template with its two
-(Deliver, Courier: identify and the goal), the timeout (`questTimeout`, over `questCtx.pathCosts`) and the quest lifecycle
+(Deliver, Courier: identify and the goal), the Fetch template with the first of its three (Fetch: identify, setup, the pickup taken and the goal back at the giver), the timeout (`questTimeout`, over `questCtx.pathCosts`) and the quest lifecycle
 (a settlement's offers worked out, accept, the goal check, complete, abandon and lapse, with their log lines), all checked by `node test/quests.js`, and the offer panel
 (the Quests button of the haven and village dialogs, the offer cards and Accept, in index.js; its text checked by `node test/text.js`), the quest journal (the fourth side panel, key J, with Abandon and its confirm) and the quest marker. Those are
 marked **Built** where they are stated (§1 Quests, Slot and QuestDef, §3 Levels, Quest catalogue and Slot lifecycle,
-§4 New game, Rolling and expiring slots, Opening the offer panel, Working out an offer, Windfall, Clear template, Haul template,
+§4 New game, Rolling and expiring slots, Opening the offer panel, Working out an offer, Windfall, Clear template, Haul template, Fetch template,
 Accept, Timeout, Checking the goal, Complete, Abandon and timeout, Curves, the §6 constants in
-`config.js`, and §7 openQuests, acceptOffer, questJournal, abandonQuest, "What an offer card shows", "What the journal shows", the quest marker, and the reward and lapse dialogs with the owed quest notices behind them). Nothing in this file is unbuilt.
+`config.js`, and §7 openQuests, acceptOffer, questJournal, abandonQuest, "What an offer card shows", "What the journal shows", the quest marker, and the reward and lapse dialogs with the owed quest notices behind them). Unbuilt: the Gather and Rescue quests of the Fetch template (§4 "Fetch template"), and nothing else.
 The system is a fantasy-themed copy of Star Warrior's `missions/missions.js`. The code wins where it and this file disagree.
 
 `MISSIONS.md` beside this file is the design discussion: every quest type considered, the
@@ -42,12 +42,12 @@ G-3 (which offer to take, and whether the trip is worth the turns).
 The rules behind every line here are built, and so are the offer panel, the journal, the
 marker and the reward and lapse dialogs.
 
-- Two templates, five quests: **Clear** (Cleanse, Relieve, Cull) and **Haul** (Deliver, Courier).
+- Three templates, six quests: **Clear** (Cleanse, Relieve, Cull), **Haul** (Deliver, Courier) and **Fetch** (Fetch; its Gather and Rescue are designed and not built).
 - Standing offers at havens and villages, read only at the settlement.
 - One active quest at a time.
 - Renown, as points and a level, on the same scale as quest level.
 - Rewards paid on the spot, shown in a dialog: gold, renown, skill points, sometimes a magic item. Windfall boosts, unmarked.
-- An offer panel and a quest journal side panel, a marker on the anchor hex, and a lapse dialog.
+- An offer panel and a quest journal side panel, a marker on the anchor hex (a Fetch: on its pickup, then on the giver), and a lapse dialog.
 - Skill points with no ceiling on what is owned (a change to the main game, under "Changes to the main game"). Built.
 
 ### Not in the first version [D]
@@ -95,14 +95,16 @@ Built: `Quests.workOutOffer(poi)` makes one.
 
 | Field | Type | Notes |
 |---|---|---|
-| questId | id in QUEST_DEFS | cleanse, relieve, cull, deliver, courier. |
+| questId | id in QUEST_DEFS | cleanse, relieve, cull, deliver, courier, fetch. |
 | level | 0..QUEST_LEVEL_MAX | Sets reach, difficulty and the abandon cost. |
 | rewardLevel | int ≥ level | level + windfall boost; may pass QUEST_LEVEL_MAX. |
 | wording | int 0..WORDING_RANGE-1 | Which variant of the brief the offer reads as; drawn once. |
 | magicItem | bool | Whether a magic item comes with the rewards; rolled once, at the reward level's chance. |
-| anchor | {q, r} | The point the goal is measured from, or the dropoff. |
+| anchor | {q, r} | The point the goal is measured from, or the dropoff (a fetch quest: the giver's hex). |
 | anchorPoiId | poi id | The settlement at the anchor; read it with `world.poiById`. |
-| needsSetup | bool | False when identify found a target already on the map. |
+| needsSetup | bool | False when identify found a target already on the map. A fetch quest: whether its guard is above 0. |
+| pickups | {q, r}[] | Fetch template only: the marked hexes to go to. |
+| guard | number | Fetch template only: the share of the threat budget its guard is spawned to, drawn once from the def's guard shares. Never shown. |
 
 ### Quest (the active quest)
 
@@ -112,22 +114,24 @@ Built: `Quests.accept` makes it. An Offer plus:
 |---|---|---|
 | sourcePoiId | poi id | Where it was accepted; read it with `world.poiById`. |
 | timeoutTurn | int | |
+| taken | bool[] | Fetch template only: one flag per pickup, all false at accept. |
 
-No `progress`: all five goals are conditions on the world or on where the warrior is.
+The clear and haul goals are conditions on the world or on where the warrior is and keep no
+progress; a fetch quest's `taken` is the only progress a quest records.
 
 ### QuestDef (template data, `QUEST_DEFS`)
 
-Built for all five quests (`QUEST_DEFS`, `QUEST_TEMPLATES` and `questTemplate(id)`,
+Built for all six quests (`QUEST_DEFS`, `QUEST_TEMPLATES` and `questTemplate(id)`,
 which gives a quest's template and throws on an unknown id or template, in `quests.js`;
 their names, briefs, goal lines and the "tight" tag are the `quest_` entries of `text.js`).
 
 | Field | Notes |
 |---|---|
 | id | |
-| nameKey, briefKey, goalKey | Text keys in `text.js`. The brief takes `{anchor}` (the anchor settlement named: "this haven", "the village to the north-east") and carries 20 variants. The goal line takes `{base}` and what the template's `goalFacts` gives (Clear: `{n}` left; Haul: nothing). |
-| template | 'clear' \| 'haul'. Dispatches identify, setup and goal through `QUEST_TEMPLATES`. |
+| nameKey, briefKey, goalKey | Text keys in `text.js`. The brief takes `{anchor}` (the anchor settlement named: "this haven", "the village to the north-east") and carries 20 variants. The goal line takes `{base}` and what the template's `goalFacts` gives (Clear: `{n}` left; Haul: nothing; Fetch: `{n}` pickups left). The line shown is the template's `goalKey(quest)`: the def's goalKey, or for a fetch quest with every pickup taken its `params.returnKey`. A fetch brief's `{anchor}` is the giver. |
+| template | 'clear' \| 'haul' \| 'fetch'. Dispatches identify, setup and goal through `QUEST_TEMPLATES`. |
 | sources | POI types that may offer it. |
-| params | Clear: `filter` (an entry of `CLEAR_FILTERS`: `shattered`, `enemies`, `peakWildlife`), `radius`, `anchors` (POI types it may be anchored on). Haul: none. |
+| params | Clear: `filter` (an entry of `CLEAR_FILTERS`: `shattered`, `enemies`, `peakWildlife`), `radius`, `anchors` (POI types it may be anchored on). Haul: none. Fetch: `pickupCount(level)`, `guardShares`, `clearRadius` (a pickup is taken only with no enemy within it; 0 for Fetch), `returnKey` (the goal line once everything is taken), `takenKey` (the log line of a pickup taken). |
 | timeout | `{ travelFactor, base }`: the normal pair (TIMEOUT_TRAVEL_FACTOR, TIMEOUT_BASE), or Courier's tight pair (TIGHT_TRAVEL_FACTOR, TIGHT_BASE). |
 | goldFactor | Multiplies the reward gold. 1 for all but Courier (TIGHT_GOLD_FACTOR). |
 | tagKey | Text key of the tag beside the name, or null. Courier's reads "tight". |
@@ -173,7 +177,7 @@ take level 0 quests. A locked offer still in its slot when renown rises becomes 
 
 ### Quest catalogue [D]
 
-Built: all five rows.
+Built: all six rows.
 
 | Quest | Template | Offered by | Anchor | Filter and radius |
 |---|---|---|---|---|
@@ -182,6 +186,7 @@ Built: all five rows.
 | Cull | clear | village | a village in reach | wildlife of tier ≥ peak tier within CULL_RADIUS |
 | Deliver | haul | haven, village | another settlement in reach | (dropoff) |
 | Courier | haul, tight | haven, village | another settlement in reach | (dropoff) |
+| Fetch | fetch | haven, village | the giver | (one pickup hex between FETCH_MIN_REACH_SHARE × reach and reach of the giver; §4 "Fetch template") |
 
 "A settlement in reach" is a haven or village within `reach(level)` hexes of the source
 that the warrior can walk to from it,
@@ -203,7 +208,7 @@ random ──expires──▶ roll
 random ──panel opened at its source──▶ offer, or none if nothing can be offered
 offer  ──expires──▶ roll
 offer  ──accepted──▶ roll
-offer  ──withdrawn on accept (no target left, no room for one)──▶ roll
+offer  ──withdrawn on accept (no target left and no room for one, or a fetch pickup hex no longer usable)──▶ roll
 roll: state = chance(SLOT_RANDOM_CHANCE) ? random : none; new expiresTurn
 ```
 
@@ -291,8 +296,8 @@ level. The amounts shown are the boosted ones.
 *Serves:* G-4, "Defiance against entropy".
 
 Built: `QUEST_TEMPLATES.clear` in `quests.js`, with `identify(ctx, def, poi, level)`,
-`identifyAt(ctx, def, base, level)` (the same for one settlement and no other, which accept
-will use), `setup(ctx, quest)`, `goalMet(ctx, quest)` and `goalFacts(ctx, quest)` (`{ n }`,
+`identifyAt(ctx, def, offer)` (the same for a standing offer's own settlement and no other, which accept
+uses), `setup(ctx, quest)`, `goalMet(ctx, quest)` and `goalFacts(ctx, quest)` (`{ n }`,
 how many matches are left). Each def's `params.filter` is an entry of `CLEAR_FILTERS`
 (`shattered`, `enemies`, `peakWildlife`), which gives `matches`, `hasRoom` and `setup`.
 `Quests` calls it: `identify` from `workOutOffer`, `identifyAt` and `setup` from `accept`, `goalMet` from `checkQuest`.
@@ -361,11 +366,11 @@ A settlement is never removed, so a haul offer is never withdrawn.
 Built: `QUEST_TEMPLATES.haul` in `quests.js`. `identifyAt` always finds the dropoff;
 `goalFacts` gives nothing.
 
-### Fetch template [D, unbuilt]
+### Fetch template [D]
 
-*Serves:* G-3, "Windfall"; the gentle quest for a low-level warrior. Decided 2026-12-05.
+*Serves:* G-3, "Windfall"; the gentle quest for a low-level warrior.
 
-Three quests go out to one or more marked hexes and come back to the giver:
+Three quests go out to one or more marked hexes and come back to the giver. Fetch is built; Gather and Rescue are not:
 
 | Quest | Pickups | Guard share | Pickup needs | On the map |
 |---|---|---|---|---|
@@ -391,7 +396,7 @@ on entering a pickup hex not yet taken (checked with the goal):
 goalMet: every pickup taken and the warrior is on the giver's hex
 ```
 
-- The offer carries `pickups` and `guard`; the active quest adds `taken` (one flag per pickup). All saved, so the save shape changes.
+- The offer carries `pickups` and `guard`; the active quest adds `taken` (one flag per pickup). All saved.
 - The guard share is rolled once with the offer and never shown: not on the card, not in the journal. [D]
 - The stranded party cannot be harmed and enemies ignore it; the quest fails only by its timeout, the normal one. After it is taken the figure leaves the map and the party is simply with the warrior. [D]
 - Rewards are the level's normal ones, paid at the giver. [D]
@@ -399,7 +404,32 @@ goalMet: every pickup taken and the warrior is on the giver's hex
 - The card names the count for a Gather and gives distance and direction to the farthest pickup. The journal's goal line counts pickups left, then reads "return to" the giver; its distance and direction, and the marker, follow the nearest pickup not yet taken, then the giver. [P]
 - Identify runs again at accept: a pickup hex that is no longer usable withdraws the offer. [P]
 
-Numbers [T]: LOW_REACH 10 (reach at levels 0 and 1, in place of BASE_VISION, for every quest [D]); FETCH_MIN_REACH_SHARE 0.5; FETCH_GUARD_SHARES 0, 0.5, 1; RESCUE_GUARD_SHARES 0.5, 1; FETCH_GUARD_RADIUS 2; RESCUE_RADIUS 2; gatherCount(level) = GATHER_BASE (2) + floor(level / GATHER_LEVELS_PER_ITEM (2)).
+Numbers [T]: FETCH_MIN_REACH_SHARE, FETCH_GUARD_SHARES and FETCH_GUARD_RADIUS are in `config.js` and the §6 table. The Gather and Rescue ones are not in the code and come with their quests: RESCUE_GUARD_SHARES 0.5, 1; RESCUE_RADIUS 2; gatherCount(level) = GATHER_BASE (2) + floor(level / GATHER_LEVELS_PER_ITEM (2)).
+
+Built: `QUEST_TEMPLATES.fetch` and `QUEST_DEFS.fetch` in `quests.js`. The template reads everything that differs
+between its three quests from the def's params: `pickupCount(level)` (Fetch: 1), `guardShares` (FETCH_GUARD_SHARES),
+`clearRadius` (0: stepping on the hex is enough, since no enemy shares the warrior's hex), `returnKey` and `takenKey`.
+
+- `identify(ctx, def, poi, level)`: one search from the giver (`pathCosts`); a pickup hex is passable, holds no POI
+  and no prize (gold deposit, skill gem, magic item), has a walking route from the giver, and lies in the band above
+  (level 0 and 1: 5 to 10 hexes; unlimited reach: from 49.5 hexes out). It returns the giver as anchor, `pickups`,
+  `guard` and `needsSetup = guard > 0`.
+- `identifyAt(ctx, def, offer)`: every pickup of the offer must still be such a hex (the distance is not looked at
+  again), else null and accept withdraws the offer. Its result carries `taken`, all false, which is how accept adds
+  the flags to the quest.
+- `setup(ctx, quest)`: for each pickup, `spawnToThreat` with wildlife weights around the peak tier
+  (`spawnTierWeights`) on the free hexes within FETCH_GUARD_RADIUS of it, never a haven or village hex, to
+  threatBudget(level) × guard / pickups. The pickup hex itself may hold a guard. Accept calls it only when the guard is above 0.
+- `advance(ctx, quest)`: the warrior on a pickup hex not yet taken, with no enemy within the def's clear radius,
+  takes it; it returns one log line (`{ key: def.params.takenKey, vars }`) per pickup taken. `Quests.advance()`
+  calls it for the active quest, and `checkQuestGoal()` in index.js calls that before the goal check and writes the lines.
+- `goalMet`: every flag of `taken` set and the warrior on the anchor (the giver's) hex.
+- `goalKey` / `goalFacts`: the def's goal line with `{n}` pickups left, then the def's `returnKey` line with nothing to count.
+- `markHexes(quest)`: every pickup not yet taken, then the giver's hex alone. `rangeHexes(quest)`: the def's clear radius while a pickup is left, then 0.
+- `destinations(offer)`: the pickups; `tripLegs`: 2. The timeout and the card read these (§4 "Timeout", §7).
+
+The other two templates share the same five members for a quest about its anchor alone (`ANCHOR_ONLY` in
+`quests.js`: nothing to advance, the def's goal line, the anchor as the one marked hex and destination, one leg).
 
 ### Accept [D]
 
@@ -407,6 +437,7 @@ Numbers [T]: LOW_REACH 10 (reach at levels 0 and 1, in place of BASE_VISION, for
 legal: at the offer's source; no active quest; the slot is in state offer;
        offer.level ≤ max(0, renownLevel())
 found = identify again for this quest, level and anchor
+  fetch: a pickup hex no longer usable → withdraw the offer (slot rolled), say so, stop; else needsSetup = guard > 0
   target gone and setup has no room → withdraw the offer (slot rolled), say so, stop
   target gone, setup has room → needsSetup = true
   a target has appeared → needsSetup = false
@@ -423,16 +454,18 @@ fails (`why_quest_not_here`, `why_quest_active`, `why_quest_locked`, which takes
 `Quests.accept(poi, slot)` returns `{ accepted: true, quest, turns }` (turns: the timeout
 from now, measured after setup) or `{ accepted: false, why, offer }`, `why` being one of
 those keys or `why_quest_withdrawn`; it throws on a slot that is not the settlement's or
-not in state 'offer'. The target is identified again through the template's `identifyAt`
-on the anchor settlement. `acceptQuest(poi, slot)` in index.js calls it and writes the
+not in state 'offer'. The target is identified again through the template's `identifyAt(ctx, def, offer)`,
+on the offer's own anchor (and, for a fetch quest, its own pickups); what that returns is laid over the offer, so a template can add fields to the quest there (`taken`). `acceptQuest(poi, slot)` in index.js calls it and writes the
 accepted or the withdrawn log line; the panel's Accept button calls that, closes on an
 accepted quest, and on a refusal draws itself again with the refusal's line above the list.
 
 ### Timeout [D]
 
 ```
-travel  = ceil(pathCost(source → anchor) / PLAYER_MP)       # 0 at the source
+travel  = ceil(tripLegs × pathCost(source → farthest destination) / PLAYER_MP)       # 0 at the source
 timeout = def.timeout.travelFactor × travel + def.timeout.base
+  clear, haul: the one destination is the anchor, one leg
+  fetch:       the destinations are the pickups, two legs (out and back)
 ```
 `pathCost` is the warrior's own movement cost at the time, enemies ignored, over hexes the
 warrior can walk. A source and anchor with no walking route between them (water or
@@ -441,7 +474,7 @@ mountains crossed only by a skill) are not paired by identify. [P]
 Built: `questTimeout(ctx, quest, source)` in `quests.js`, and `questCtx.pathCosts(from)`
 in index.js (one `bfsHexes` search over the whole map with `playerMoveCost`: a map of hex
 key to path cost, 0 at the source, no entry where there is no route, in which case
-`questTimeout` throws). Both templates' identify take their settlements from
+`questTimeout` throws); the destinations and the legs are the template's `destinations(offer)` and `tripLegs`. The Clear and Haul templates' identify take their settlements from
 `settlementsInReach` in `quests.js`, which leaves out one with no route from the source
 (the source itself always has one), with one search per identify.
 `Quests.accept` calls `questTimeout`.
@@ -449,11 +482,13 @@ key to path cost, 0 at the source, no entry where there is no route, in which ca
 ### Checking the goal [D]
 
 ```
+advance():    if active: the template records what the warrior has just done (a fetch pickup taken)
 checkQuest(): if active and goalMet(active): complete
-called after every player action and on turn advance, before the timeout check
+both called, in that order, after every player action and on turn advance, before the timeout check
 ```
-Built: `Quests.checkQuest()` returns what `complete()` paid, or null. In index.js
-`checkQuestGoal()` calls it and writes the completed log line; every player action (move,
+Built: `Quests.advance()` returns the template's log lines (`[{ key, vars }]`, none with no quest or for a clear or haul quest), and
+`Quests.checkQuest()` returns what `complete()` paid, or null. In index.js
+`checkQuestGoal()` calls both, writes the lines of what was taken and the completed log line, and returns whether the quest changed, on which `playerAct` redraws; every player action (move,
 attack, skill) goes through `playerAct(action)`, which checks the goal once the action is
 done, and `advanceTurn` calls `expireSlots`, `checkQuestGoal`, then `checkQuestTimeout`.
 `checkQuestGoal()` reads the renown level before the check, so the reward dialog can tell a rise.
@@ -584,6 +619,9 @@ rules read are used so far.
 | TIMEOUT_TRAVEL_FACTOR / TIMEOUT_BASE | 10 / 50 | × travel / turns | |
 | TIGHT_TRAVEL_FACTOR / TIGHT_BASE | 2 / 5 | × travel / turns | Courier. |
 | TIGHT_GOLD_FACTOR | 1.5 | × gold | Courier. [P] |
+| FETCH_MIN_REACH_SHARE | 0.5 | of the reach | A pickup lies from this share of the reach out to the reach. |
+| FETCH_GUARD_SHARES | 0, 0.5, 1 | of the threat budget | One drawn uniformly per offer; never shown. |
+| FETCH_GUARD_RADIUS | 2 | hexes | Around a pickup, where its guard is spawned. |
 | GEM_SP_SPAN | 100 | SP | SP owned at which skill gems stop dropping. Built; config.js. |
 
 The curves worked out:
@@ -618,7 +656,7 @@ The curves worked out:
 ### What an offer card shows
 
 Name and level; the brief, with the anchor settlement named; distance and direction to the
-anchor ("At this haven", or the straight hex distance and one of eight compass points);
+anchor ("At this haven", or the straight hex distance and one of eight compass points), or for a fetch quest to its farthest pickup;
 the timeout in turns; the rewards at the reward level, ending "and a magic item" when the
 offer carries one; the renown an abandon would cost; "tight" beside a Courier's name; on a
 locked offer, the renown level it needs. Never the slot's expiration, never the item's
@@ -627,20 +665,21 @@ odds, never a windfall mark. The card and `complete()` read the same reward func
 Built: `questCardHtml(poi, offer, index)` in index.js. The brief is `sayVariant(def.briefKey, offer.wording, { anchor })`
 (text.js: the variant the caller names, the index wrapped to the entry's variant count), so a card reads the same each
 time it is drawn; its anchor is "this haven" or "the village to the north-east" (`settlementWhereText`, with
-`compassDirection` from the pixel angle between the two hexes). The timeout is `questTimeout` from the source, worked out when the card is drawn (before setup; accept measures again after setup, and that is the figure the quest keeps and the accepted log line gives), the rewards
+`compassDirection` from the pixel angle between the two hexes). The distance line is `questWhereText(poi, hex, anchorPoi)` for the farthest, by straight distance, of the template's `destinations(offer)`: the settlement's own line when that hex is the anchor, else `hexAwayText` ("7 hexes north-east"). A Fetch never shows its guard. The timeout is `questTimeout` from the source, worked out when the card is drawn (before setup; accept measures again after setup, and that is the figure the quest keeps and the accepted log line gives), the rewards
 `questRewards`, the abandon cost `questAbandonCost`. Accept is disabled when `whyNotAccept` gives a reason, and the card
 shows every reason that holds: a locked offer names the level it needs even while a quest is active. [P]
 
 ### What the journal shows
 
 With a quest: name, level and source; the goal with a live count (shattered hexes left,
-enemies left) or "deliver to" and the settlement; distance and direction from the warrior;
+enemies left, pickups left and then "return to" the giver) or "deliver to" and the settlement; distance and direction from the warrior
+(a fetch quest: to the nearest pickup not yet taken, then to the giver);
 turns left; the rewards waiting; Abandon with its cost. Always: renown points, renown
 level and the points the next level needs. With no quest it says so.
 
 Built: `updateQuestPanel()` in index.js (`activeQuestHtml(quest)` and `renownHtml()`). The source and the anchor are
-named from where the warrior stands ("From the haven to the north", `settlementWhereText`); the goal line is the def's
-`goalKey` filled with the anchor's name and the template's `goalFacts`; turns left is `timeoutTurn − turn`; the rewards
+named from where the warrior stands ("From the haven to the north", `settlementWhereText`); the goal line is the template's
+`goalKey(quest)` filled with the anchor's name and the template's `goalFacts`; the distance line is `questWhereText` to the nearest of the template's `markHexes(quest)`; turns left is `timeoutTurn − turn`; the rewards
 and the abandon cost are the offer card's lines (`questRewardsText`, `questAbandonCost`). The next level's line comes
 from `Quests.renownNextLevel()` (`{ level, points }`): at −1 it counts to level 0, and at the top level it is null and
 the line is left out. [P] The panel is redrawn with the others, so the count, the distance and the turns are live.
@@ -651,11 +690,11 @@ level's full cost; the abandoned log line gives the points actually lost, which 
 
 | Event | Shown |
 |---|---|
-| Quest marker | A ring on the anchor hex on the map and the world map while the quest is active, drawn from quest data. A Cleanse, Relieve or Cull gets, in place of the ring, a circle that takes in every hex within its radius of the anchor (`drawQuestMarks`, from the template's `rangeHexes`; a haul quest's is 0, so it keeps the ring). Built: `drawQuestMarker` in index.js (two concentric rings; its colour and sizes are the `QUEST_MARKER_` drawing constants beside it), called by `drawScene` and `renderWorldMap` whenever `quests.active` is set, under the tokens, whether the hex has been seen or not. It is drawn from the active quest alone, so it goes when the quest completes, is abandoned or lapses |
+| Quest marker | A ring on the map and the world map while the quest is active, drawn from quest data: one on each hex of the template's `markHexes(quest)`, which is the anchor for a clear or haul quest and, for a fetch quest, every pickup not yet taken and then the giver. A Cleanse, Relieve or Cull gets, in place of the ring, a circle that takes in every hex within its radius of the anchor (`drawQuestMarks`, from the template's `rangeHexes`; a haul quest's is 0, so it keeps the ring). Built: `drawQuestMarker` in index.js (two concentric rings; its colour and sizes are the `QUEST_MARKER_` drawing constants beside it), called by `drawScene` and `renderWorldMap` whenever `quests.active` is set, under the tokens, whether the hex has been seen or not. It is drawn from the active quest alone, so it goes when the quest completes, is abandoned or lapses |
 | Reward dialog | On completion: the gains, the renown, a level rise if any. Built: `questRewardNotice(reward, levelBefore)` in index.js: the quest's name and level, the gold, renown and SP paid, the magic item by name if one came, the renown points and level now, and a line for the new level when it is above the level before the goal check |
 | Lapse dialog | When the timeout passes: a line of prose (20 variants), the quest and the renown lost. Built: `questLapseNotice(lapse)` in index.js: `quest_lapse_prose`, then the quest's name and level and the points actually lost |
 | Withdrawn offer | A line in the offer panel, and a log line. Built |
-| Log lines | Accepted, completed, abandoned, lapsed, withdrawn. Built (the `log_quest_` entries of `text.js`, written by index.js) |
+| Log lines | Accepted, completed, abandoned, lapsed, withdrawn; a fetch pickup taken (`log_quest_fetch_taken`). Built (the `log_quest_` entries of `text.js`, written by index.js) |
 
 The reward and lapse dialogs are owed to the player: each opens as soon as it is the
 player phase with no dialog up, and comes back if another dialog opens over it. They are
@@ -686,9 +725,9 @@ renownLevel against the thresholds and the floor; the curve table above; the win
 distribution; the save round trip; identify, setup and goalMet of each quest against a
 generated world, the map unchanged by identify; the accept rules; completion paying the
 reward level's row; abandon and timeout costing the real level's renown, never past the
-floor; `renownNextLevel` at the floor, mid-scale and the top. `test/text.js` sweeps `quests.js` with the other game files, so the text keys `QUEST_DEFS` holds must exist and the `quest_` entries must be reachable;
+floor; `renownNextLevel` at the floor, mid-scale and the top; the Fetch template: a pickup hex drawn only where it may lie (the band, no POI, no prize, a walk from the giver), the guard shares, `identifyAt` on a pickup hex that is no longer usable, setup's guard around each pickup to its share of the budget and never on a settlement hex, the pickups taken by `advance` (and held back by a def's clear radius), the goal back at the giver, the goal lines, marked hexes and timeout, and a level 0 Fetch from a haven's offer through accept, the save, the walk out and back, to its pay. `test/text.js` sweeps `quests.js` with the other game files, so the text keys `QUEST_DEFS` holds must exist and the `quest_` entries must be reachable;
 it also checks `sayVariant` (the variant asked for, the index wrapped, the same fail-fast as `say`), that each brief has 20 distinct variants
-none of which opens a sentence with the anchor, and the offer card's anchor, "At this haven", reward and locked lines, the journal's source, turns-left, next-level, goal and abandon-confirm lines, and the reward and lapse dialogs' lines (the lapse prose's 20 distinct variants). The screen code of the offer panel, the journal, the marker and the quest notices (index.js) has no check.
+none of which opens a sentence with the anchor, and the offer card's anchor, "At this haven", reward and locked lines, the journal's source, turns-left, next-level, goal (a Fetch's two goal lines and its taken log line among them) and abandon-confirm lines, and the reward and lapse dialogs' lines (the lapse prose's 20 distinct variants). The screen code of the offer panel, the journal, the marker and the quest notices (index.js) has no check.
 
 ---
 

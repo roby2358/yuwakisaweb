@@ -1295,7 +1295,7 @@ The quest system's numbers (config.js, under "Quests") are listed in `docs/ONTOL
 | DRAG_THRESHOLD | 4 | px | index.js |
 | LOG_FADE_MS | 4500 | ms | index.js |
 | TURN_METRICS_CAP | 1000 | turns | index.js |
-| SAVE_VERSION | 10 | | index.js |
+| SAVE_VERSION | 11 | | index.js |
 | Victory.WEIGHTS | per counter | points | victory.js |
 
 ---
@@ -1306,7 +1306,7 @@ There is no formal command API. The de facto commands are the input handlers and
 buttons in `index.js`, which build `Action` objects (`actions.js`) with `actionCtx`.
 Commands return nothing; an illegal command is a no-op, sometimes with a log line. [P:
 formalized from the code] Every action the handlers build (move, move and attack, ranged
-attack, skill) is run by `playerAct(action)`, which checks the active quest's goal once the
+attack, skill) is run by `playerAct(action)`, which checks the active quest's progress and goal once the
 action is done (`docs/ONTOLOGY.md`, "Checking the goal").
 
 ### Commands

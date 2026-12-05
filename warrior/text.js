@@ -1156,6 +1156,32 @@ const TEXT = (() => {
             'Quick work for quick feet: an urgent parcel to {anchor}, and little time to carry it.',
         ),
         quest_goal_deliver: label('Deliver to {base}'),
+        // Fetch: the {anchor} of its brief is the giver ("this haven"), where the thing is brought back to.
+        quest_fetch: label('Fetch'),
+        quest_brief_fetch: narration(
+            'A woodcutter left his best axe at a marked spot out in the wild. Fetch it back to {anchor}.',
+            'The surveyor dropped her chain when the weather turned and has marked where. Bring it home to {anchor}.',
+            'A pack was cached beyond the fields in a hurry. Someone must fetch it back to {anchor}.',
+            'There is a strongbox buried at a place the steward has marked. Dig it up and carry it to {anchor}.',
+            'A herb the healer needs grows in one spot only, and she has marked it. Pick it and return to {anchor}.',
+            'The old shrine-keeper left a bell out there when he fled. He would like it back at {anchor}.',
+            'A cart broke down past the last fence and its one good crate is still in it. Fetch the crate to {anchor}.',
+            'The family silver was buried at a marked stone in the bad years. The family is at {anchor} now and wants it home.',
+            'A trapper\'s line was left set when he took ill. Collect what is there and bring it to {anchor}.',
+            'The mapmaker lost a satchel of charts on her last walk out and has marked where. Bring it back to {anchor}.',
+            'A plain errand, by the look of it: go to the marked place, pick up what is there, come back to {anchor}.',
+            'The seed corn was hidden away and never brought in. Fetch it to {anchor} before planting.',
+            'A lantern of the old make hangs at a waystone not far off. The folk of {anchor} want it for their gate.',
+            'The smith\'s apprentice dropped a bundle of good iron on the way in. It is needed at {anchor}.',
+            'Out at the marked place there is a cask nobody has gone back for. Bring it in to {anchor}.',
+            'A traveller left a letter under a cairn for his kin. They are waiting for it at {anchor}.',
+            'The well-rope, of all things, was left at the far spring. Fetch it home to {anchor}.',
+            'A keepsake lies where a child dropped it running. It would mean a great deal to see it back at {anchor}.',
+            'The beekeeper\'s swarm settled in a hollow she has marked. Take the skep out and bring the bees back to {anchor}.',
+            'Something was left behind, and the one who left it will pay to have it back. Go out to the mark and return to {anchor}.',
+        ),
+        quest_goal_fetch: label('Take what waits at the marked place: {n} left, then return to {base}'),
+        quest_goal_fetch_return: label('Return to {base}'),
         // The offer panel and its cards (index.js). A brief's {anchor} is one of the two quest_anchor_ lines.
         title_quests: label('{symbol} Quests'),
         quest_none_on_offer: label('Nothing is on offer here.'),
@@ -1217,6 +1243,7 @@ const TEXT = (() => {
         log_quest_abandoned: log('Quest abandoned: {quest}. -{renown} renown.'),
         log_quest_lapsed: log('Quest lapsed: {quest}. -{renown} renown.'),
         log_quest_withdrawn: log('Offer withdrawn: {quest}. Nothing is left to do there.'),
+        log_quest_fetch_taken: log('You take what you were sent for. Now to carry it back.'),
     };
 })();
 

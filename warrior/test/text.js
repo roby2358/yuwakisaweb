@@ -49,7 +49,7 @@ assert.equal(say('log_xp', { n: 5 }), '+5 XP');
 // and fails fast as say() does.
 const FLAVOR_VARIANTS = 20;
 const briefKeys = Object.keys(TEXT).filter(k => k.startsWith('quest_brief_'));
-assert.equal(briefKeys.length, 5, 'a brief for each of the five quests');
+assert.equal(briefKeys.length, 6, 'a brief for each of the six quests');
 for (const key of briefKeys) {
     const variants = TEXT[key].variants;
     assert.equal(variants.length, FLAVOR_VARIANTS, key + ': ' + variants.length + ' variants');
@@ -89,6 +89,11 @@ assert.equal(say('journal_turns_left', { turns: 12 }), 'Turns left: 12');
 assert.equal(say('journal_next_level', { level: 0, points: 1 }), '1 more to level 0');
 assert.equal(say('quest_goal_relieve', { base: 'this village', n: 3 }), 'Clear the enemies around this village: 3 left');
 assert.equal(say('quest_abandon_confirm', { quest: 'Cull', renown: 4 }), 'Abandon Cull? It costs 4 renown.');
+// A Fetch: the goal line counts the pickups left, then reads "return to" the giver; a pickup taken has a log line.
+assert.equal(say('quest_fetch', {}), 'Fetch');
+assert.equal(say('quest_goal_fetch', { base: 'the village to the south', n: 1 }), 'Take what waits at the marked place: 1 left, then return to the village to the south');
+assert.equal(say('quest_goal_fetch_return', { base: 'this haven' }), 'Return to this haven');
+assert.equal(say('log_quest_fetch_taken', {}), 'You take what you were sent for. Now to carry it back.');
 
 assert.throws(() => textVarsFrom('no_such_key', {}), /no entry/);
 assert.equal(JSON.stringify(textVarsFrom('spec_chain', { chainCount: 3, damage: 9 })), '{"chainCount":3}');

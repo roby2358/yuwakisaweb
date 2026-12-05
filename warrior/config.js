@@ -460,6 +460,9 @@ const TIMEOUT_BASE = 50;
 const TIGHT_TRAVEL_FACTOR = 2;       // Courier
 const TIGHT_BASE = 5;
 const TIGHT_GOLD_FACTOR = 1.5;
+const FETCH_MIN_REACH_SHARE = 0.5;   // a pickup lies from this share of the reach out to the reach
+const FETCH_GUARD_SHARES = [0, 0.5, 1];   // of the threat budget; one is drawn per offer, never shown
+const FETCH_GUARD_RADIUS = 2;        // hexes around a pickup its guard is spawned in
 
 // ---- Equipment ----
 const EQUIP_SLOT = { WEAPON: 'weapon', ARMOR: 'armor', ARTIFACT: 'artifact' };
