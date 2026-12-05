@@ -15,7 +15,7 @@ const g = load(scripts.slice(0, scripts.indexOf('game_engine.js') + 1),
     ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors', 'Rando', 'SKILLS', 'hexDistance', 'ALL_EQUIPMENT', 'MagicItems', 'SKILL_MAX_RANK']);
 
 // ---- a stub ui that records what the rules asked the display to do ----
-const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: [], skillChoices: [], sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0, skillRefreshes: 0 };
+const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], rewards: [], skillChoices: [], sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0, skillRefreshes: 0 };
 const sound = new Proxy({}, { get: (_, name) => () => seen.sounds.push(name) });
 const ui = {
     log: (msg, cls) => seen.log.push([msg, cls]),
@@ -25,7 +25,6 @@ const ui = {
     showDialog: title => seen.dialogs.push(title),
     levelUp: sp => seen.levelUps.push(sp),
     endGame: won => seen.ended.push(won),
-    trySpawnSkillGem: () => { seen.gems++; },
     showSettlementReward: (poi, gold) => { seen.rewards.push({ poi, gold }); },
     showOnceDialog: () => {},
     openPoi: poi => seen.pois.push(poi),
@@ -70,6 +69,9 @@ assert.equal(engine.enemyDefense(drudge, def), 0);
 drudge.defReduction = 0;
 assert.ok(engine.enemyEffectiveMaxHp(drudge) >= drudge.maxHp);
 
+const realBool = g.Rando.bool;
+const gemHexes = () => [...state.world.hexes.values()].filter(h => h.skillGem);
+
 // Damage to an enemy: always at least 1, logged, floated, and a kill pays out.
 const before = { gold: state.player.gold, dealt: state.victory.damageDealt, defeated: state.victory.enemiesDefeated, xp: state.player.xp };
 const hit = engine.dealDamageToEnemy(drudge, 1, 'Test', { ignoreDefense: true });
@@ -78,13 +80,43 @@ assert.equal(state.victory.damageDealt, before.dealt + hit.dealt);
 assert.equal(seen.floats.at(-1)[1], 'enemy');
 assert.equal(seen.flashes.length, 1);
 const victim = spawnNear(g.ENEMY_TYPE.DRUDGE);
+const gemsBefore = gemHexes().length;
+g.Rando.bool = () => true;
 const killed = engine.dealDamageToEnemy(victim, 10000, 'Test', { ignoreDefense: true });
+g.Rando.bool = realBool;
 assert.equal(killed.killed, true);
 assert.equal(state.em.enemies.includes(victim), false);
 assert.equal(state.victory.enemiesDefeated, before.defeated + 1);
 assert.ok(state.player.gold > before.gold, 'a kill pays gold');
 assert.ok(state.player.xp > before.xp || state.player.level > 1, 'a kill pays XP');
-assert.ok(seen.gems >= 1, 'a kill offers the skill gem drop');
+assert.equal(gemHexes().length, gemsBefore + 1, 'a kill can drop a skill gem');
+
+// The gem chance: a hump over SP owned, none at the span, never on the kill hex or under the player.
+state.player.sp = 0;
+assert.equal(engine.skillGemDropChance(), 0);
+state.player.sp = 50;
+assert.ok(Math.abs(engine.skillGemDropChance() - 0.25) < 1e-9, 'the midpoint is the peak');
+state.player.sp = 25;
+assert.ok(engine.skillGemDropChance() < 0.25 && engine.skillGemDropChance() > 0);
+state.player.sp = 100;
+assert.equal(engine.skillGemDropChance(), 0);
+state.player.sp = 500;
+assert.equal(engine.skillGemDropChance(), 0, 'stays zero past the span');
+state.player.sp = 50;
+for (const h of gemHexes()) h.skillGem = false;
+g.Rando.bool = () => false;
+engine.trySpawnSkillGem(state.player.q + 2, state.player.r);
+assert.equal(gemHexes().length, 0, 'a missed roll drops nothing');
+g.Rando.bool = () => true;
+const killSpot = { q: state.player.q + 2, r: state.player.r };
+engine.trySpawnSkillGem(killSpot.q, killSpot.r);
+g.Rando.bool = realBool;
+const [gem] = gemHexes();
+assert.equal(gemHexes().length, 1);
+assert.equal(g.hexDistance(killSpot.q, killSpot.r, gem.q, gem.r), 1, 'it lands adjacent when it can');
+assert.ok(!(gem.q === state.player.q && gem.r === state.player.r) && !(gem.q === killSpot.q && gem.r === killSpot.r));
+assert.ok(seen.log.at(-1)[0].includes('skill gem glints'), 'the gem glints');
+gem.skillGem = false;
 
 // A level-up: full vitals, stat points, a Skill Point, and the dialog asked for.
 const level = state.player.level, statPoints = state.player.statPoints;
@@ -228,7 +260,6 @@ assert.equal(state.player.hp, 1 + Math.floor(state.player.maxHP() * 0.5));
 assert.equal(state.player.aether, Math.floor(state.player.maxAether() * 0.5));
 assert.equal(state.player.mp, 0);
 const village = state.world.pois.find(p => p.type === g.POI.VILLAGE);
-const realBool = g.Rando.bool;
 g.Rando.bool = () => true;
 engine.visitVillage(village);
 g.Rando.bool = realBool;

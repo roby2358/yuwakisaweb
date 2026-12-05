@@ -77,8 +77,6 @@ const POI_COLORS = {
 const SKILL_SAFE_RADIUS = 2;         // non-combat skills need no enemy this close
 
 // Huts, villages, shops, loot
-const GEM_DROP_RADIUS = 5;
-const GEM_SP_SPAN = 100;             // SP owned at which skill gems stop dropping
 
 const mainSheet = new SpriteSheet('sprites.png', 48, 51);
 const guardianSheet = new SpriteSheet('sprites_guardians.png', 1024 / 5, 412 / 2);
@@ -266,7 +264,6 @@ const engineUi = {
     showDialog: (...a) => showDialog(...a),
     levelUp: (spGained) => setTimeout(() => new LevelUpDialog(dialogCtx, spGained).open(), 300),
     endGame: (won) => endGame(won),
-    trySpawnSkillGem: (q, r) => trySpawnSkillGem(q, r),
     showSettlementReward: (poi, reward) => new SettlementRewardDialog(dialogCtx, poi, reward).open(),
     showOnceDialog: (...a) => showOnceDialog(...a),
     openPoi: (poi) => openPoiDialog(poi),
@@ -1791,36 +1788,6 @@ function showOnceDialog(key, title, bodyHtml, buttons) {
 }
 
 
-
-// Gem-drop chance as a Beta(2,2) hump over SP owned (sp / GEM_SP_SPAN): low up
-// front, peaking at the midpoint, tapering to zero at GEM_SP_SPAN and staying
-// there. 4·t·(1-t) is the unit-height Beta(2,2) shape; GEM_DROP_PEAK_CHANCE
-// scales its midpoint height.
-const GEM_DROP_PEAK_CHANCE = 0.25;
-function skillGemDropChance() {
-    if (state.player.sp >= GEM_SP_SPAN) return 0;
-    const t = state.player.sp / GEM_SP_SPAN;
-    return GEM_DROP_PEAK_CHANCE * 4 * t * (1 - t);
-}
-
-// On a kill, roll skillGemDropChance() to drop a skill gem on a passable hex near
-// the fallen enemy — never on the kill hex, under the player, an existing gem, or
-// a POI. Prefer adjacent; widen out to GEM_DROP_RADIUS only when nothing closer is free.
-function trySpawnSkillGem(q, r) {
-    if (!Rando.bool(skillGemDropChance())) return;
-    const valid = hexesInRange(q, r, GEM_DROP_RADIUS).filter(n => {
-        const h = state.world.getHex(n.q, n.r);
-        return h && state.world.isPassable(h) && !h.poi && !h.skillGem
-            && !(n.q === state.player.q && n.r === state.player.r)
-            && !(n.q === q && n.r === r);
-    });
-    if (valid.length === 0) return;
-    const scored = valid.map(n => ({ n, dist: hexDistance(q, r, n.q, n.r) }));
-    const nearest = Math.min(...scored.map(s => s.dist));
-    const spot = Rando.choice(scored.filter(s => s.dist === nearest)).n;
-    state.world.getHex(spot.q, spot.r).skillGem = true;
-    hud.log(say('log_gem_glints', {}), 'log-info');
-}
 
 
 

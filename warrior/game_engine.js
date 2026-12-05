@@ -10,7 +10,7 @@
 //   showDialog(title, body, buttons)
 //   levelUp(spGained)            the level-up dialog
 //   endGame(won)                 the end screen
-//   trySpawnSkillGem(q, r), showSettlementReward(poi, gold)
+//   showSettlementReward(poi, gold)
 //   showOnceDialog(key, title, body, buttons), openPoi(poi), showBreachLoot(loot)
 //   showSkillChoice(skills)      the Skill Seek dialog: pick one of these skills
 //   refreshHud(), refreshPanels(), render()
@@ -48,6 +48,9 @@ const SHOP_NEW_ITEM_CHANCE = 0.03;
 const RUIN_LOOT_GOLD = [5, 20];
 const BREACH_LOOT_GOLD = [50, 100];
 const SKILL_SEEK_OFFERS = 3;
+const GEM_DROP_RADIUS = 5;
+const GEM_SP_SPAN = 100;             // SP owned at which skill gems stop dropping
+const GEM_DROP_PEAK_CHANCE = 0.25;
 const SETTLEMENT_REWARD_RADIUS = 3;
 const RUIN_CLEAR_RADIUS = 2;
 const RUIN_MIGHT_PER_LEVEL = 10;
@@ -311,7 +314,7 @@ class GameEngine {
         }
 
         // Skill gem drop: likelier the further SP sits below its ceiling.
-        this.ui.trySpawnSkillGem(enemy.q, enemy.r);
+        this.trySpawnSkillGem(enemy.q, enemy.r);
 
         // Settlement bounty: felling a monster or ruins-guardian near a haven/village rewards the player
         if (def.behavior === 'monster' || def.behavior === 'ruins-guardian') {
@@ -975,6 +978,39 @@ class GameEngine {
     // The Train dialog's Done button: the visit spends the turn's MP.
     finishTraining() {
         this.state.player.mp = 0;
+    }
+
+    // ---- Skill gems ----
+
+    // Gem-drop chance as a Beta(2,2) hump over SP owned (sp / GEM_SP_SPAN): low up
+    // front, peaking at the midpoint, tapering to zero at GEM_SP_SPAN and staying
+    // there. 4·t·(1-t) is the unit-height Beta(2,2) shape; GEM_DROP_PEAK_CHANCE
+    // scales its midpoint height.
+    skillGemDropChance() {
+        const { sp } = this.state.player;
+        if (sp >= GEM_SP_SPAN) return 0;
+        const t = sp / GEM_SP_SPAN;
+        return GEM_DROP_PEAK_CHANCE * 4 * t * (1 - t);
+    }
+
+    // On a kill, roll skillGemDropChance() to drop a skill gem on a passable hex near
+    // the fallen enemy — never on the kill hex, under the player, an existing gem, or
+    // a POI. Prefer adjacent; widen out to GEM_DROP_RADIUS only when nothing closer is free.
+    trySpawnSkillGem(q, r) {
+        const { world, player } = this.state;
+        if (!Rando.bool(this.skillGemDropChance())) return;
+        const valid = hexesInRange(q, r, GEM_DROP_RADIUS).filter(n => {
+            const h = world.getHex(n.q, n.r);
+            return h && world.isPassable(h) && !h.poi && !h.skillGem
+                && !(n.q === player.q && n.r === player.r)
+                && !(n.q === q && n.r === r);
+        });
+        if (valid.length === 0) return;
+        const scored = valid.map(n => ({ n, dist: hexDistance(q, r, n.q, n.r) }));
+        const nearest = Math.min(...scored.map(s => s.dist));
+        const spot = Rando.choice(scored.filter(s => s.dist === nearest)).n;
+        world.getHex(spot.q, spot.r).skillGem = true;
+        this.ui.log(say('log_gem_glints', {}), 'log-info');
     }
 
     // ---- The Wise Man's hut (HutDialog in dialog.js) ----

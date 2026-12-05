@@ -586,7 +586,7 @@ Built (the skill point rules; the main `ONTOLOGY.md` states them too, and `node 
 - `Player.gainSP` adds without a ceiling. MAX_SP is the limit on points applied to skills: `freeSP()` = min(sp, MAX_SP) − `appliedSP()`, the SP cost of the active skills.
 - The player carries no limit of its own: `sp` is the only skill point field, saved as it is, and MAX_SP is read directly.
 - `grantConsolation` always gives +1 SP.
-- Skill gem drop chance (`skillGemDropChance`): t = sp / GEM_SP_SPAN, and no drop once sp ≥ GEM_SP_SPAN.
+- Skill gem drop chance (`GameEngine.skillGemDropChance`): t = sp / GEM_SP_SPAN, and no drop once sp ≥ GEM_SP_SPAN.
 - The Character panel and the Train dialog show points applied out of MAX_SP, and points owned; Train also shows free SP.
 
 Built (the shared routines quest setup calls, described under the Clear template; chaos shattering and the ruin search behave as they did):
@@ -654,7 +654,7 @@ rules read are used so far.
 | RESCUE_RADIUS | 2 | hexes | Around a stranded party: it comes only when no enemy stands this near. |
 | GATHER_BASE | 2 | pickups | A level 0 Gather's count. |
 | GATHER_LEVELS_PER_ITEM | 2 | quest levels | One more pickup per this many levels: 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7 over levels 0 to 10. |
-| GEM_SP_SPAN | 100 | SP | SP owned at which skill gems stop dropping. Built; index.js. |
+| GEM_SP_SPAN | 100 | SP | SP owned at which skill gems stop dropping. Built; game_engine.js. |
 
 The curves worked out:
 

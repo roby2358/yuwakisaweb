@@ -789,7 +789,7 @@ if Unraveler and any chaos unit exists: replace a random chaos unit with a new U
    (noSpawn, Maw guardianId = it); give xp; dialog; stop
 victory counters; gold += rand(KILL_GOLD) + def.gold
 chaos: ae += 1; heal_on_kill; gainXP(def.xp + Σsoul_harvest)
-opportunist: OPPORTUNIST_CHANCE for extra gold; trySpawnSkillGem
+opportunist: OPPORTUNIST_CHANCE for extra gold; GameEngine.trySpawnSkillGem
 monster or ruins-guardian: offerSettlementReward(kill hex)
 crawler or guardian: CHAOS_DROP_MUNDANE mundane items + CHAOS_DROP_MAGIC_CHANCE magic item
 if a breach/Maw names this enemy as guardian: guardianDefeated = true
@@ -1226,9 +1226,9 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | HUT_GIFT_CHANCE / HUT_REROLL_CHANCE | 0.02 / 0.02 | per hut per turn | game_engine.js; used in GameEngine.visitHut |
 | HUT_REST_HP_FRACTION / HUT_REST_AE_FRACTION | 0.25 / 0.5 | of max (hp floored, min 1; ae rounded up) | game_engine.js; used in GameEngine.restAtHut |
 | SKILL_SEEK_OFFERS | 3 | skills | game_engine.js; used in GameEngine.skillSeekInsight |
-| GEM_DROP_PEAK_CHANCE | 0.25 | | index.js |
-| GEM_DROP_RADIUS | 5 | hexes | index.js; used in index.trySpawnSkillGem |
-| GEM_SP_SPAN | 100 | SP | index.js; used in index.skillGemDropChance (SP owned at which skill gems stop dropping; the chance peaks at half of it) |
+| GEM_DROP_PEAK_CHANCE | 0.25 | | game_engine.js |
+| GEM_DROP_RADIUS | 5 | hexes | game_engine.js; used in GameEngine.trySpawnSkillGem |
+| GEM_SP_SPAN | 100 | SP | game_engine.js; used in GameEngine.skillGemDropChance (SP owned at which skill gems stop dropping; the chance peaks at half of it) |
 | SELL_PRICE_RATIO | 0.4 | | game_engine.js |
 | SHOP_NEW_ITEM_CHANCE | 0.03 | per shop open | game_engine.js; used in GameEngine.rollShopStock |
 | MAGIC_DAMAGE / MAGIC_RANGE / MAGIC_DEFENSE | 2-6 / 3-5 / 2-6 | | magic_items.js; used in MagicItems |
