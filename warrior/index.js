@@ -152,19 +152,6 @@ function recordTurnTime() {
     }
 }
 
-function turnTimeStats(arr) {
-    if (arr.length === 0) return null;
-    const sorted = [...arr].sort((a, b) => a - b);
-    const sum = sorted.reduce((a, b) => a + b, 0);
-    const pct = p => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
-    return {
-        n: sorted.length,
-        avg: sum / sorted.length,
-        p10: pct(0.10), p25: pct(0.25), p50: pct(0.50),
-        p75: pct(0.75), p90: pct(0.90),
-    };
-}
-
 // Dependency bundle for action classes (actions.js). Live game state is exposed
 // via getters so that loadGame()/initGame() reassignments of player/world/em/
 // victory don't strand stale references inside the actions.
@@ -274,9 +261,25 @@ const engineUi = {
     render: () => render(),
     checkQuests: () => { questViews.checkGoal(); questViews.checkTimeout(); },
     turnEnding: () => { recordTurnTime(); deselectPlayer(); },
-    refreshSkills: () => { hud.updateSkillBar(); updateSkillsPanel(); },
+    refreshSkills: () => { hud.updateSkillBar(); skillsPanel.update(); },
 };
 const engine = new GameEngine(state, engineUi);
+
+// What panels.js reaches of the rest (see its header).
+const panelCtx = {
+    state,
+    engine,
+    hud,
+    isPlayerTurn: () => isPlayerTurn(),
+    checkSkillUsage: (skill) => checkSkillUsage(skill),
+    activateSkill: (skillId) => activateSkill(skillId),
+    render: () => render(),
+    turnTimes: { all: turnTimesAll, nonPoi: turnTimesNonPoi },
+};
+const skillSummaries = new SkillSummaries(panelCtx);
+const charPanel = new CharPanel(panelCtx);
+const skillsPanel = new SkillsPanel(panelCtx, skillSummaries);
+const inventoryPanel = new InventoryPanel(panelCtx);
 
 // What dialog.js reaches of the display and the other dialogs.
 const dialogCtx = {
@@ -287,12 +290,12 @@ const dialogCtx = {
     showOffers: (poi) => questViews.showOffers(poi, ''),
     showDialog: (...a) => showDialog(...a),
     formatLootHtml: (introHtml, loot) => formatLootHtml(introHtml, loot),
-    skillBlurbHtml: (skill) => skillBlurbHtml(skill),
+    skillBlurbHtml: (skill) => skillSummaries.blurbHtml(skill),
     dialogBody: () => document.getElementById('dialog-body'),
     closeDialog: () => closeDialog(),
     widenDialog: () => document.getElementById('dialog-box').classList.add('dialog-wide'),
-    skillSummaryHtml: (skillId) => skillSummaryHtml(skillId),
-    rankInsignia: (rank) => rankInsignia(rank),
+    skillSummaryHtml: (skillId) => skillSummaries.html(skillId),
+    rankInsignia: (rank) => SkillSummaries.rankInsignia(rank),
     hud,
     poiSymbol: (type) => POI_SYMBOLS[type],
     settlementTitle: (type) => say(SETTLEMENTS[type].titleKey, { symbol: POI_SYMBOLS[type] }),
@@ -1558,181 +1561,9 @@ function enemyColor(type) {
 // HUD & PANELS
 // ================================================================
 
-function updateCharPanel() {
-    const panel = document.getElementById('char-stats');
-    let html = '';
-    if (state.player.statPoints > 0) html += `<div style="color:#ffc107;margin-bottom:8px">${say('char_points', { n: state.player.statPoints })}</div>`;
-    for (const s of STAT_NAMES) {
-        html += `<div class="stat-row"><span>${say('stat_line', { stat: say('stat_' + s, {}), n: state.player.stats[s] })}</span>`;
-        if (state.player.statPoints > 0) {
-            html += `<button class="plus-btn" data-stat="${s}">+</button>`;
-        }
-        html += '</div>';
-    }
-    html += `<div class="stat-row"><span>${say('char_sp', { sp: state.player.sp, applied: state.player.appliedSP(), max: MAX_SP })}</span></div>`;
-
-    // Derived
-    const derived = document.getElementById('char-derived');
-    const wep = state.player.weapon();
-    derived.innerHTML = `<div class="derived-section">
-        <div>${say('char_attack', { wpn: wep ? wep.damage : 0, stat: weaponIsRanged(wep) ? state.player.stats.reflex : state.player.stats.might })}</div>
-        <div>${say('char_defense', { n: engine.playerDefense() })}</div>
-        <div>${say('char_dodge', { n: state.player.dodge() })}</div>
-        <div>${say('char_vision', { n: state.player.vision() })}</div>
-        <div>${say('char_mp', { n: state.player.maxMP() })}</div>
-    </div>`;
-
-    // Equipment
-    const equip = document.getElementById('char-equipment');
-    let ehtml = '<div class="equip-section">';
-    for (const slot of [EQUIP_SLOT.WEAPON, EQUIP_SLOT.ARMOR, EQUIP_SLOT.ARTIFACT]) {
-        const id = state.player.equipment[slot];
-        const item = id ? ALL_EQUIPMENT[id] : null;
-        ehtml += `<div class="equip-item"><span style="color:#888">${slot}:</span> <span class="${item ? hud.itemRarityClass(item) : 'rar-poor'}">${item ? item.name : say('char_empty_slot', {})}</span></div>`;
-    }
-    ehtml += '</div>';
-    equip.innerHTML = ehtml;
-
-    // Turn timing metrics (rolling, last 1000 turns)
-    const metrics = document.getElementById('char-metrics');
-    const fmt = v => v == null ? '–' : say('metric_ms', { ms: Math.round(v) });
-    const row = (label, s) => s
-        ? `<div style="margin-top:6px;color:#888;font-size:11px">${say('metric_row', { label, n: s.n })}</div>
-           <div style="font-size:11px">${say('metric_stats', { avg: fmt(s.avg), p10: fmt(s.p10), p25: fmt(s.p25), p50: fmt(s.p50), p75: fmt(s.p75), p90: fmt(s.p90) })}</div>`
-        : `<div style="margin-top:6px;color:#888;font-size:11px">${label}</div><div style="font-size:11px;color:#555">${say('metric_no_data', {})}</div>`;
-    metrics.innerHTML = `<div class="derived-section" style="margin-top:10px"><div style="color:#888;font-size:11px;margin-bottom:2px">${say('metric_title', {})}</div>${row(say('metric_all_turns', {}), turnTimeStats(turnTimesAll))}${row(say('metric_outside_poi', {}), turnTimeStats(turnTimesNonPoi))}</div>`;
-
-    // Stat point buttons
-    Hud.fill(panel, html, [['.plus-btn', btn => {
-        engine.spendStatPoint(btn.dataset.stat);
-        hud.updateSkillBar();
-        render();
-    }]]);
-}
-
-
-
-
-
-function updateSkillsPanel() {
-    const list = document.getElementById('skills-list');
-    let html = '';
-    // Show equipped slots
-    html += `<div style="color:#888;margin-bottom:4px;font-size:11px">${say('skills_equipped', {})}</div>`;
-    for (let i = 0; i < SKILL_SLOTS; i++) {
-        const skillId = state.player.skills[i];
-        if (skillId) {
-            const skill = SKILLS[skillId];
-            html += `<div class="skill-entry" style="cursor:pointer;border-left:2px solid #7c4dff;padding-left:6px" data-unequip="${i}">
-                <div><span class="s-name">${skill.name}</span> <span class="s-cost">(${skillCostLabel(skill, state.player)})</span> <span style="color:#555">[${i + 1}]</span></div>
-                <div class="s-desc">${skill.desc}</div>
-                ${powerLine(skillId)}
-            </div>`;
-        } else {
-            html += `<div class="skill-entry"><span style="color:#555">${say('skills_empty_slot', { n: i + 1 })}</span></div>`;
-        }
-    }
-    // Show learned, trained (active), but not equipped
-    const equipped = new Set(state.player.skills.filter(Boolean));
-    const byName = (a, b) => SKILLS[a].name.localeCompare(SKILLS[b].name);
-    const learnedUnequipped = [...state.player.learnedSkills].filter(id => !equipped.has(id));
-    const unequipped = learnedUnequipped.filter(id => state.player.activeSkills.has(id)).sort(byName);
-    const latent = learnedUnequipped.filter(id => !state.player.activeSkills.has(id)).sort(byName);
-    const canInvokeFromPanel = isPlayerTurn();
-    if (unequipped.length > 0) {
-        html += `<div style="color:#888;margin-top:8px;margin-bottom:4px;font-size:11px">${say('skills_learned', {})}</div>`;
-        for (const skillId of unequipped) {
-            const skill = SKILLS[skillId];
-            const isUsable = canInvokeFromPanel
-                && skill.panelInvoke
-                && state.player.aether >= effectiveAetherCost(state.player, skill)
-                && !checkSkillUsage(skill);
-            const nameStyle = isUsable ? 'cursor:pointer;color:#b388ff;border:1px solid #7c4dff;border-radius:3px;padding:1px 6px;background:rgba(124,77,255,0.15)' : '';
-            const dim = 'opacity:0.7';
-            html += `<div class="skill-entry" style="cursor:pointer" data-equip="${skillId}">
-                <div><span class="s-name" ${isUsable ? `data-use="${skillId}" style="${nameStyle}"` : `style="${dim}"`}>${skill.name}</span> <span class="s-cost" style="${dim}">(${skillCostLabel(skill, state.player)})</span></div>
-                <div class="s-desc" style="${dim}">${skill.desc}</div>
-                ${powerLine(skillId, dim)}
-            </div>`;
-        }
-    }
-    // Latent skills: learned but not trained — grayed and unavailable
-    if (latent.length > 0) {
-        html += `<div style="color:#888;margin-top:8px;margin-bottom:4px;font-size:11px">${say('skills_latent', {})}</div>`;
-        for (const skillId of latent) {
-            const skill = SKILLS[skillId];
-            html += `<div class="skill-entry" style="opacity:0.4">
-                <div><span class="s-name">${skill.name}</span> <span class="s-cost">(${skillCostLabel(skill, state.player)})</span></div>
-                <div class="s-desc">${skill.desc}</div>
-                ${powerLine(skillId)}
-            </div>`;
-        }
-    }
-    Hud.fill(list, html, [
-        ['[data-unequip]', el => {
-            state.player.skills[parseInt(el.dataset.unequip)] = null;
-            updateSkillsPanel();
-            hud.updateSkillBar();
-        }],
-        ['[data-equip]', (el, e) => {
-            if (e.target.closest('[data-use]')) return; // don't equip when clicking Use
-            const emptySlot = state.player.skills.indexOf(null);
-            // No opening: swap into the last slot
-            state.player.skills[emptySlot >= 0 ? emptySlot : SKILL_SLOTS - 1] = el.dataset.equip;
-            updateSkillsPanel();
-            hud.updateSkillBar();
-        }],
-        // direct invoke from the panel
-        ['[data-use]', (el, e) => {
-            e.stopPropagation();
-            activateSkill(el.dataset.use);
-        }],
-    ]);
-}
-
-function updateInvPanel() {
-    const disabled = isPlayerTurn() ? '' : ' disabled';
-    document.getElementById('inv-gold').innerHTML = `<div style="color:#ffc107;margin-bottom:8px">${say('inv_gold', { gold: state.player.gold })}</div>`;
-    const list = document.getElementById('inv-list');
-    let html = '';
-
-    // Show equipped items first
-    for (const slot of [EQUIP_SLOT.WEAPON, EQUIP_SLOT.ARMOR, EQUIP_SLOT.ARTIFACT]) {
-        const id = state.player.equipment[slot];
-        if (!id) continue;
-        const item = ALL_EQUIPMENT[id];
-        if (!item) continue;
-        html += `<div class="inv-item equipped">
-            ${hud.itemSummaryHtml(item, false)}
-            <button data-action="unequip" data-id="${id}" data-slot="${slot}"${disabled}>${say('btn_unequip', {})}</button>
-        </div>`;
-    }
-
-    // Inventory items
-    for (const id of state.player.inventory) {
-        const item = ALL_EQUIPMENT[id];
-        if (!item) continue;
-        const slot = item.slot;
-        html += `<div class="inv-item">
-            ${hud.itemSummaryHtml(item, true)}
-            <button data-action="equip" data-id="${id}" data-slot="${slot}"${disabled}>${say('btn_equip', {})}</button>
-        </div>`;
-    }
-
-    if (!html) html = `<div style="color:#555">${say('inv_no_items', {})}</div>`;
-    Hud.fill(list, html, [['button', btn => {
-        if (!isPlayerTurn()) return;
-        const { action, id, slot } = btn.dataset;
-        if (action === 'equip') engine.equipFromInventory(id);
-        else if (action === 'unequip') engine.unequip(slot);
-        render();
-    }]]);
-}
-
-// Side panels: each registers the function that refreshes its contents.
-hud.addPanel('char-panel', updateCharPanel);
-hud.addPanel('skills-panel', updateSkillsPanel);
-hud.addPanel('inv-panel', updateInvPanel);
+hud.addPanel('char-panel', () => charPanel.update());
+hud.addPanel('skills-panel', () => skillsPanel.update());
+hud.addPanel('inv-panel', () => inventoryPanel.update());
 hud.addPanel('quest-panel', () => questViews.updatePanel());
 
 // ================================================================
@@ -1800,114 +1631,6 @@ function showOnceDialog(key, title, bodyHtml, buttons) {
 
 
 
-// ---- Skill summaries (shared by the Skills overlay and the Train panel) ----
-// One model, so the two panels can't drift apart from each other or from the
-// real formulas. The score, the expected output of a SINGLE hit on ONE target,
-// comes from the skill's SKILL_FORMULAS entry in actions.js, the same function
-// its execute*() calls. Each SKILL_POWER entry is only the terse factors text
-// for the rank-resolved skill `e`: AoE radius, multi-hit, chains and riders
-// are shown there, never folded into the score.
-const SKILL_POWER = {
-    // Flat: base damage + a stat.
-    cosmic_bolt:     e => say('pow_cosmic_bolt', { base: e.baseDamage }),
-    shockwave:       e => say('pow_shockwave', { base: e.baseDamage, range: e.range }),
-    piercing_shot:   e => say('pow_piercing_shot', { base: e.baseDamage }),
-    breach_pulse:    e => say('pow_breach_pulse', { base: e.baseDamage, range: e.range }),
-    chain_lightning: e => say('pow_chain_lightning', { base: e.baseDamage, n: e.hitCount }),
-    meteor:          e => say('pow_meteor', { base: e.baseDamage, radius: e.effectStrength }),
-    starfall:        e => say('pow_starfall', { base: e.baseDamage, range: e.range }),
-    void_salvo:      e => say('pow_void_salvo', { base: e.baseDamage, n: e.hitCount }),
-    ricochet:        e => say('pow_ricochet', { base: e.baseDamage, n: e.hitCount }),
-    lifedrain_blast: e => say('pow_lifedrain_blast', { base: e.baseDamage, range: e.range, n: e.hpPerHit }),
-    aether_blast:    e => say('pow_aether_blast', { base: e.baseDamage, range: e.range, n: e.aetherPerHit }),
-    havens_light:    e => say('pow_havens_light', { base: e.baseDamage, range: e.range }),
-    // Weapon-scaling melee.
-    void_strike:     e => say('pow_void_strike', { mult: (e.effectStrength / 5).toFixed(1) }),
-    siphon_strike:   e => say('pow_siphon_strike', { mult: (e.effectStrength / 10).toFixed(1) }),
-    execute:         e => say('pow_execute', { mult: (e.effectStrength / 10).toFixed(1) }),
-    dimensional_rend:e => say('pow_dimensional_rend', { mult: (e.effectStrength / 5).toFixed(1), hp: rendHpCost(e) }),
-    sweep:           e => say('pow_sweep', { n: e.hitCount }),
-    stun_blow:       e => say('pow_stun_blow', { n: e.effectStrength }),
-    immolate:        e => say('pow_immolate', { n: e.effectStrength }),
-    sundering_blow:  e => say('pow_sundering_blow', { n: e.effectStrength }),
-    // Heal.
-    mending_light:   e => say('pow_mending_light', { n: e.effectStrength }),
-    // No score. Untiered, but range scales with character level (see executeRestore).
-    restore:         () => say('stat_range', { n: RESTORE_BASE_RANGE + Math.floor(state.player.level / RESTORE_LEVELS_PER_RANGE) }),
-};
-
-// Per-skill rendering of the effectStrength axis for utility skills that aren't
-// in SKILL_POWER (no damage/heal score). effectStrength means something different
-// per skill, so the trickiness is centralized here keyed by skill id.
-const EFFECT_STRENGTH_DISPLAY = {
-    sprint:           es => say('es_sprint', { n: es }),
-    dodge:            es => say('es_dodge', { n: es }),
-    warp_shield:      es => say('es_warp_shield', { n: es * 10 }),
-    reflect:          es => say('es_reflect', { n: es * 10 }),
-    channel:          es => say('es_channel', { n: es }),
-    aether_tap:       es => say('es_aether_tap', { n: es }),
-    skill_seek:       es => say('es_skill_seek', { n: es }),
-    sanctuary:        es => say('es_sanctuary', { n: es }),
-    loot:             es => say('es_loot', { mult: (es / 10).toFixed(1) }),
-};
-
-// Unified summary of a skill at its current rank with current stats: an optional
-// power score (expected damage/heal of one hit on one target) plus a terse list
-// of the factors that drive it. null for untiered ("just do it") skills.
-function skillSummary(skillId) {
-    const def = SKILLS[skillId];
-    const eff = effectiveSkill(def, state.player.rankOf(skillId));
-    const factorsText = SKILL_POWER[skillId];
-    if (factorsText) {
-        const formula = SKILL_FORMULAS[skillId];
-        const score = formula ? formula(eff, state.player.stats, matchedWeaponDamage(state.player, eff)) : null;
-        return { score, factors: factorsText(eff) };
-    }
-    if (!def.tiers) return null;
-    const factors = def.scales.map(axis => {
-        if (axis === 'baseDamage') return say('stat_damage', { n: eff.baseDamage });
-        if (axis === 'range') return say('stat_range', { n: eff.range });
-        if (axis === 'hitCount') return say('pow_hits', { n: eff.hitCount });
-        return EFFECT_STRENGTH_DISPLAY[skillId] ? EFFECT_STRENGTH_DISPLAY[skillId](eff.effectStrength) : '';
-    }).filter(Boolean).join(' · ');
-    return { score: null, factors };
-}
-
-// A skill introduced in a dialog (sage, scroll): what it does, then its cost as a
-// quiet footnote.
-function skillBlurbHtml(skill) {
-    return `<p class="s-desc">${skill.desc}</p><p class="s-cost">(${skillCostLabel(skill, state.player)})</p>`;
-}
-
-// The summary as a one-line HTML fragment, shared by both panels. Empty string
-// for untiered skills (their prose desc carries everything).
-function skillSummaryHtml(skillId) {
-    const sum = skillSummary(skillId);
-    if (!sum || !sum.factors) return '';
-    // Weapon class, marked at the end of the line: bow for ranged-weapon skills,
-    // dagger for melee-weapon skills, comet for "direct" skills that fire from
-    // nothing (no weapon leveraged), whatever stat they scale with.
-    const glyph = { ranged: ' 🏹', melee: ' 🗡️', direct: ' ☄️' }[SKILLS[skillId].weaponClass] || '';
-    const score = sum.score != null ? `<span class="s-pow">⚔ ${sum.score}</span> ` : '';
-    return `${score}<span class="s-fac">${sum.factors}</span>${glyph}`;
-}
-
-// Skills-overlay row: the shared summary as a styled line, or nothing for
-// untiered skills. `dim` carries the row's dimming style, if any.
-function powerLine(skillId, dim = '') {
-    const html = skillSummaryHtml(skillId);
-    return html ? `<div class="s-power" style="${dim}">${html}</div>` : '';
-}
-
-// A skill's rank as an insignia, not a number: 1–2 small stars, a single big
-// star at 3, a big star flanked by flower punctuation at 4, and a big star
-// flanked by floral hearts at 5 (left one mirrored).
-function rankInsignia(rank) {
-    if (rank >= SKILL_MAX_RANK) return '<span class="rank-fl rank-fl-l">❧</span><span class="rank-lg">★</span><span class="rank-fl">❧</span>';
-    if (rank === 4) return '<span class="rank-fl">⁕</span><span class="rank-lg">★</span><span class="rank-fl">⁕</span>';
-    if (rank === 3) return '<span class="rank-lg">★</span>';
-    return `<span class="rank-sm">${'★'.repeat(Math.max(1, rank))}</span>`;
-}
 
 // ================================================================
 // GAME OVER
@@ -1997,7 +1720,7 @@ function handleClick(e) {
             }
             render();
             hud.updateSkillBar();
-            updateSkillsPanel();
+            skillsPanel.update();
             checkEndTurn();
             return;
         }
@@ -2181,7 +1904,7 @@ function activateSkill(skillId) {
         else if (selected) computeReachable();
         render();
         hud.updateSkillBar();
-        updateSkillsPanel();
+        skillsPanel.update();
         checkEndTurn();
         return;
     }

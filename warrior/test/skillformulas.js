@@ -1,7 +1,7 @@
 // test/skillformulas.js — SKILL_FORMULAS (actions.js) is the one damage/heal
 // formula per skill, shared by the execute*() handlers and the skill previews.
 // Checks that every formula belongs to a real skill with a handler, gives a
-// whole number at every rank, and that index.js's SKILL_POWER (the previews'
+// whole number at every rank, and that panels.js's SKILL_POWER (the previews'
 // factors text) covers the same skills, plus scoreless Restore, and takes only the
 // skill (no stats or weapon to compute a score from). Run: node test/skillformulas.js
 'use strict';
@@ -29,15 +29,15 @@ for (const [id, formula] of Object.entries(SKILL_FORMULAS)) {
     }
 }
 
-// index.js needs a DOM, so read SKILL_POWER's keys from its source.
-const indexSrc = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+// SKILL_POWER's keys, read from panels.js's source.
+const indexSrc = fs.readFileSync(path.join(__dirname, '..', 'panels.js'), 'utf8');
 const table = indexSrc.match(/^const SKILL_POWER = \{\n([\s\S]*?)^\};/m);
-assert.ok(table, 'SKILL_POWER table not found in index.js');
+assert.ok(table, 'SKILL_POWER table not found in panels.js');
 const powerKeys = [...table[1].matchAll(/^\s+(\w+)\s*:/gm)].map(m => m[1]);
 const SCORELESS = ['restore'];
 assert.deepEqual(powerKeys.filter(id => !SCORELESS.includes(id)).sort(), Object.keys(SKILL_FORMULAS).sort());
 for (const id of SCORELESS) assert.ok(powerKeys.includes(id) && !SKILL_FORMULAS[id], id + ' should have factors text and no formula');
 const entries = table[1].split('\n').filter(line => /^\s+\w+\s*:/.test(line));
-for (const line of entries) assert.match(line, /:\s*(e|\(\)) => say\(/, 'SKILL_POWER entry is more than factors text: ' + line.trim());
+for (const line of entries) assert.match(line, /:\s*(e|\(e, player\)) => say\(/, 'SKILL_POWER entry is more than factors text: ' + line.trim());
 
 console.log('skillformulas ok: ' + powerKeys.length + ' previews, ' + Object.keys(SKILL_FORMULAS).length + ' formulas');

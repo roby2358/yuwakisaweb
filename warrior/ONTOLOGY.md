@@ -1353,7 +1353,7 @@ action is done (`docs/ONTOLOGY.md`, "Checking the goal").
 | getSkillTargets(id) | Set hexKey | Per SKILL_TARGET kind. Ranged-skill enemy targets must be visible and in LOS, through the same check as weapon shots (`visibleRangedTargets`) [D]. Ranged-AoE, Phase Step and the skip skills pick visible hexes; melee kinds pick adjacent enemies. |
 | checkSkillUsage(skill) | null or reason text | Drives skill-bar dimming and blocks activation. |
 | effectiveAetherCost, effectiveSkillMpCost, skillCostLabel | numbers / label | Same functions as execution. |
-| SKILL_POWER / powerLine / skillSummary | expected single-hit score, factors text | The score comes from the skill's `SKILL_FORMULAS` entry in actions.js, the function its handler also calls. SKILL_POWER holds only the factors text (area, hit count, riders); Restore has factors text and no score. |
+| SKILL_POWER / SkillSummaries.line / SkillSummaries.summary (panels.js) | expected single-hit score, factors text | The score comes from the skill's `SKILL_FORMULAS` entry in actions.js, the function its handler also calls. SKILL_POWER holds only the factors text (area, hit count, riders); Restore has factors text and no score. |
 | threat overlay (Ground Weeps) | Map hexKey → threat | Σ enemyMeleeAttack × (4 − d)/3 for enemies within 3. |
 | `Hud.compareToEquippedHtml`, `Hud.itemStatLine`, itemSpecialText | item comparison text | Inventory and shops. |
 | Character panel derived | attack, defense, dodge, vision, MP | Calls the Player methods. |
