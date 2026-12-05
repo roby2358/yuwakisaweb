@@ -99,24 +99,6 @@ const QUEST_CURVES = {
     },
 };
 
-// The quest levels a warrior of renown level R is offered: R and one either
-// side, clamped to 0..QUEST_LEVEL_MAX, duplicates dropped, ascending.
-function offerLevels(R) {
-    const clamped = [R - 1, R, R + 1].map(level => Math.max(0, Math.min(QUEST_LEVEL_MAX, level)));
-    return [...new Set(clamped)];
-}
-
-// An offer of this level can be accepted at renown level R. The level above is
-// shown but locked, and a warrior at -1 can still take level 0.
-function offerAcceptable(level, R) {
-    return level <= Math.max(0, R);
-}
-
-// What a windfall adds to an offer's reward level: usually 0.
-function windfallBoost() {
-    return Rando.weighted(WINDFALL_BOOSTS);
-}
-
 // ---- Quest data and template dispatch (docs/ONTOLOGY.md §1 "QuestDef") ----
 // QUEST_DEFS: id -> { id, nameKey, briefKey, goalKey, template, sources, params,
 //   timeout: { travelFactor, base }, goldFactor, tagKey, countKey }
@@ -578,12 +560,61 @@ function questAbandonCost(offer) {
     return QUEST_CURVES.rewardRenown(offer.level);
 }
 
+// ---- The generator (docs/ONTOLOGY.md §4 "Working out an offer", "Windfall") ----
+// Makes the offers: which quest levels a warrior is offered, which of them can be
+// taken, and one offer for a settlement. It reads the world through gctx and
+// changes nothing on the map.
+class QuestGenerator {
+    constructor(gctx) {
+        this.gctx = gctx;
+    }
+
+    // The quest levels a warrior of renown level R is offered: R and one either
+    // side, clamped to 0..QUEST_LEVEL_MAX, duplicates dropped, ascending.
+    static offerLevels(R) {
+        const clamped = [R - 1, R, R + 1].map(level => Math.max(0, Math.min(QUEST_LEVEL_MAX, level)));
+        return [...new Set(clamped)];
+    }
+
+    // An offer of this level can be accepted at renown level R. The level above is
+    // shown but locked, and a warrior at -1 can still take level 0.
+    static offerAcceptable(level, R) {
+        return level <= Math.max(0, R);
+    }
+
+    // What a windfall adds to an offer's reward level: usually 0.
+    static windfallBoost() {
+        return Rando.weighted(WINDFALL_BOOSTS);
+    }
+
+    // One offer for the settlement `poi`, at a level drawn from `levels`: the
+    // first quest, in random order, that the settlement may offer, that
+    // identifies a target, and that no standing offer (`standing`, the offers
+    // the settlement already holds) has on the same anchor. Null when there is
+    // none. The reward level, the wording and whether a magic item comes with it
+    // are rolled here, once, and kept.
+    workOutOffer(poi, levels, standing) {
+        const level = Rando.choice(levels);
+        const defs = Object.values(QUEST_DEFS).filter(def => def.sources.includes(poi.type));
+        for (const def of Rando.shuffle(defs)) {
+            const found = questTemplate(def.id).identify(this.gctx, def, poi, level);
+            if (!found) continue;
+            if (standing.some(o => o.questId === def.id && o.anchorPoiId === found.anchorPoiId)) continue;
+            const rewardLevel = level + QuestGenerator.windfallBoost();
+            return { questId: def.id, level, rewardLevel, wording: Rando.int(0, WORDING_RANGE - 1),
+                magicItem: Rando.bool(QUEST_CURVES.rewardItemChance(rewardLevel)), ...found };
+        }
+        return null;
+    }
+}
+
 // The refusal accept() gives when an offer's target is gone and none can be set up.
 const WHY_QUEST_WITHDRAWN = 'why_quest_withdrawn';
 
 class Quests {
     constructor(gctx) {
         this.gctx = gctx;
+        this.generator = new QuestGenerator(gctx);
         this.renown = 0;
         this.slots = new Map();   // poi id -> Slot[] ({ state, expiresTurn, offer? })
         this.active = null;       // the one accepted Quest
@@ -650,8 +681,8 @@ class Quests {
         this.renown = Math.max(RENOWN_FLOOR, this.renown + points);
     }
 
-    offerLevels() { return offerLevels(this.renownLevel()); }
-    canAccept(level) { return offerAcceptable(level, this.renownLevel()); }
+    offerLevels() { return QuestGenerator.offerLevels(this.renownLevel()); }
+    canAccept(level) { return QuestGenerator.offerAcceptable(level, this.renownLevel()); }
 
     // The warrior is on the POI's hex.
     isAt(poi) { return warriorOn(this.gctx, poi); }
@@ -665,31 +696,12 @@ class Quests {
         if (!this.isAt(poi)) throw new Error('offers are read only at the settlement');
         const slots = this.slotsAt(poi);
         for (const slot of slots.filter(s => s.state === SLOT_STATE.RANDOM)) {
-            const offer = this.workOutOffer(poi);
+            const standing = slots.filter(s => s.state === SLOT_STATE.OFFER).map(s => s.offer);
+            const offer = this.generator.workOutOffer(poi, this.offerLevels(), standing);
             this.enterSlotState(slot, offer ? SLOT_STATE.OFFER : SLOT_STATE.NONE);
             if (offer) slot.offer = offer;
         }
         return slots.filter(s => s.state === SLOT_STATE.OFFER);
-    }
-
-    // One offer for this settlement, at a level drawn from those the warrior is
-    // offered: the first quest, in random order, that the settlement may offer,
-    // that identifies a target, and that no standing offer here already has on
-    // the same anchor. Null when there is none. The reward level, the wording
-    // and whether a magic item comes with it are rolled here, once, and kept.
-    workOutOffer(poi) {
-        const level = Rando.choice(this.offerLevels());
-        const standing = this.slotsAt(poi).filter(s => s.state === SLOT_STATE.OFFER).map(s => s.offer);
-        const defs = Object.values(QUEST_DEFS).filter(def => def.sources.includes(poi.type));
-        for (const def of Rando.shuffle(defs)) {
-            const found = questTemplate(def.id).identify(this.gctx, def, poi, level);
-            if (!found) continue;
-            if (standing.some(o => o.questId === def.id && o.anchorPoiId === found.anchorPoiId)) continue;
-            const rewardLevel = level + windfallBoost();
-            return { questId: def.id, level, rewardLevel, wording: Rando.int(0, WORDING_RANGE - 1),
-                magicItem: Rando.bool(QUEST_CURVES.rewardItemChance(rewardLevel)), ...found };
-        }
-        return null;
     }
 
     // ---- Accept (docs/ONTOLOGY.md §4 "Accept") ----

@@ -44,7 +44,7 @@ const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m =>
 const at = scripts.indexOf('quests.js');
 assert.ok(at > scripts.indexOf('enemies.js') && at < scripts.indexOf('index.js'),
     'quests.js must be listed after enemies.js and before index.js');
-const { Quests, QUEST_CURVES, offerLevels, offerAcceptable, windfallBoost, WINDFALL_BOOSTS, QUEST_LEVEL_MAX, RENOWN_FLOOR,
+const { Quests, QuestGenerator, QUEST_CURVES, WINDFALL_BOOSTS, QUEST_LEVEL_MAX, RENOWN_FLOOR,
     SLOTS_BY_POI, SLOT_STATE, SLOT_RANDOM_CHANCE, OFFER_TURNS, RANDOM_TURNS, NONE_TURNS, GameWorld, POI, NUM_CREATURE_TIERS,
     QUEST_DEFS, QUEST_TEMPLATES, CLEAR_FILTERS, questTemplate, EnemyManager, SkillAction, TERRAIN, ENEMY_TYPE, TEXT, say,
     CHAOS_SPAWN_POOL, SHATTER_RADIUS, UNSHATTERED_VERSION, UNDISTRESSED_VERSION, DISTRESSED_VERSION,
@@ -52,7 +52,7 @@ const { Quests, QUEST_CURVES, offerLevels, offerAcceptable, windfallBoost, WINDF
     questTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors, TIGHT_TRAVEL_FACTOR, TIGHT_BASE, TIGHT_GOLD_FACTOR,
     questRewards, questAbandonCost, Player, ALL_EQUIPMENT, WORDING_RANGE, LOW_REACH,
     FETCH_MIN_REACH_SHARE, FETCH_GUARD_SHARES, FETCH_GUARD_RADIUS, GATHER_BASE, GATHER_LEVELS_PER_ITEM, RESCUE_GUARD_SHARES, RESCUE_RADIUS } =
-    load(scripts.slice(0, at + 1), ['Quests', 'QUEST_CURVES', 'offerLevels', 'offerAcceptable', 'windfallBoost', 'WINDFALL_BOOSTS',
+    load(scripts.slice(0, at + 1), ['Quests', 'QuestGenerator', 'QUEST_CURVES', 'WINDFALL_BOOSTS',
         'QUEST_LEVEL_MAX', 'RENOWN_FLOOR', 'SLOTS_BY_POI', 'SLOT_STATE', 'SLOT_RANDOM_CHANCE', 'OFFER_TURNS', 'RANDOM_TURNS', 'NONE_TURNS',
         'GameWorld', 'POI', 'NUM_CREATURE_TIERS',
         'QUEST_DEFS', 'QUEST_TEMPLATES', 'CLEAR_FILTERS', 'questTemplate', 'EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE', 'TEXT', 'say',
@@ -167,8 +167,8 @@ const OFFERS = [
     [10, [9, 10], [9, 10]],
 ];
 for (const [R, levels, acceptable] of OFFERS) {
-    assert.deepEqual(plain(offerLevels(R)), levels, 'offerLevels(' + R + ')');
-    assert.deepEqual(levels.filter(level => offerAcceptable(level, R)), acceptable, 'acceptable at ' + R);
+    assert.deepEqual(plain(QuestGenerator.offerLevels(R)), levels, 'offerLevels(' + R + ')');
+    assert.deepEqual(levels.filter(level => QuestGenerator.offerAcceptable(level, R)), acceptable, 'acceptable at ' + R);
 }
 
 // ---- The curve table (docs/ONTOLOGY.md §6) ----
@@ -246,7 +246,7 @@ assert.equal(WINDFALL_BOOSTS.reduce((sum, w) => sum + w.weight, 0), 100, 'windfa
 const DRAWS = 200000;
 const drawn = Object.fromEntries(Object.keys(WINDFALL_SHARE).map(boost => [boost, 0]));
 for (let i = 0; i < DRAWS; i++) {
-    const boost = windfallBoost();
+    const boost = QuestGenerator.windfallBoost();
     assert.ok(boost in WINDFALL_SHARE, 'windfall boost ' + boost);
     drawn[boost]++;
 }

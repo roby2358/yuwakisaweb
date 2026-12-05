@@ -91,7 +91,7 @@ Built (the states are `SLOT_STATE` in `quests.js`); `Quests.offersAt(poi)` puts 
 
 ### Offer
 
-Built: `Quests.workOutOffer(poi)` makes one.
+Built: `QuestGenerator.workOutOffer(poi, levels, standing)` makes one.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -163,7 +163,7 @@ their names, briefs, goal lines and the "tight" tag are the `quest_` entries of 
 
 ### Levels [D]
 
-Built: `offerLevels(R)` and `offerAcceptable(level, R)` in `quests.js`.
+Built: `QuestGenerator.offerLevels(R)` and `QuestGenerator.offerAcceptable(level, R)` in `quests.js`.
 
 Quest level and renown level are one scale, 0 to QUEST_LEVEL_MAX. Renown level can also
 read −1.
@@ -272,7 +272,7 @@ Opening the panel, Done and Accept cost no MP. [P] Built.
 
 ### Working out an offer [D]
 
-Built: `Quests.workOutOffer(poi)`, null for nothing.
+Built: `QuestGenerator.workOutOffer(poi, levels, standing)`, null for nothing.
 
 ```
 workOutOffer(poi):
@@ -289,7 +289,7 @@ workOutOffer(poi):
 
 ### Windfall [D]
 
-*Serves:* "Windfall". Built: `windfallBoost()`, called by `workOutOffer`.
+*Serves:* "Windfall". Built: `QuestGenerator.windfallBoost()`, called by `workOutOffer`.
 ```
 windfallBoost(): one weighted draw from WINDFALL_BOOSTS, whose +0 entry carries the rest of the weight
 ```
@@ -305,7 +305,7 @@ Built: `QUEST_TEMPLATES.clear` in `quests.js`, with `identify(gctx, def, poi, le
 uses), `setup(gctx, quest)`, `goalMet(gctx, quest)` and `goalFacts(gctx, quest)` (`{ n }`,
 how many matches are left). Each def's `params.filter` is an entry of `CLEAR_FILTERS`
 (`shattered`, `enemies`, `peakWildlife`), which gives `matches`, `hasRoom` and `setup`.
-`Quests` calls it: `identify` from `workOutOffer`, `identifyAt` and `setup` from `accept`, `goalMet` from `checkQuest`.
+`Quests` calls it: `identify` from `QuestGenerator.workOutOffer`, `identifyAt` and `setup` from `accept`, `goalMet` from `checkQuest`.
 ```
 matches(def, anchor) = the things within def.radius of the anchor that pass def.filter
   cleanse: hexes whose terrain is a shattered one
