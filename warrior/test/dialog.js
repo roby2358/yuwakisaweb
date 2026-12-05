@@ -10,7 +10,7 @@ const { load } = require('./load.js');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-const { HavenDialog, VillageDialog, HutDialog, RuinDialog, LevelUpDialog, STAT_NAMES, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'RuinDialog', 'LevelUpDialog', 'STAT_NAMES', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
+const { HavenDialog, VillageDialog, HutDialog, RuinDialog, LevelUpDialog, ShopDialog, ALL_EQUIPMENT, STAT_NAMES, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'RuinDialog', 'LevelUpDialog', 'ShopDialog', 'ALL_EQUIPMENT', 'STAT_NAMES', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
 
 const calls = [];
 const record = name => (...args) => { calls.push([name, ...args]); };
@@ -22,6 +22,31 @@ const engine = { visitHaven: record('visitHaven'), restAtHaven: record('restAtHa
 const fakePlayer = { level: 4, statPoints: 2, stats: { might: 3, reflex: 3, warding: 2, vigor: 3 } };
 engine.state = { player: fakePlayer };
 engine.spendStatPoint = stat => { calls.push(['spendStatPoint', stat]); if (fakePlayer.statPoints <= 0) return false; fakePlayer.stats[stat]++; fakePlayer.statPoints--; return true; };
+let liveBody = false;
+// A dialog body made from the html a dialog drew: it finds elements by the data attribute a
+// selector names, gives each its dataset, and keeps what the dialog sets on the scroll and info panes.
+const htmlBody = html => {
+    const scroll = { scrollTop: 0 }, info = { innerHTML: '' }, clicks = [];
+    const camel = name => name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+    return {
+        scroll, info, clicks,
+        querySelectorAll: selector => {
+            const attr = selector.match(/\[data-([\w-]+)\]/)[1];
+            const tag = selector.startsWith('button') ? 'button' : 'div';
+            const found = [];
+            for (const m of html.matchAll(new RegExp('<' + tag + '([^>]*)>', 'g'))) {
+                if (!m[1].includes(' data-' + attr) && !m[1].includes('data-' + attr + '=')) continue;
+                if (tag === 'div' && !m[1].includes('shop-item')) continue;
+                const dataset = {};
+                for (const a of m[1].matchAll(/data-([\w-]+)(?:="([^"]*)")?/g)) dataset[camel(a[1])] = a[2] ?? '';
+                const el = { dataset, addEventListener: (ev, fn) => { clicks.push({ dataset, fn }); } };
+                found.push(el);
+            }
+            return found;
+        },
+        querySelector: selector => selector === '.shop-scroll' ? scroll : info,
+    };
+};
 let outcome = null;
 // A dialog body that finds the + buttons and the numbers by what the dialog's html names.
 const fakeBody = () => {
@@ -40,7 +65,7 @@ const dctx = {
     showTrainDialog: record('showTrainDialog'),
     showOffers: record('showOffers'),
     settlementTitle: type => 'title of ' + type,
-    showDialog: (title, body, buttons) => { opened = { title, body, buttons }; },
+    showDialog: (title, bodyHtml, buttons) => { opened = { title, body: bodyHtml, buttons }; if (liveBody) body = htmlBody(bodyHtml); },
     formatLootHtml: (intro, loot) => intro + '[loot ' + loot.goldFound + 'g]',
     skillBlurbHtml: skill => '[blurb of ' + skill.name + ']',
     poiSymbol: type => '<' + type + '>',
@@ -151,4 +176,67 @@ assert.equal(body.text['#alloc-vigor'], 4, 'a click with no points left changes 
 new LevelUpDialog(dctx, 0).open();
 assert.ok(!opened.body.includes(say('log_skill_point', { n: 0 })), 'Renew grants no Skill Points: no line');
 
-console.log('dialog ok: the haven, village, hut, ruin and level-up dialogs, their buttons and what each calls');
+// A shop: what each smith lists, the buttons that call the engine, and a redraw after each that keeps the scroll place.
+const [wares, boots] = Object.keys(ALL_EQUIPMENT).filter(id => !ALL_EQUIPMENT[id].magical && ALL_EQUIPMENT[id].slot);
+engine.rollShopStock = poi => calls.push(['rollShopStock', poi]);
+engine.shopItemsFor = () => [{ id: wares, name: ALL_EQUIPMENT[wares].name, price: 10 }];
+engine.shopSkillsFor = kind => kind === 'magic' ? [{ id: 'aether_tap', name: 'Aether Tap', desc: 'taps', shopPrice: 50 }] : [];
+engine.sellableFor = () => [boots];
+engine.smithBuysAllAtOnce = kind => kind === 'weapon';
+engine.sellPrice = () => 4;
+for (const m of ['buyItem', 'buySkill', 'sellItem', 'sellAllItems', 'equipFromInventory', 'finishShopping']) engine[m] = record(m);
+fakePlayer.gold = 12;
+engine.state.player = fakePlayer;
+dctx.hud = { itemRarityClass: () => 'rar', compareToEquippedHtml: () => '', itemStatLine: () => 'stats', shopItemDetailHtml: item => '[detail ' + item.name + ']' };
+liveBody = true;
+const haven2 = { id: 30, type: 'haven', q: 1, r: 1, shopItems: [] };
+const pressShop = (selector, index) => { body.clicks[index].fn(); };
+const drawn = () => opened.body;
+
+calls.length = 0;
+new ShopDialog(dctx, haven2, 'weapon').open();
+assert.deepEqual(calls.shift(), ['rollShopStock', haven2]);
+assert.ok(opened.title.includes('<haven>'), 'the shop title carries the symbol');
+assert.ok(drawn().includes('data-id="' + wares + '"') && drawn().includes('data-sell-all') && drawn().includes('data-sell="' + boots + '"') && drawn().includes('data-shop-equip="' + boots + '"'));
+assert.ok(!drawn().includes('data-buy-skill'), 'the Weaponsmith teaches nothing');
+assert.deepEqual(labels(opened.buttons), [say('btn_done', {})]);
+press(opened.buttons, say('btn_done', {}));
+assert.deepEqual(calls.pop(), ['finishShopping']);
+
+// each action calls the engine and redraws; the scroll place carries over
+const clickByAttr = (attr, value) => body.clicks.find(c => (value === undefined ? attr in c.dataset : c.dataset[attr] === value)).fn();
+body.scroll.scrollTop = 40;
+const before = body;
+clickByAttr('id', wares);
+assert.deepEqual(calls.shift(), ['buyItem', haven2, wares]);
+assert.notEqual(body, before, 'the shop is drawn again');
+assert.equal(body.scroll.scrollTop, 40);
+clickByAttr('sell', boots);
+clickByAttr('shopEquip', boots);
+clickByAttr('sellAll');
+assert.deepEqual(calls, [['sellItem', boots], ['equipFromInventory', boots], ['sellAllItems', 'weapon']]);
+
+// an unaffordable item's Buy button is disabled
+fakePlayer.gold = 5;
+new ShopDialog(dctx, haven2, 'weapon').open();
+assert.ok(/<button data-id="[^"]*" disabled>/.test(drawn()));
+fakePlayer.gold = 12;
+
+// inspecting a row shows the item, but a click on its button does not
+new ShopDialog(dctx, haven2, 'weapon').open();
+const row = body.clicks.find(c => c.dataset.detail === wares);
+row.fn({ target: { closest: () => ({}) } });
+assert.equal(body.info.innerHTML, '', 'a button click inspects nothing');
+row.fn({ target: { closest: () => null } });
+assert.equal(body.info.innerHTML, '[detail ' + ALL_EQUIPMENT[wares].name + ']');
+
+// the Magicsmith: skills for sale, and no sell-all
+calls.length = 0;
+new ShopDialog(dctx, haven2, 'magic').open();
+assert.ok(drawn().includes('data-buy-skill="aether_tap"'));
+assert.ok(!drawn().includes('data-sell-all'));
+clickByAttr('buySkill', 'aether_tap');
+assert.deepEqual(calls.pop(), ['buySkill', 'aether_tap']);
+liveBody = false;
+
+console.log('dialog ok: the haven, village, hut, ruin, level-up and shop dialogs, their buttons and what each calls');

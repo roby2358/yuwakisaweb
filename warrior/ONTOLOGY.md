@@ -993,7 +993,7 @@ remove the scroll; learnSkill(skill, active if free SP > 0); dialog
 ```
 
 ### Shops [D]
-*Serves:* G-2. (`showShopDialog`)
+*Serves:* G-2. (`ShopDialog`; `GameEngine.rollShopStock`, `buyItem`, `buySkill`, `sellItem`, `sellAllItems`, `equipFromInventory`)
 ```
 on open: chance(SHOP_NEW_ITEM_CHANCE) add a fresh magic item to this POI's stock
 list stock items not owned and matching the smith (weaponsmith: mundane; magicsmith: magic)
@@ -1230,7 +1230,7 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | GEM_DROP_RADIUS | 5 | hexes | index.js; used in index.trySpawnSkillGem |
 | GEM_SP_SPAN | 100 | SP | index.js; used in index.skillGemDropChance (SP owned at which skill gems stop dropping; the chance peaks at half of it) |
 | SELL_PRICE_RATIO | 0.4 | | game_engine.js |
-| SHOP_NEW_ITEM_CHANCE | 0.03 | per shop open | index.js; used in index.showShopDialog |
+| SHOP_NEW_ITEM_CHANCE | 0.03 | per shop open | game_engine.js; used in GameEngine.rollShopStock |
 | MAGIC_DAMAGE / MAGIC_RANGE / MAGIC_DEFENSE | 2-6 / 3-5 / 2-6 | | magic_items.js; used in MagicItems |
 | magic item price | melee (dmg+1)×60×value; ranged (dmg+range+1)×30×value; armor (def+1)×60×value; artifact (two rolls of 0-100, summed)×value | gold | config.MagicItems |
 | KILL_GOLD | 1-5 (+ def.gold) | gold | game_engine.js; used in GameEngine.killEnemy |
@@ -1338,7 +1338,7 @@ action is done (`docs/ONTOLOGY.md`, "Checking the goal").
 | settlement reward: Accept / Decline | offer open | gold, settlementsRestored | |
 | RETURN: Return / Cancel | RETURN activated | endGame(won) | |
 | equip / unequip item (Inventory panel) | player phase only, game not over [D]; emptying the weapon slot allowed [D]. The buttons render disabled outside the player phase | swap slot ↔ inventory; clamp HP/AE | free: no MP |
-| equip item (a smith's sell list) | shop dialog open | same swap as the Inventory panel's Equip (`equipFromInventory`); clamp HP/AE; the shop redraws | free: no MP |
+| equip item (a smith's sell list) | shop dialog open | same swap as the Inventory panel's Equip (`GameEngine.equipFromInventory`); clamp HP/AE; the shop redraws | free: no MP |
 | equip / unequip skill slot (Skills panel) | skill active | first empty slot, else the last slot | free |
 | newGame (intro New Game; HUD New Game with confirm; endgame New Game) | always | initGame | deletes save |
 | continue (intro) | saveIsCurrent | loadGame | |

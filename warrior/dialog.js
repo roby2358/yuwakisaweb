@@ -6,6 +6,7 @@
 //   engine                         the GameEngine
 //   showVerticalDialog(title, bodyHtml, buttons)
 //   showShopDialog(poi, kind)      'weapon' or 'magic'
+//   hud                            the Hud, for the item readouts (itemRarityClass, compareToEquippedHtml, itemStatLine, shopItemDetailHtml)
 //   showTrainDialog()
 //   showOffers(poi)                the quest offers of a settlement
 //   settlementTitle(poiType)       the dialog title, with the settlement's symbol
@@ -182,5 +183,113 @@ class LevelUpDialog extends Dialog {
         if (!this.engine.spendStatPoint(stat)) return;
         body.querySelector(`#alloc-${stat}`).textContent = player.stats[stat];
         body.querySelector('#alloc-remaining').textContent = say('levelup_remaining', { n: player.statPoints });
+    }
+}
+
+// A smith's shop, at a haven or a village. Every buy, sell and equip is an engine call, then
+// the whole shop is drawn again (keeping its scroll place), so the lists, the gold and the
+// buy buttons always agree with the player.
+class ShopDialog extends Dialog {
+    static TEXT = {
+        weapon: { titleKey: 'title_weaponsmith', greetKey: 'shop_greet_weapon' },
+        magic:  { titleKey: 'title_magicsmith',  greetKey: 'shop_greet_magic' },
+    };
+
+    constructor(dctx, poi, kind) {
+        super(dctx, poi);
+        this.kind = kind;
+        this.drawn = false;
+    }
+
+    open() {
+        this.engine.rollShopStock(this.poi);
+        this.render();
+    }
+
+    render() {
+        const scrollTop = this.drawn ? this.dctx.dialogBody().querySelector('.shop-scroll').scrollTop : 0;
+        const text = ShopDialog.TEXT[this.kind];
+        const symbol = this.dctx.poiSymbol(this.poi.type) || this.dctx.poiSymbol(POI.HAVEN);
+        this.dctx.showDialog(say(text.titleKey, { symbol }), this.bodyHtml(text), [{ label: say('btn_done', {}), action: () => this.engine.finishShopping() }]);
+        this.drawn = true;
+        const body = this.dctx.dialogBody();
+        body.querySelector('.shop-scroll').scrollTop = scrollTop;
+        this.wire(body);
+    }
+
+    bodyHtml(text) {
+        const { player } = this.engine.state;
+        const sections = [this.itemRows(player), this.skillRows(player), this.sellRows()].join('');
+        return say(text.greetKey, {}) +
+            `<div style="margin-bottom:8px;color:#ffc107">${say('shop_gold', { gold: player.gold })}</div>` +
+            `<div class="shop-scroll">${sections}</div>` +
+            `<div class="shop-info" data-shop-info><span class="si-hint">${say('shop_hint', {})}</span></div>`;
+    }
+
+    itemRows(player) {
+        const { hud } = this.dctx;
+        return this.engine.shopItemsFor(this.poi, this.kind).map(item => {
+            const equip = ALL_EQUIPMENT[item.id];
+            return `<div class="shop-item" data-detail="${item.id}">
+                <div><span class="${hud.itemRarityClass(equip)}">${item.name}</span> ${hud.compareToEquippedHtml(equip)}<br><span style="color:#aaa;font-size:11px">${hud.itemStatLine(equip)}</span></div>
+                <button data-id="${item.id}" ${player.gold < item.price ? 'disabled' : ''}>${say('btn_buy', { gold: item.price })}</button>
+            </div>`;
+        }).join('');
+    }
+
+    // Shop-only skills (the Magicsmith only), listed after the items.
+    skillRows(player) {
+        const skills = this.engine.shopSkillsFor(this.kind);
+        if (skills.length === 0) return '';
+        const rows = skills.map(skill => `<div class="shop-item">
+                <div><span style="color:#ffd700">${skill.name}</span><br><span style="color:#aaa;font-size:11px">${skill.desc}</span></div>
+                <button data-buy-skill="${skill.id}" ${player.gold < skill.shopPrice ? 'disabled' : ''}>${say('btn_buy', { gold: skill.shopPrice })}</button>
+            </div>`);
+        return `<div style="margin-top:12px;border-top:1px solid #333;padding-top:8px"><strong>${say('shop_skills', {})}</strong></div>` + rows.join('');
+    }
+
+    // Each smith only buys back the kind of gear it deals in.
+    sellRows() {
+        const { hud } = this.dctx;
+        const sellable = this.engine.sellableFor(this.kind);
+        if (sellable.length === 0) return '';
+        let html = `<div style="margin-top:12px;border-top:1px solid #333;padding-top:8px"><strong>${say('shop_sell', {})}</strong></div>`;
+        if (this.engine.smithBuysAllAtOnce(this.kind)) {
+            const total = sellable.reduce((sum, id) => sum + this.engine.sellPrice(ALL_EQUIPMENT[id]), 0);
+            html += `<div class="shop-item">
+                <div style="color:#aaa">${say('shop_sell_all_items', {})}</div>
+                <button data-sell-all>${say('btn_sell_all', { gold: total })}</button>
+            </div>`;
+        }
+        return html + sellable.map(id => {
+            const item = ALL_EQUIPMENT[id];
+            return `<div class="shop-item" data-detail="${id}">
+                <div class="${hud.itemRarityClass(item)}">${item.name}</div>
+                <span class="shop-actions">
+                    <button data-shop-equip="${id}">${say('btn_equip', {})}</button>
+                    <button data-sell="${id}">${say('btn_sell', { gold: this.engine.sellPrice(item) })}</button>
+                </span>
+            </div>`;
+        }).join('');
+    }
+
+    wire(body) {
+        const on = (selector, act) => body.querySelectorAll(selector).forEach(el => {
+            el.addEventListener('click', () => { act(el.dataset); this.render(); });
+        });
+        on('button[data-buy-skill]', d => this.engine.buySkill(d.buySkill));
+        on('button[data-id]', d => this.engine.buyItem(this.poi, d.id));
+        on('button[data-sell-all]', () => this.engine.sellAllItems(this.kind));
+        on('button[data-shop-equip]', d => this.engine.equipFromInventory(d.shopEquip));
+        on('button[data-sell]', d => this.engine.sellItem(d.sell));
+
+        // Clicking a row (anywhere but its buy/sell button) inspects the item below.
+        const infoPane = body.querySelector('[data-shop-info]');
+        body.querySelectorAll('.shop-item[data-detail]').forEach(row => {
+            row.addEventListener('click', e => {
+                if (e.target.closest('button')) return;
+                infoPane.innerHTML = this.dctx.hud.shopItemDetailHtml(ALL_EQUIPMENT[row.dataset.detail]);
+            });
+        });
     }
 }

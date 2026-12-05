@@ -43,6 +43,7 @@ const HUT_GIFT_CHANCE = 0.02;
 const HUT_REROLL_CHANCE = 0.02;
 const HUT_REST_HP_FRACTION = 0.25;
 const HUT_REST_AE_FRACTION = 0.5;
+const SHOP_NEW_ITEM_CHANCE = 0.03;
 const RUIN_LOOT_GOLD = [5, 20];
 const RUIN_CLEAR_RADIUS = 2;
 const RUIN_MIGHT_PER_LEVEL = 10;
@@ -724,6 +725,132 @@ class GameEngine {
         this.ui.refreshHud();
         this.ui.refreshPanels();
         return true;
+    }
+
+    // ---- Gear and the smiths (ShopDialog in dialog.js, and the Inventory panel) ----
+
+    // Haven shops are split into two smiths. Each deals in a different slice of the same
+    // shopItems list (by magical or not), and buys back only what it deals in; skills are
+    // arcane knowledge so they live with the Magicsmith, and the Weaponsmith alone buys
+    // every carried item at once.
+    static SMITHS = {
+        weapon: { deals: equip => !equip.magical, sellsSkills: false, buysAllAtOnce: true },
+        magic:  { deals: equip => equip.magical,  sellsSkills: true,  buysAllAtOnce: false },
+    };
+
+    smithBuysAllAtOnce(kind) { return GameEngine.SMITHS[kind].buysAllAtOnce; }
+
+    // Stepping into a shop may stock a new magic item.
+    rollShopStock(poi) {
+        if (!Rando.bool(SHOP_NEW_ITEM_CHANCE)) return;
+        const item = MagicItems.roll();
+        poi.shopItems.push(item);
+        this.ui.log(say('log_shop_new_item', { item: item.name }), 'log-info');
+    }
+
+    // What a smith has for sale at a place: stock the player does not already own, of the kind it deals in.
+    shopItemsFor(poi, kind) {
+        const { player } = this.state;
+        const owned = new Set([...Object.values(player.equipment).filter(Boolean), ...player.inventory]);
+        return poi.shopItems.filter(item => {
+            const equip = ALL_EQUIPMENT[item.id];
+            return equip && !owned.has(item.id) && GameEngine.SMITHS[kind].deals(equip);
+        });
+    }
+
+    // The skills a smith teaches for gold (only the Magicsmith), those the player lacks.
+    shopSkillsFor(kind) {
+        const { player, skillLibrary } = this.state;
+        return GameEngine.SMITHS[kind].sellsSkills ? skillLibrary.shopSkills(player.learnedSkills) : [];
+    }
+
+    // The carried items a smith will buy back, in carrying order.
+    sellableFor(kind) {
+        return this.state.player.inventory.filter(id => ALL_EQUIPMENT[id] && GameEngine.SMITHS[kind].deals(ALL_EQUIPMENT[id]));
+    }
+
+    // Buys a stocked item at its price; false (nothing changes) when the place does not stock it or the gold falls short.
+    buyItem(poi, id) {
+        const { player } = this.state;
+        const item = poi.shopItems.find(s => s.id === id);
+        if (!item || player.gold < item.price) return false;
+        player.gold -= item.price;
+        player.inventory.push(id);
+        this.ui.log(say('log_bought', { item: ALL_EQUIPMENT[id].name }), 'log-gold');
+        this.ui.refreshPanels();
+        return true;
+    }
+
+    // Buys a shop skill (latent, to be trained later); false when it is not on sale or the gold falls short.
+    buySkill(skillId) {
+        const { player } = this.state;
+        const skill = this.shopSkillsFor('magic').find(s => s.id === skillId);
+        if (!skill || player.gold < skill.shopPrice) return false;
+        player.gold -= skill.shopPrice;
+        this.learnSkill(skillId);
+        this.ui.log(say('log_bought_skill', { skill: skill.name }), 'log-gold');
+        this.ui.refreshPanels();
+        return true;
+    }
+
+    // Sells one carried item for its sell price.
+    sellItem(id) {
+        const { player } = this.state;
+        const at = player.inventory.indexOf(id);
+        if (at < 0) throw new Error(`not carrying ${id}`);
+        const gold = this.sellPrice(ALL_EQUIPMENT[id]);
+        player.inventory.splice(at, 1);
+        player.gold += gold;
+        this.ui.log(say('log_sold', { item: ALL_EQUIPMENT[id].name, gold }), 'log-gold');
+        this.ui.refreshPanels();
+    }
+
+    // Sells every carried item the smith deals in, in one go; returns how many and for how much.
+    sellAllItems(kind) {
+        const { player } = this.state;
+        const ids = this.sellableFor(kind);
+        const gold = ids.reduce((sum, id) => sum + this.sellPrice(ALL_EQUIPMENT[id]), 0);
+        player.inventory = player.inventory.filter(id => !ids.includes(id));
+        player.gold += gold;
+        this.ui.log(say('log_sold_all', { n: ids.length, gold }), 'log-gold');
+        this.ui.refreshPanels();
+        return { n: ids.length, gold };
+    }
+
+    // The shop's Done button: the visit spends the turn's MP.
+    finishShopping() {
+        this.state.player.mp = 0;
+    }
+
+    // Puts a carried item on; whatever was in its slot goes to the front of the inventory.
+    equipFromInventory(id) {
+        const { player } = this.state;
+        const slot = ALL_EQUIPMENT[id].slot;
+        const current = player.equipment[slot];
+        if (current) player.inventory.unshift(current);
+        player.equipment[slot] = id;
+        player.inventory.splice(player.inventory.indexOf(id), 1);
+        this.gearChanged();
+    }
+
+    // Takes off what is worn in a slot; it goes to the front of the inventory.
+    unequip(slot) {
+        const { player } = this.state;
+        const id = player.equipment[slot];
+        if (!id) throw new Error(`nothing worn in ${slot}`);
+        player.equipment[slot] = null;
+        player.inventory.unshift(id);
+        this.gearChanged();
+    }
+
+    // Gear changes can lower the maximums; HP and Aether never sit above them.
+    gearChanged() {
+        const { player } = this.state;
+        player.hp = Math.min(player.hp, player.maxHP());
+        player.aether = Math.min(player.aether, player.maxAether());
+        this.ui.refreshHud();
+        this.ui.refreshSkills();
+        this.ui.refreshPanels();
     }
 
     // ---- The Wise Man's hut (HutDialog in dialog.js) ----

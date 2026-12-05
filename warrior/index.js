@@ -78,7 +78,6 @@ const SKILL_SAFE_RADIUS = 2;         // non-combat skills need no enemy this clo
 const SKILL_SEEK_OFFERS = 3;
 
 // Huts, villages, shops, loot
-const SHOP_NEW_ITEM_CHANCE = 0.03;
 const BREACH_LOOT_GOLD = [50, 100];
 const GEM_DROP_RADIUS = 5;
 const GEM_SP_SPAN = 100;             // SP owned at which skill gems stop dropping
@@ -287,13 +286,14 @@ const engine = new GameEngine(state, engineUi);
 const dialogCtx = {
     engine,
     showVerticalDialog: (...a) => showVerticalDialog(...a),
-    showShopDialog: (poi, kind) => showShopDialog(poi, kind),
+    showShopDialog: (poi, kind) => new ShopDialog(dialogCtx, poi, kind).open(),
     showTrainDialog: () => showTrainDialog(),
     showOffers: (poi) => questViews.showOffers(poi, ''),
     showDialog: (...a) => showDialog(...a),
     formatLootHtml: (introHtml, loot) => formatLootHtml(introHtml, loot),
     skillBlurbHtml: (skill) => skillBlurbHtml(skill),
     dialogBody: () => document.getElementById('dialog-body'),
+    hud,
     poiSymbol: (type) => POI_SYMBOLS[type],
     settlementTitle: (type) => say(SETTLEMENTS[type].titleKey, { symbol: POI_SYMBOLS[type] }),
 };
@@ -1729,35 +1729,10 @@ function updateInvPanel() {
     Hud.fill(list, html, [['button', btn => {
         if (!isPlayerTurn()) return;
         const { action, id, slot } = btn.dataset;
-        if (action === 'equip') {
-            equipFromInventory(id);
-        } else if (action === 'unequip') {
-            state.player.equipment[slot] = null;
-            state.player.inventory.unshift(id);
-        }
-        clampPlayerVitals();
-        updateInvPanel();
-        updateCharPanel();
-        hud.update();
-        hud.updateSkillBar();
+        if (action === 'equip') engine.equipFromInventory(id);
+        else if (action === 'unequip') engine.unequip(slot);
         render();
     }]]);
-}
-
-// Puts a carried item on; whatever was in its slot goes to the front of the inventory.
-// Shared by the Inventory panel and the smiths' sell lists.
-function equipFromInventory(id) {
-    const slot = ALL_EQUIPMENT[id].slot;
-    const current = state.player.equipment[slot];
-    if (current) state.player.inventory.unshift(current);
-    state.player.equipment[slot] = id;
-    state.player.inventory.splice(state.player.inventory.indexOf(id), 1);
-}
-
-// Gear changes can lower the maximums; HP and Aether never sit above them.
-function clampPlayerVitals() {
-    state.player.hp = Math.min(state.player.hp, state.player.maxHP());
-    state.player.aether = Math.min(state.player.aether, state.player.maxAether());
 }
 
 // Side panels: each registers the function that refreshes its contents.
@@ -1904,190 +1879,6 @@ function pickUpScroll(poi) {
         skillBlurbHtml(skill) +
         `<p style="color:#aaa;font-size:12px">${say('scroll_added', {})}</p>`,
         [{ label: say('btn_continue', {}), cls: 'btn-primary' }]);
-}
-
-// Haven shops are split into two smiths. Each shows a different slice of the
-// same shopItems list (by magical/non-magical); skills are arcane knowledge so
-// they live with the Magicsmith. The Sell section is identical in both.
-const SMITHS = {
-    weapon: { titleKey: 'title_weaponsmith', greetKey: 'shop_greet_weapon', itemFilter: equip => !equip.magical, showSkills: false, sellAll: true },
-    magic:  { titleKey: 'title_magicsmith',  greetKey: 'shop_greet_magic',  itemFilter: equip => equip.magical,   showSkills: true,  sellAll: false },
-};
-
-function showShopDialog(poi, kind) {
-    if (Rando.bool(SHOP_NEW_ITEM_CHANCE)) {
-        const newItem = MagicItems.roll();
-        poi.shopItems.push(newItem);
-        hud.log(say('log_shop_new_item', { item: newItem.name }), 'log-info');
-    }
-    renderShopDialog(poi, kind);
-}
-
-// Draws the shop without the new-stock roll, so a free action (Equip) can redraw it.
-function renderShopDialog(poi, kind) {
-    const smith = SMITHS[kind];
-    let bodyHtml = say(smith.greetKey, {});
-    bodyHtml += `<div style="margin-bottom:8px;color:#ffc107" data-gold-display>${say('shop_gold', { gold: state.player.gold })}</div>`;
-    bodyHtml += '<div class="shop-scroll">';
-    const owned = new Set([...Object.values(state.player.equipment).filter(Boolean), ...state.player.inventory]);
-    for (const item of poi.shopItems) {
-        const equip = ALL_EQUIPMENT[item.id];
-        if (!equip) continue;
-        if (owned.has(item.id)) continue;
-        if (!smith.itemFilter(equip)) continue;
-        const shopPrice = item.price;
-        bodyHtml += `<div class="shop-item" data-detail="${item.id}">
-            <div><span class="${hud.itemRarityClass(equip)}">${item.name}</span> ${hud.compareToEquippedHtml(equip)}<br><span style="color:#aaa;font-size:11px">${hud.itemStatLine(equip)}</span></div>
-            <button data-id="${item.id}" data-price="${shopPrice}" ${state.player.gold < shopPrice ? 'disabled' : ''}>${say('btn_buy', { gold: shopPrice })}</button>
-        </div>`;
-    }
-
-    // Shop-only skills (Magicsmith only), listed after items
-    const skillsForSale = smith.showSkills
-        ? state.skillLibrary.shopSkills(state.player.learnedSkills)
-        : [];
-    if (skillsForSale.length > 0) {
-        bodyHtml += `<div style="margin-top:12px;border-top:1px solid #333;padding-top:8px"><strong>${say('shop_skills', {})}</strong></div>`;
-        for (const skill of skillsForSale) {
-            bodyHtml += `<div class="shop-item">
-                <div><span style="color:#ffd700">${skill.name}</span><br><span style="color:#aaa;font-size:11px">${skill.desc}</span></div>
-                <button data-buy-skill="${skill.id}" data-price="${skill.shopPrice}" ${state.player.gold < skill.shopPrice ? 'disabled' : ''}>${say('btn_buy', { gold: skill.shopPrice })}</button>
-            </div>`;
-        }
-    }
-
-    // Sell section — each smith only buys back the kind of gear it deals in.
-    const sellable = state.player.inventory.filter(id => { const it = ALL_EQUIPMENT[id]; return it && smith.itemFilter(it); });
-    if (sellable.length > 0) {
-        bodyHtml += `<div style="margin-top:12px;border-top:1px solid #333;padding-top:8px"><strong>${say('shop_sell', {})}</strong></div>`;
-        if (smith.sellAll) {
-            const sellAllTotal = sellable.reduce((sum, id) => sum + engine.sellPrice(ALL_EQUIPMENT[id]), 0);
-            bodyHtml += `<div class="shop-item">
-                <div style="color:#aaa">${say('shop_sell_all_items', {})}</div>
-                <button data-sell-all-nm data-price="${sellAllTotal}">${say('btn_sell_all', { gold: sellAllTotal })}</button>
-            </div>`;
-        }
-        for (let i = 0; i < state.player.inventory.length; i++) {
-            const id = state.player.inventory[i];
-            const item = ALL_EQUIPMENT[id];
-            if (!item) continue;
-            if (!smith.itemFilter(item)) continue;
-            const sp = engine.sellPrice(item);
-            bodyHtml += `<div class="shop-item" data-detail="${id}">
-                <div class="${hud.itemRarityClass(item)}">${item.name}</div>
-                <span class="shop-actions">
-                    <button data-shop-equip="${id}">${say('btn_equip', {})}</button>
-                    <button data-sell="${id}" data-sell-idx="${i}" data-price="${sp}">${say('btn_sell', { gold: sp })}</button>
-                </span>
-            </div>`;
-        }
-    }
-
-    bodyHtml += '</div>'; // .shop-scroll
-    bodyHtml += `<div class="shop-info" data-shop-info><span class="si-hint">${say('shop_hint', {})}</span></div>`;
-
-    showDialog(say(smith.titleKey, { symbol: POI_SYMBOLS[poi.type] || POI_SYMBOLS[POI.HAVEN] }), bodyHtml, [{ label: say('btn_done', {}), action: () => { state.player.mp = 0; } }]);
-
-    // Wire up buy/sell buttons
-    const body = document.getElementById('dialog-body');
-
-    // Clicking a row (anywhere but its buy/sell button) inspects the item below.
-    const infoPane = body.querySelector('[data-shop-info]');
-    body.querySelectorAll('.shop-item[data-detail]').forEach(row => {
-        row.addEventListener('click', (e) => {
-            if (e.target.closest('button')) return;
-            const item = ALL_EQUIPMENT[row.dataset.detail];
-            if (item && infoPane) infoPane.innerHTML = hud.shopItemDetailHtml(item);
-        });
-    });
-    body.querySelectorAll('button[data-buy-skill]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const skillId = btn.dataset.buySkill;
-            const price = parseInt(btn.dataset.price);
-            if (state.player.gold < price) return;
-            state.player.gold -= price;
-            engine.learnSkill(skillId);
-            hud.log(say('log_bought_skill', { skill: SKILLS[skillId].name }), 'log-gold');
-            hud.refreshOpenPanels();
-            showShopDialog(poi, kind);
-        });
-    });
-    body.querySelectorAll('button[data-id]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const id = btn.dataset.id;
-            const price = parseInt(btn.dataset.price);
-            if (state.player.gold >= price) {
-                state.player.gold -= price;
-                state.player.inventory.push(id);
-                hud.log(say('log_bought', { item: ALL_EQUIPMENT[id].name }), 'log-gold');
-                hud.refreshOpenPanels();
-                showShopDialog(poi, kind); // refresh
-            }
-        });
-    });
-    const sellAllBtn = body.querySelector('button[data-sell-all-nm]');
-    if (sellAllBtn) {
-        sellAllBtn.addEventListener('click', () => {
-            const total = parseInt(sellAllBtn.dataset.price);
-            const sold = [];
-            for (let i = state.player.inventory.length - 1; i >= 0; i--) {
-                const it = ALL_EQUIPMENT[state.player.inventory[i]];
-                if (it && smith.itemFilter(it)) {
-                    sold.push(it.name);
-                    state.player.inventory.splice(i, 1);
-                }
-            }
-            state.player.gold += total;
-            hud.log(say('log_sold_all', { n: sold.length, gold: total }), 'log-gold');
-            // Remove the sold rows and the sell-all button itself
-            body.querySelectorAll('button[data-sell]').forEach(b => {
-                const it = ALL_EQUIPMENT[b.dataset.sell];
-                if (it && smith.itemFilter(it)) b.closest('.shop-item').remove();
-            });
-            sellAllBtn.closest('.shop-item').remove();
-            // Reindex remaining sell buttons
-            body.querySelectorAll('button[data-sell-idx]').forEach((b, i) => { b.dataset.sellIdx = i; });
-            const goldDisplay = body.querySelector('[data-gold-display]');
-            if (goldDisplay) goldDisplay.textContent = say('shop_gold', { gold: state.player.gold });
-            body.querySelectorAll('button[data-id]').forEach(b => {
-                b.disabled = state.player.gold < parseInt(b.dataset.price);
-            });
-            hud.refreshOpenPanels();
-        });
-    }
-    body.querySelectorAll('button[data-shop-equip]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            equipFromInventory(btn.dataset.shopEquip);
-            clampPlayerVitals();
-            hud.updateSkillBar();
-            hud.refreshOpenPanels();
-            renderShopDialog(poi, kind);
-        });
-    });
-    body.querySelectorAll('button[data-sell]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const id = btn.dataset.sell;
-            const price = parseInt(btn.dataset.price);
-            const rmIdx = parseInt(btn.dataset.sellIdx);
-            state.player.inventory.splice(rmIdx, 1);
-            state.player.gold += price;
-            hud.log(say('log_sold', { item: ALL_EQUIPMENT[id].name, gold: price }), 'log-gold');
-            // Remove just this row and update gold display
-            btn.closest('.shop-item').remove();
-            const goldDisplay = body.querySelector('[data-gold-display]');
-            if (goldDisplay) goldDisplay.textContent = say('shop_gold', { gold: state.player.gold });
-            // Shift down indices of remaining sell buttons after the removed one
-            body.querySelectorAll('button[data-sell-idx]').forEach(b => {
-                const idx = parseInt(b.dataset.sellIdx);
-                if (idx > rmIdx) b.dataset.sellIdx = idx - 1;
-            });
-            // Re-enable buy buttons player can now afford
-            body.querySelectorAll('button[data-id]').forEach(b => {
-                b.disabled = state.player.gold < parseInt(b.dataset.price);
-            });
-            hud.refreshOpenPanels();
-        });
-    });
 }
 
 // ---- Skill summaries (shared by the Skills overlay and the Train panel) ----

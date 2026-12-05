@@ -12,7 +12,7 @@ const { load } = require('./load.js');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
 const g = load(scripts.slice(0, scripts.indexOf('game_engine.js') + 1),
-    ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors', 'Rando', 'SKILLS', 'hexDistance']);
+    ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors', 'Rando', 'SKILLS', 'hexDistance', 'ALL_EQUIPMENT', 'MagicItems']);
 
 // ---- a stub ui that records what the rules asked the display to do ----
 const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: 0, sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0, skillRefreshes: 0 };
@@ -233,6 +233,86 @@ g.Rando.bool = realBool;
 const cropped = g.hexNeighbors(village.q, village.r).map(n => state.world.getHex(n.q, n.r)).filter(h => h && h.crop);
 assert.equal(cropped.length, 1, 'one crop grew beside the village');
 assert.ok(cropped[0].goldDeposit >= 1 && cropped[0].goldDeposit <= 3);
+
+// The smiths: stock by kind, buying, selling one and all, equipping and taking off.
+const shopHaven = { shopItems: [] };
+const mundaneIds = Object.keys(g.ALL_EQUIPMENT).filter(id => !g.ALL_EQUIPMENT[id].magical && g.ALL_EQUIPMENT[id].slot);
+const magicalIds = [g.MagicItems.roll().id, g.MagicItems.roll().id];
+state.player.equipment = {}; state.player.inventory = [];
+const priced = id => ({ id, name: g.ALL_EQUIPMENT[id].name, price: 10 });
+shopHaven.shopItems = [priced(mundaneIds[0]), priced(mundaneIds[1]), priced(magicalIds[0])];
+assert.deepEqual(engine.shopItemsFor(shopHaven, 'weapon').map(i => i.id), [mundaneIds[0], mundaneIds[1]]);
+assert.deepEqual(engine.shopItemsFor(shopHaven, 'magic').map(i => i.id), [magicalIds[0]]);
+assert.equal(engine.shopSkillsFor('weapon').length, 0, 'the Weaponsmith teaches nothing');
+assert.ok(engine.shopSkillsFor('magic').every(s => s.shopOnly));
+assert.equal(engine.smithBuysAllAtOnce('weapon'), true);
+assert.equal(engine.smithBuysAllAtOnce('magic'), false);
+
+state.player.gold = 25;
+assert.equal(engine.buyItem(shopHaven, mundaneIds[0]), true);
+assert.equal(state.player.gold, 15);
+assert.deepEqual(Array.from(state.player.inventory), [mundaneIds[0]]);
+assert.deepEqual(engine.shopItemsFor(shopHaven, 'weapon').map(i => i.id), [mundaneIds[1]], 'an owned item is no longer for sale');
+assert.equal(engine.buyItem(shopHaven, mundaneIds[1]), true);
+assert.equal(engine.buyItem(shopHaven, magicalIds[0]), false, 'not enough gold');
+assert.equal(engine.buyItem(shopHaven, 'nothing-stocked'), false);
+assert.equal(state.player.gold, 5);
+
+const sellPrice0 = engine.sellPrice(g.ALL_EQUIPMENT[mundaneIds[0]]);
+engine.sellItem(mundaneIds[0]);
+assert.equal(state.player.gold, 5 + sellPrice0);
+assert.deepEqual(Array.from(state.player.inventory), [mundaneIds[1]]);
+assert.throws(() => engine.sellItem(mundaneIds[0]), /not carrying/);
+
+state.player.inventory.push(magicalIds[0], mundaneIds[0]);
+assert.deepEqual(Array.from(engine.sellableFor('weapon')), [mundaneIds[1], mundaneIds[0]]);
+assert.deepEqual(Array.from(engine.sellableFor('magic')), [magicalIds[0]]);
+const goldBefore = state.player.gold;
+const soldAll = engine.sellAllItems('weapon');
+assert.equal(soldAll.n, 2);
+assert.equal(state.player.gold, goldBefore + soldAll.gold);
+assert.deepEqual(Array.from(state.player.inventory), [magicalIds[0]], 'the Weaponsmith leaves the magic item');
+
+const shopSkill = engine.shopSkillsFor('magic')[0];
+if (shopSkill) {
+    state.player.gold = shopSkill.shopPrice - 1;
+    assert.equal(engine.buySkill(shopSkill.id), false);
+    state.player.gold = shopSkill.shopPrice;
+    assert.equal(engine.buySkill(shopSkill.id), true);
+    assert.equal(state.player.gold, 0);
+    assert.equal(state.player.learnedSkills.has(shopSkill.id), true);
+    assert.equal(engine.buySkill(shopSkill.id), false, 'already learned: no longer on sale');
+}
+
+// Equipping puts the old piece at the front of the inventory; taking off does the same; vitals stay within the maximums.
+const slot = g.ALL_EQUIPMENT[mundaneIds[0]].slot;
+state.player.equipment = {}; state.player.inventory = [mundaneIds[0], mundaneIds[1]];
+engine.equipFromInventory(mundaneIds[0]);
+assert.equal(state.player.equipment[slot], mundaneIds[0]);
+assert.ok(!state.player.inventory.includes(mundaneIds[0]));
+const same = g.ALL_EQUIPMENT[mundaneIds[1]].slot === slot;
+engine.equipFromInventory(mundaneIds[1]);
+if (same) assert.equal(state.player.inventory[0], mundaneIds[0], 'the replaced piece goes to the front');
+engine.unequip(slot);
+assert.equal(state.player.equipment[slot], null);
+assert.equal(state.player.inventory[0], same ? mundaneIds[1] : mundaneIds[0]);
+assert.throws(() => engine.unequip(slot), /nothing worn/);
+state.player.hp = 9999; state.player.aether = 9999;
+engine.equipFromInventory(state.player.inventory[0]);
+assert.ok(state.player.hp <= state.player.maxHP() && state.player.aether <= state.player.maxAether());
+
+// Stocking: a new magic item joins a shop on the roll.
+g.Rando.bool = () => true;
+const stockBefore = shopHaven.shopItems.length;
+engine.rollShopStock(shopHaven);
+assert.equal(shopHaven.shopItems.length, stockBefore + 1);
+g.Rando.bool = () => false;
+engine.rollShopStock(shopHaven);
+assert.equal(shopHaven.shopItems.length, stockBefore + 1);
+g.Rando.bool = realBool;
+state.player.mp = 3;
+engine.finishShopping();
+assert.equal(state.player.mp, 0);
 
 // Stat points: one spent at a time, none when there are none, HP and aether kept within the new maximums.
 state.player.statPoints = 2;
