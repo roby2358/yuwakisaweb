@@ -90,6 +90,13 @@ const gctx = { world, turn: 1 };
 
 // ---- New game: 3 slots per haven, 2 per village, each a placeholder ----
 const TURN_RANGE = { [SLOT_STATE.RANDOM]: RANDOM_TURNS, [SLOT_STATE.NONE]: NONE_TURNS, [SLOT_STATE.OFFER]: OFFER_TURNS };
+function assertEmptied(slot, turn, what) {
+    assert.equal(slot.state, SLOT_STATE.NONE, what + ': state ' + slot.state);
+    const left = slot.expiresTurn - turn;
+    assert.ok(left >= NONE_TURNS[0] && left <= NONE_TURNS[1], what + ': expires in ' + left + ' turns');
+    assert.ok(!('offer' in slot), what + ': an emptied slot holds an offer');
+}
+
 function assertFreshlyRolled(slot, turn, what) {
     assert.ok(slot.state === SLOT_STATE.RANDOM || slot.state === SLOT_STATE.NONE, what + ': state ' + slot.state);
     const [min, max] = TURN_RANGE[slot.state];
@@ -1337,7 +1344,7 @@ for (const base of [haven, village]) {
     assert.deepEqual(plain(q.active), plain({ ...offer, sourcePoiId: haven.id, timeoutTurn: life.turn + 50 }));
     assert.equal(around(haven, CLEANSE_RADIUS).filter(isShattered).length, QUEST_CURVES.cleanseHexes(0), 'cleanse setup on accept');
     assert.ok(em.enemies.length >= 1, 'cleanse setup left no chaos');
-    assertFreshlyRolled(slot, life.turn, 'an accepted slot');
+    assertEmptied(slot, life.turn, 'an accepted slot');
     // With the renown, the locked offer opens.
     q.active = null;
     q.renown = QUEST_CURVES.RENOWN_FOR_LEVEL(1);
@@ -1381,7 +1388,7 @@ for (const base of [haven, village]) {
             assert.equal(mapState(), before, 'a withdrawn offer changed the map');
         });
         assert.equal(q.active, null);
-        assertFreshlyRolled(withdrawn, life.turn, 'a withdrawn slot');
+        assertEmptied(withdrawn, life.turn, 'a withdrawn slot');
     }
     assert.equal(q.renown, 0, 'a withdrawn offer cost renown');
     assertShatterBookkeeping('after the accept rules');
@@ -1596,7 +1603,7 @@ function level0OfferAt(q, questId, guard) {
     assert.deepEqual([result.accepted, result.why, result.offer], [false, 'why_quest_withdrawn', offered]);
     assert.equal(mapState(), before, 'a withdrawn fetch changed the map');
     assert.equal(q.active, null);
-    assertFreshlyRolled(stale, life.turn, 'a withdrawn fetch slot');
+    assertEmptied(stale, life.turn, 'a withdrawn fetch slot');
     spot.skillGem = false;
     assert.equal(em.enemies.length, 0);
 }

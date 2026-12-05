@@ -152,7 +152,7 @@ A "random quest" becomes an offer the first time the player opens that source's 
 
 If identify finds nothing to offer, the slot becomes "no quest". Two offers at one settlement may not share a quest and an anchor.
 
-Once a slot holds an offer it is fixed: quest, level, target, rewards, windfall, the magic item and the wording of its brief were rolled once. Opening the panel again shows the same offers until they expire, so there is nothing to reroll. Accepting an offer empties its slot, which is rolled again. This fits "Living map": a settlement is never spent, its offers turn over.
+Once a slot holds an offer it is fixed: quest, level, target, rewards, windfall, the magic item and the wording of its brief were rolled once. Opening the panel again shows the same offers until they expire, so there is nothing to reroll. Accepting an offer empties its slot, which stays empty for a spell (the none state) before it rolls again. This fits "Living map": a settlement is never spent, its offers turn over.
 
 **Offers are read only at the source.** There is no way to read offers from a distance.
 

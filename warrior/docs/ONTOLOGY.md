@@ -75,7 +75,7 @@ from the source. They are described in `MISSIONS.md`.
 changes only through `addRenown(points)`, which holds it at RENOWN_FLOOR. Like actions and
 enemy AI, the class reaches the game through an injected `questCtx` built in index.js
 (it exposes the live `world`, `em`, `player`, `victory` and `turn`, and `pathCosts(from)`, under "Timeout"). `dealSlots()` deals the new game's slots,
-`slotsAt(poi)` reads a settlement's, `rollSlot(slot)` and `expireSlots()` are the rolling
+`slotsAt(poi)` reads a settlement's, `rollSlot(slot)`, `emptySlot(slot)` and `expireSlots()` are the rolling
 rules of §4, and `offerLevels()` / `canAccept(level)` apply §3 Levels at the current renown
 level.
 
@@ -211,9 +211,10 @@ none   ──expires──▶ roll
 random ──expires──▶ roll
 random ──panel opened at its source──▶ offer, or none if nothing can be offered
 offer  ──expires──▶ roll
-offer  ──accepted──▶ roll
-offer  ──withdrawn on accept (no target left and no room for one, or a fetch pickup hex no longer usable)──▶ roll
+offer  ──accepted──▶ empty
+offer  ──withdrawn on accept (no target left and no room for one, or a fetch pickup hex no longer usable)──▶ empty
 roll: state = chance(SLOT_RANDOM_CHANCE) ? random : none; new expiresTurn
+empty: state = none; expiresTurn = turn + rand(NONE_TURNS)   # no quest follows an accepted one at once
 ```
 
 ### Quest lifecycle [D]
@@ -463,13 +464,13 @@ The other two templates share the same six members for a quest about its anchor 
 legal: at the offer's source; no active quest; the slot is in state offer;
        offer.level ≤ max(0, renownLevel())
 found = identify again for this quest, level and anchor
-  fetch: a pickup hex no longer usable → withdraw the offer (slot rolled), say so, stop; else needsSetup = guard > 0
-  target gone and setup has no room → withdraw the offer (slot rolled), say so, stop
+  fetch: a pickup hex no longer usable → withdraw the offer (slot emptied), say so, stop; else needsSetup = guard > 0
+  target gone and setup has no room → withdraw the offer (slot emptied), say so, stop
   target gone, setup has room → needsSetup = true
   a target has appeared → needsSetup = false
 if needsSetup: setup
 active = offer + { sourcePoiId, timeoutTurn = turn + timeout(quest) }
-roll(slot)
+empty(slot)
 ```
 The legality checks come first, so a locked offer is never withdrawn by trying it. A
 refusal carries a text key for why (not at the source, a quest already active, locked,
@@ -629,7 +630,7 @@ rules read are used so far.
 | QUEST_LEVEL_MAX | 10 | level | Lowest is 0. |
 | RENOWN_FLOOR | −1 | points | Reads as renown level −1. |
 | SLOTS_BY_POI | haven 3, village 2 | slots | |
-| SLOT_RANDOM_CHANCE | 0.5 | | A rolled slot is 'random', else 'none'. |
+| SLOT_RANDOM_CHANCE | 0.17 | | A rolled slot is 'random', else 'none'. About 37% of slot time holds an offer (modeled, unmeasured). |
 | OFFER_TURNS / RANDOM_TURNS / NONE_TURNS | 45-75 / 45-75 / 15-25 | turns | Ranges, so slots drift apart. |
 | WORDING_RANGE | 1000 | | Wrapped to the brief's 20 variants. |
 | WINDFALL_BOOSTS | +0 62%, +1 20%, +2 10%, +3 5%, +4 2%, +5 1% | | A weighted table; the weights are percentages. |

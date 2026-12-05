@@ -566,6 +566,14 @@ class Quests {
         return slot;
     }
 
+    // An accepted or withdrawn offer leaves its slot empty ('none') for a spell,
+    // so a new quest does not follow it at once. Returns the slot.
+    emptySlot(slot) {
+        this.enterSlotState(slot, SLOT_STATE.NONE);
+        delete slot.offer;
+        return slot;
+    }
+
     // On turn advance: every slot whose time has come is rolled again.
     expireSlots() {
         this.allSlots()
@@ -650,7 +658,7 @@ class Quests {
     // true, quest, turns } (turns: its timeout from now), or { accepted: false,
     // why: text key, offer }. The target is identified again at the anchor: an
     // offer with no target left and no room to set one up is withdrawn, its
-    // slot rolled.
+    // slot emptied.
     accept(poi, slot) {
         if (!this.slotsAt(poi).includes(slot)) throw new Error('accept on a slot that is not one of settlement ' + poi.id);
         if (slot.state !== SLOT_STATE.OFFER) throw new Error('accept on a slot in state ' + slot.state);
@@ -662,7 +670,7 @@ class Quests {
         const template = questTemplate(offer.questId);
         const found = template.identifyAt(gctx, QUEST_DEFS[offer.questId], offer);
         if (!found) {
-            this.rollSlot(slot);
+            this.emptySlot(slot);
             return { accepted: false, why: WHY_QUEST_WITHDRAWN, offer };
         }
 
@@ -671,7 +679,7 @@ class Quests {
         const turns = questTimeout(gctx, quest, poi);
         quest.timeoutTurn = gctx.turn + turns;
         this.active = quest;
-        this.rollSlot(slot);
+        this.emptySlot(slot);
         return { accepted: true, quest, turns };
     }
 
