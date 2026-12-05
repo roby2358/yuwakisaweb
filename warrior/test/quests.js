@@ -4,10 +4,15 @@
 // curve table in docs/ONTOLOGY.md; the windfall distribution; a toJSON/fromJSON
 // round trip. Then the Clear template (Cleanse, Relieve, Cull) against the
 // generated world: identify finding a target that is already there, falling
-// back to a setup plan and finding nothing where there is no room, the map
+// back to a setup plan, finding nothing where there is no room and leaving out a
+// settlement with no walking route from the source, the map
 // unchanged each time; setup's hex count, threat sum and shatter bookkeeping;
 // goalMet once the area is restored, emptied by killing or emptied by the
-// enemies being lured out past the radius. Run: node test/quests.js
+// enemies being lured out past the radius. Then the Haul template (Deliver,
+// Courier): identify picking another settlement within reach that can be walked
+// to and nothing at levels 0 and 1, goalMet on the dropoff hex alone, and the
+// timeout of a normal and a tight quest over routes of known cost.
+// Run: node test/quests.js
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -25,13 +30,15 @@ const { Quests, QUEST_CURVES, offerLevels, offerAcceptable, windfallBoost, WINDF
     SLOTS_BY_POI, SLOT_STATE, SLOT_RANDOM_CHANCE, OFFER_TURNS, RANDOM_TURNS, NONE_TURNS, GameWorld, POI, NUM_CREATURE_TIERS,
     QUEST_DEFS, QUEST_TEMPLATES, CLEAR_FILTERS, questTemplate, EnemyManager, SkillAction, TERRAIN, ENEMY_TYPE, TEXT, say,
     CHAOS_SPAWN_POOL, SHATTER_RADIUS, UNSHATTERED_VERSION, UNDISTRESSED_VERSION, DISTRESSED_VERSION,
-    CLEANSE_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEANSE_CHAOS_SHARE, WRAITH_CAP, TIMEOUT_TRAVEL_FACTOR, TIMEOUT_BASE, hexesInRange, hexDistance, hexKey } =
+    CLEANSE_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEANSE_CHAOS_SHARE, WRAITH_CAP, TIMEOUT_TRAVEL_FACTOR, TIMEOUT_BASE, hexesInRange, hexDistance, hexKey,
+    questTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors, TIGHT_TRAVEL_FACTOR, TIGHT_BASE, TIGHT_GOLD_FACTOR } =
     load(scripts.slice(0, at + 1), ['Quests', 'QUEST_CURVES', 'offerLevels', 'offerAcceptable', 'windfallBoost', 'WINDFALL_BOOSTS',
         'QUEST_LEVEL_MAX', 'RENOWN_FLOOR', 'SLOTS_BY_POI', 'SLOT_STATE', 'SLOT_RANDOM_CHANCE', 'OFFER_TURNS', 'RANDOM_TURNS', 'NONE_TURNS',
         'GameWorld', 'POI', 'NUM_CREATURE_TIERS',
         'QUEST_DEFS', 'QUEST_TEMPLATES', 'CLEAR_FILTERS', 'questTemplate', 'EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE', 'TEXT', 'say',
         'CHAOS_SPAWN_POOL', 'SHATTER_RADIUS', 'UNSHATTERED_VERSION', 'UNDISTRESSED_VERSION', 'DISTRESSED_VERSION',
-        'CLEANSE_RADIUS', 'RELIEVE_RADIUS', 'CULL_RADIUS', 'CLEANSE_CHAOS_SHARE', 'WRAITH_CAP', 'TIMEOUT_TRAVEL_FACTOR', 'TIMEOUT_BASE', 'hexesInRange', 'hexDistance', 'hexKey']);
+        'CLEANSE_RADIUS', 'RELIEVE_RADIUS', 'CULL_RADIUS', 'CLEANSE_CHAOS_SHARE', 'WRAITH_CAP', 'TIMEOUT_TRAVEL_FACTOR', 'TIMEOUT_BASE', 'hexesInRange', 'hexDistance', 'hexKey',
+        'questTimeout', 'bfsHexes', 'MOVEMENT_COST', 'PLAYER_MP', 'hexNeighbors', 'TIGHT_TRAVEL_FACTOR', 'TIGHT_BASE', 'TIGHT_GOLD_FACTOR']);
 
 // Arrays made inside the vm context have another realm's prototype; copy them
 // before a strict deepEqual.
@@ -276,7 +283,25 @@ const mostOpen = type => settlements.filter(p => p.type === type).sort((a, b) =>
 const haven = mostOpen(POI.HAVEN);
 const village = mostOpen(POI.VILLAGE);
 const player = { q: haven.q, r: haven.r };
-const game = { world, em, player, turn: 1 };
+// The path costs index.js gives questCtx: one search from a hex over the
+// terrain's own movement costs, enemies ignored, with no entry where no walking
+// route leads.
+const walkCost = hex => world.isPassable(hex) ? MOVEMENT_COST[hex.terrain] : Infinity;
+// A search is kept per starting hex for as long as the terrain stays as it was.
+const searches = new Map();
+let searchedTerrain;
+const pathCosts = from => {
+    const terrain = [...world.hexes.values()].map(h => h.terrain).join();
+    if (terrain !== searchedTerrain) searches.clear();
+    searchedTerrain = terrain;
+    const key = hexKey(from.q, from.r);
+    if (!searches.has(key)) searches.set(key, bfsHexes(from, world.hexes, walkCost, Infinity));
+    return searches.get(key);
+};
+const pathCost = (from, to) => pathCosts(from).get(hexKey(to.q, to.r));
+const game = { world, em, player, turn: 1, pathCosts };
+assert.equal(pathCost(haven, haven), 0, 'the path cost at the source');
+assert.notEqual(pathCost(haven, village), undefined, 'the village cannot be walked to from the haven');
 
 const isShattered = hex => UNSHATTERED_VERSION[hex.terrain] !== undefined;
 const isDistressed = hex => UNDISTRESSED_VERSION[hex.terrain] !== undefined;
@@ -405,7 +430,6 @@ walledOff(haven, CLEANSE_RADIUS, () => {
     assert.equal(identify(cleanse, haven, 0), null, 'cleanse with nothing to shatter');
     assert.equal(identify(relieve, haven, 0), null, 'relieve with no free hex');
     assert.equal(clear.identifyAt(game, cleanse, haven, 9), null, 'identifyAt with no room');
-    for (let i = 0; i < TRIES; i++) assert.notEqual(identify(cleanse, haven, 9).anchorPoiId, haven.id, 'a plan at a settlement with no room');
 });
 walledOff(village, CULL_RADIUS, () => assert.equal(identify(cull, village, 0), null, 'cull with no free hex'));
 // A settlement hex cannot shatter, and the warrior's own hex is not free.
@@ -414,7 +438,21 @@ assert.equal(freeNear(haven, 0).length, 0);
 // Cull has no room either when every hex is taken, even by things it does not count.
 for (const spot of freeNear(village, CULL_RADIUS)) em.spawn(ENEMY_TYPE.DRUDGE, spot.q, spot.r, spot.q, spot.r);
 assert.equal(identify(cull, village, 0), null, 'cull with every hex taken by chaos');
+for (let i = 0; i < TRIES; i++) assert.notEqual(identify(cull, haven, 9).anchorPoiId, village.id, 'a plan at a settlement with no room');
 em.enemies.length = 0;
+
+// ---- identify: only a settlement the warrior can walk to from the source ----
+walledOff(village, 1, () => {
+    assert.equal(pathCost(haven, village), undefined, 'a walled-off village can still be walked to');
+    // Not as a plan, and not for a target already standing there.
+    for (let i = 0; i < TRIES; i++) assert.notEqual(identify(cleanse, haven, 9).anchorPoiId, village.id, 'a plan with no walking route to it');
+    const besieger = spawnNear(ENEMY_TYPE.DRUDGE, village, RELIEVE_RADIUS);
+    for (let i = 0; i < TRIES; i++) assert.notEqual(identify(relieve, haven, 9).anchorPoiId, village.id, 'a target with no walking route to it');
+    // The source itself always qualifies, and from in there it is the only one.
+    for (let i = 0; i < TRIES; i++) assertFound(identify(relieve, village, 9), village, false, 'relieve from a walled-off source');
+    em.remove(besieger);
+    for (let i = 0; i < TRIES; i++) assertFound(identify(cleanse, village, 9), village, true, 'cleanse from a walled-off source');
+});
 
 // A setup that stopped at its budget: the last enemy is the one that reached it.
 // (Where the free hexes ran out first, it filled them all and stopped there.)
@@ -548,5 +586,133 @@ walledOff(haven, RELIEVE_RADIUS, () => {
 });
 assertShatterBookkeeping('at the end');
 
+// ================================================================
+// The Haul template: Deliver, Courier
+// ================================================================
+const haul = QUEST_TEMPLATES.haul;
+const { deliver, courier } = QUEST_DEFS;
+const hauls = [deliver, courier];
+for (const def of hauls) {
+    assert.equal(questTemplate(def.id), haul, def.id + ' is a haul quest');
+    assert.deepEqual(plain(def.sources), BOTH);
+    assert.equal(typeof say(def.nameKey, {}), 'string');
+    assert.equal(TEXT[def.briefKey].variants.length, 20, def.id + ' brief variants');
+    assert.ok(say(def.briefKey, { anchor: 'the village to the north' }).includes('the village to the north'));
+    // The goal line names the dropoff and takes nothing else: goalFacts gives nothing.
+    assert.equal(say(def.goalKey, { base: 'the village to the north', ...haul.goalFacts(game, questAt(def, village, 2)) }), 'Deliver to the village to the north');
+}
+for (const fn of ['identify', 'identifyAt', 'setup', 'goalMet', 'goalFacts']) assert.equal(typeof haul[fn], 'function', 'the haul template lacks ' + fn);
+assert.deepEqual(plain([deliver.timeout, deliver.goldFactor, deliver.tagKey]), [{ travelFactor: TIMEOUT_TRAVEL_FACTOR, base: TIMEOUT_BASE }, 1, null], 'Deliver has the normal timeout, pay and no tag');
+assert.deepEqual(plain([courier.timeout, courier.goldFactor, courier.tagKey]), [{ travelFactor: TIGHT_TRAVEL_FACTOR, base: TIGHT_BASE }, TIGHT_GOLD_FACTOR, 'quest_tag_tight'], 'Courier is the tight one');
+assert.deepEqual([TIMEOUT_TRAVEL_FACTOR, TIMEOUT_BASE, TIGHT_TRAVEL_FACTOR, TIGHT_BASE, TIGHT_GOLD_FACTOR], [10, 50, 2, 5, 1.5]);
+assert.equal(say(courier.tagKey, {}), 'tight');
+assert.deepEqual(plain({ ...courier, id: deliver.id, nameKey: deliver.nameKey, briefKey: deliver.briefKey, timeout: deliver.timeout, goldFactor: deliver.goldFactor, tagKey: deliver.tagKey }), plain(deliver),
+    'Courier is Deliver but for its name, brief, timeout, gold factor and tag');
+
+// ---- identify: another settlement within reach that can be walked to, never the source; nothing at levels 0 and 1 ----
+const dropoffsFrom = (source, level) => {
+    const costs = pathCosts(source);
+    return settlements.filter(base =>
+        base.id !== source.id && hexDistance(base.q, base.r, source.q, source.r) <= QUEST_CURVES.reach(level) && costs.has(hexKey(base.q, base.r)));
+};
+let offeredAtLevel2 = 0;
+let outOfReach = 0;   // draws where some other settlement lay beyond reach, so the limit was put to the test
+for (const def of hauls) {
+    for (const source of settlements) {
+        for (const level of [0, 1]) assert.equal(identify(def, source, level), null, def.id + ' offered at level ' + level);
+        for (const level of LEVELS.slice(2)) {
+            const dropoffs = dropoffsFrom(source, level);
+            if (dropoffs.length === 0) {
+                assert.equal(identify(def, source, level), null, def.id + ' with no settlement in reach');
+                continue;
+            }
+            if (level === 2) offeredAtLevel2++;
+            if (dropoffs.length < settlements.length - 1) outOfReach++;
+            for (let i = 0; i < 5; i++) {
+                const found = identify(def, source, level);
+                const base = dropoffs.find(p => p.id === found.anchorPoiId);
+                assert.ok(base, def.id + ' at level ' + level + ': the dropoff is the source, out of reach or no settlement');
+                assertFound(found, base, false, def.id + ' dropoff');
+            }
+        }
+    }
+}
+assert.ok(offeredAtLevel2 > 0, 'no settlement of the generated world offers a haul at level 2');
+assert.ok(outOfReach > 0, 'every settlement is in reach of every other: the reach limit went unchecked');
+// Any settlement in reach may be drawn, not always the same one.
+const dropoffsDrawn = new Set();
+for (let i = 0; i < TRIES * 5; i++) dropoffsDrawn.add(identify(deliver, haven, 9).anchorPoiId);
+assert.ok(settlements.length > 2, 'the generated world has too few settlements to tell a random dropoff');
+assert.ok(dropoffsDrawn.size > 1 && !dropoffsDrawn.has(haven.id), 'a whole-map haul always lands on the same settlement');
+// A settlement the warrior cannot walk to is no dropoff, and offers no haul itself.
+walledOff(village, 1, () => {
+    assert.equal(pathCost(haven, village), undefined, 'a walled-off village can still be walked to');
+    for (let i = 0; i < TRIES * 5; i++) assert.notEqual(identify(deliver, haven, 9).anchorPoiId, village.id, 'a dropoff with no walking route to it');
+    for (const def of hauls) assert.equal(identify(def, village, 9), null, def.id + ' offered where no settlement can be walked to');
+});
+// identifyAt: a settlement is always there to deliver to.
+assertFound(haul.identifyAt(game, deliver, village, 2), village, false, 'identifyAt a dropoff');
+
+// ---- setup does nothing; goalMet only with the warrior on the anchor hex ----
+for (const def of hauls) {
+    const quest = { ...questAt(def, village, 2), needsSetup: false };
+    const before = mapState();
+    haul.setup(game, quest);
+    assert.equal(mapState(), before, def.id + ': setup changed the map');
+    Object.assign(player, { q: haven.q, r: haven.r });
+    assert.equal(haul.goalMet(game, quest), false, def.id + ': met at the source');
+    for (const beside of hexNeighbors(village.q, village.r)) {
+        Object.assign(player, { q: beside.q, r: beside.r });
+        assert.equal(haul.goalMet(game, quest), false, def.id + ': met a hex short of the dropoff');
+    }
+    Object.assign(player, { q: village.q, r: village.r });
+    assert.equal(haul.goalMet(game, quest), true, def.id + ': not met on the dropoff');
+    assert.deepEqual(plain(haul.goalFacts(game, quest)), {}, def.id + ': goalFacts');
+    Object.assign(player, { q: haven.q, r: haven.r });
+    assert.equal(haul.goalMet(game, quest), false, def.id + ': still met after leaving');
+}
+
+// ---- timeout: 10 x travel + 50, or tight 2 x travel + 5; travel = ceil(path cost / PLAYER_MP) ----
+assert.equal(PLAYER_MP, 4);
+// A known route: a straight line of plains out of the haven. No step costs
+// under 1, so the hex n steps along it is exactly n away.
+const LANE = 9;
+const laneOut = hexNeighbors(0, 0)
+    .map(dir => Array.from({ length: LANE }, (_, i) => world.getHex(haven.q + dir.q * (i + 1), haven.r + dir.r * (i + 1))))
+    .find(hexes => hexes.every(h => h && !h.isEdge));
+assert.ok(laneOut, 'no straight line of ' + LANE + ' hexes out of the haven');
+const laneWas = laneOut.map(h => h.terrain);
+laneOut.forEach(h => { h.terrain = TERRAIN.PLAINS; });
+assert.equal(MOVEMENT_COST[TERRAIN.PLAINS], 1);
+const questTo = (def, anchor) => ({ ...questAt(def, haven, 2), anchor: { q: anchor.q, r: anchor.r } });
+// [path cost, travel, normal timeout, tight timeout]
+const TIMEOUTS = [[0, 0, 50, 5], [1, 1, 60, 7], [4, 1, 60, 7], [5, 2, 70, 9], [8, 2, 70, 9], [9, 3, 80, 11]];
+for (const [cost, travel, normal, tight] of TIMEOUTS) {
+    const anchor = cost === 0 ? haven : laneOut[cost - 1];
+    assert.equal(pathCost(haven, anchor), cost, 'the line of plains is not the known route');
+    assert.equal(Math.ceil(cost / PLAYER_MP), travel);
+    assert.equal(questTimeout(game, questTo(deliver, anchor), haven), normal, 'deliver timeout over a path of ' + cost);
+    assert.equal(questTimeout(game, questTo(courier, anchor), haven), tight, 'courier timeout over a path of ' + cost);
+    // Every quest has a timeout, the normal one unless it is tight.
+    for (const def of [cleanse, relieve, cull]) assert.equal(questTimeout(game, questTo(def, anchor), haven), normal, def.id + ' timeout');
+}
+// Enemies are ignored: one standing on the route changes nothing.
+const blocker = em.spawn(ENEMY_TYPE.DRUDGE, laneOut[0].q, laneOut[0].r, laneOut[0].q, laneOut[0].r);
+assert.equal(questTimeout(game, questTo(courier, laneOut[8]), haven), 11, 'an enemy on the route changed the timeout');
+em.remove(blocker);
+// Costlier terrain on the route lengthens it: the detour or the crossing, whichever is cheaper.
+laneOut[0].terrain = TERRAIN.FOREST;
+assert.equal(MOVEMENT_COST[TERRAIN.FOREST], 2);
+assert.equal(pathCost(haven, laneOut[0]), 2);
+assert.equal(questTimeout(game, questTo(courier, laneOut[0]), haven), 7);
+laneOut.forEach((h, i) => { h.terrain = laneWas[i]; });
+// An anchor no route reaches is an error, not a number.
+walledOff(village, 1, () => {
+    assert.throws(() => questTimeout(game, questTo(deliver, village), haven), /no route/);
+});
+assert.equal(em.enemies.length, 0);
+assertShatterBookkeeping('after the haul checks');
+
 console.log('quests ok: ' + settlements.length + ' settlements, ' + allSlots().length + ' slots dealt, rolled and expired; levels, curves, windfall and the save round trip; '
-    + 'the Clear template: identify, setup and goalMet of Cleanse, Relieve and Cull');
+    + 'the Clear template: identify, setup and goalMet of Cleanse, Relieve and Cull; '
+    + 'the Haul template: identify and goalMet of Deliver and Courier, and the timeout of a normal and a tight quest');

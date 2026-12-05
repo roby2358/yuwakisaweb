@@ -195,6 +195,8 @@ const questCtx = {
     get em() { return em; },
     get player() { return player; },
     get turn() { return turn; },
+    // hexKey -> the warrior's movement cost over the best walking route from `from`, enemies ignored; no entry where there is none.
+    pathCosts: (from) => bfsHexes(from, world.hexes, playerMoveCost, Infinity),
 };
 
 // ---- Enemy AI context: see enemy_ai.js header for the contract ----

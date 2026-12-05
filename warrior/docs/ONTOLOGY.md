@@ -8,12 +8,13 @@ table).
 **Built so far:** the skill point rules, the shared shatter and spawn-to-threat routines
 and POI ids that are never reused (the "Built" lists under "Changes to the main game"), and the quest system's state and
 arithmetic in `quests.js`: the `Quests` class with its slots, renown and levels, the curves
-and the windfall draw, saved with the game, and the Clear template with its three quests
-(Cleanse, Relieve, Cull: identify, setup and the goal), all checked by `node test/quests.js`. Those are
+and the windfall draw, saved with the game, the Clear template with its three quests
+(Cleanse, Relieve, Cull: identify, setup and the goal), the Haul template with its two
+(Deliver, Courier: identify and the goal) and the timeout (`questTimeout`, over `questCtx.pathCosts`), all checked by `node test/quests.js`. Those are
 marked **Built** where they are stated (§1 Quests, Slot and QuestDef, §3 Levels, Quest catalogue and Slot lifecycle,
-§4 New game, Rolling and expiring slots, Windfall, Clear template, Curves, and the §6 constants in
-`config.js`). Every other rule here is [D, unbuilt] or [P]: no Haul template, offers,
-accept, rewards or screen yet, and nothing calls the Clear template outside its check. For the unbuilt parts the file and function names are where
+§4 New game, Rolling and expiring slots, Windfall, Clear template, Haul template, Timeout, Curves, and the §6 constants in
+`config.js`). Every other rule here is [D, unbuilt] or [P]: no offers,
+accept, rewards or screen yet, and nothing calls the templates or the timeout outside their check. For the unbuilt parts the file and function names are where
 the build is expected to put things, taken from Star Warrior's `missions/missions.js`,
 which this system is a fantasy-themed copy of. Where code exists, the code wins where the
 two disagree.
@@ -70,7 +71,7 @@ from the source. They are described in `MISSIONS.md`.
 `{ renown, slots, active }`, `slots` written as a list of `[poi id, Slot[]]` pairs. Renown
 changes only through `addRenown(points)`, which holds it at RENOWN_FLOOR. Like actions and
 enemy AI, the class reaches the game through an injected `questCtx` built in index.js
-(so far it exposes the live `world`, `em`, `player` and `turn`). `dealSlots()` deals the new game's slots,
+(so far it exposes the live `world`, `em`, `player` and `turn`, and `pathCosts(from)`, under "Timeout"). `dealSlots()` deals the new game's slots,
 `slotsAt(poi)` reads a settlement's, `rollSlot(slot)` and `expireSlots()` are the rolling
 rules of §4, and `offerLevels()` / `canAccept(level)` apply §3 Levels at the current renown
 level.
@@ -111,9 +112,9 @@ No `progress`: all five goals are conditions on the world or on where the warrio
 
 ### QuestDef (template data, `QUEST_DEFS`)
 
-Built for cleanse, relieve and cull (`QUEST_DEFS`, `QUEST_TEMPLATES` and `questTemplate(id)`,
+Built for all five quests (`QUEST_DEFS`, `QUEST_TEMPLATES` and `questTemplate(id)`,
 which gives a quest's template and throws on an unknown id or template, in `quests.js`;
-their names, briefs and goal lines are the `quest_` entries of `text.js`). The haul defs are unbuilt.
+their names, briefs, goal lines and the "tight" tag are the `quest_` entries of `text.js`).
 
 | Field | Notes |
 |---|---|
@@ -167,7 +168,7 @@ take level 0 quests. A locked offer still in its slot when renown rises becomes 
 
 ### Quest catalogue [D]
 
-Built: the three clear rows. The two haul rows are unbuilt.
+Built: all five rows.
 
 | Quest | Template | Offered by | Anchor | Filter and radius |
 |---|---|---|---|---|
@@ -177,7 +178,8 @@ Built: the three clear rows. The two haul rows are unbuilt.
 | Deliver | haul | haven, village | another settlement in reach | (dropoff) |
 | Courier | haul, tight | haven, village | another settlement in reach | (dropoff) |
 
-"A settlement in reach" is a haven or village within `reach(level)` hexes of the source,
+"A settlement in reach" is a haven or village within `reach(level)` hexes of the source
+that the warrior can walk to from it,
 the source included for the clear quests and excluded for the haul quests. Reach at levels
 0 and 1 is less than POI_MIN_DIST, so low-level clear quests are about the source itself
 and haul quests are not offered until level 2. [P]
@@ -286,7 +288,8 @@ matches(def, anchor) = the things within def.radius of the anchor that pass def.
   cull:    wildlife (a creature of the run's tiers, not chaos) whose tier ≥ peakTier(level)
 
 identify(def, poi, level):
-  bases = settlements within reach(level) of poi, poi included, of a type def allows as anchor
+  bases = settlements within reach(level) of poi that the warrior can walk to from it,
+          poi included, of a type def allows as anchor
   any base with matches present → that base (random among them), needsSetup false
   else any base where setup has room → that base (random), needsSetup true
   else nothing
@@ -333,12 +336,15 @@ WRAITH_CAP is not applied to Cleanse's chaos. [P]
 
 ```
 identify(def, poi, level):
-  bases = settlements within reach(level) of poi, poi excluded
+  bases = settlements within reach(level) of poi that the warrior can walk to from it, poi excluded
   none → nothing; else a random one, needsSetup false
 setup: none (the parcel is implied by the active quest)
 goalMet(quest): the warrior is on the anchor hex
 ```
 A settlement is never removed, so a haul offer is never withdrawn.
+
+Built: `QUEST_TEMPLATES.haul` in `quests.js`. `identifyAt` always finds the dropoff;
+`goalFacts` gives nothing.
 
 ### Accept [D]
 
@@ -366,6 +372,14 @@ timeout = def.timeout.travelFactor × travel + def.timeout.base
 `pathCost` is the warrior's own movement cost at the time, enemies ignored, over hexes the
 warrior can walk. A source and anchor with no walking route between them (water or
 mountains crossed only by a skill) are not paired by identify. [P]
+
+Built: `questTimeout(ctx, quest, source)` in `quests.js`, and `questCtx.pathCosts(from)`
+in index.js (one `bfsHexes` search over the whole map with `playerMoveCost`: a map of hex
+key to path cost, 0 at the source, no entry where there is no route, in which case
+`questTimeout` throws). Both templates' identify take their settlements from
+`settlementsInReach` in `quests.js`, which leaves out one with no route from the source
+(the source itself always has one), with one search per identify.
+Nothing calls `questTimeout` outside its check until accept is built.
 
 ### Checking the goal [D]
 
@@ -554,7 +568,7 @@ variants, labels and log lines carry one.
 
 Warrior has no CRITERIA.md; its checks are the Node scripts in `test/`. Tests are optional
 for this project. `test/quests.js` covers the first six items of this list (up to the save
-round trip), the POI id rules, and identify, setup and goalMet of the three clear quests; the rest is what it would cover as the rules are built, not a requirement:
+round trip), the POI id rules, identify, setup and goalMet of the three clear quests, identify and goalMet of the two haul quests, and the timeout; the rest is what it would cover as the rules are built, not a requirement:
 slot dealing, rolling and expiry; offerLevels and which can be accepted;
 renownLevel against the thresholds and the floor; the curve table above; the windfall
 distribution; the save round trip; identify, setup and goalMet of each quest against a

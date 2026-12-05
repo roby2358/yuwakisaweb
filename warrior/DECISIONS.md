@@ -641,6 +641,31 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — The Haul template, its two quests and the quest timeout were built (Deliver, Courier)
+
+The third piece of the quest system (docs/ONTOLOGY.md, QuestDef, Quest catalogue, Haul
+template and Timeout). quests.js gained `QUEST_TEMPLATES.haul` (`identify`: a random haven
+or village within reach of the source that can be walked to, the source excluded;
+`identifyAt`: always the dropoff; `setup`: nothing; `goalMet`: the warrior on the anchor
+hex; `goalFacts`: nothing), `QUEST_DEFS.deliver` and `courier` (Courier is Deliver with its
+own name and brief, the tight timeout pair, TIGHT_GOLD_FACTOR and the tag key
+`quest_tag_tight`), and `questTimeout(ctx, quest, source)` = travelFactor × ceil(path cost /
+PLAYER_MP) + base, which throws when no route reaches the anchor. The task asked for
+`questCtx.pathCost(from, to)`; what was built is `questCtx.pathCosts(from)`, one `bfsHexes`
+search over the whole map with `playerMoveCost` that gives the cost to every hex a route
+reaches, so an identify that weighs many settlements searches once instead of once per
+settlement. Both templates take their candidates from `settlementsInReach`, so the Clear
+template's identify, built earlier the same day, now also leaves out a settlement with no
+walking route from the source (the design's "not paired by identify"); the source itself
+always qualifies. text.js gained the two names, the "tight" tag, the two briefs (20 variants
+each, taking `{anchor}`) and one goal line, `quest_goal_deliver`, which both quests use.
+`node test/quests.js` checks the dropoff (in reach, walkable, never the source, nothing at
+levels 0 and 1), goalMet on the anchor hex alone, the normal and tight timeouts over a line
+of plains of known cost, an enemy on the route changing nothing, and the throw with no
+route. Nothing the player can see changed: no rule works out an offer or accepts one, so
+nothing calls the template or the timeout outside the check. No save shape changed, and
+SAVE_VERSION stays at 10.
+
 ### 2026-12-05 — The Clear template and its three quests were built (Cleanse, Relieve, Cull)
 
 The second piece of the quest system (docs/ONTOLOGY.md, QuestDef, Quest catalogue and Clear
@@ -662,9 +687,9 @@ room, the map unchanged), setup (hex count, threat sum, shatter bookkeeping, the
 ignored, short room) and goalMet (restored, killed, lured out past the radius, a returning
 enemy counting again). Nothing the player can see changed: no rule works out an offer or
 accepts one, so nothing calls the template outside its check. No save shape changed, and
-SAVE_VERSION stays at 10. As coded, an enemy filter's room includes the anchor settlement's
-own hex when nothing stands on it, so setup can spawn an enemy on a haven or village hex;
-the design did not rule on that.
+SAVE_VERSION stays at 10. Setup never puts an enemy on a haven or
+village hex (`questFreeHexes` leaves settlement hexes out), so a settlement stays a refuge;
+that rule is Claude's, added in the same change after review found the first build allowed it.
 
 ### 2026-12-05 — POI ids come from a counter and are never reused; save version 10
 

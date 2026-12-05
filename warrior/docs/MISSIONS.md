@@ -166,7 +166,7 @@ Identify runs once more at acceptance, since the world may have moved on. If the
 
 | Quest | Identify (already on the map) | Set up (on accept) | Skip when |
 |---|---|---|---|
-| Deliver, Courier | Another haven or village in reach | Nothing | No other settlement in reach |
+| Deliver, Courier | Another haven or village in reach that can be walked to | Nothing | No other settlement in reach with a walking route |
 | Provision | Another settlement in reach | Optionally put enemies on the road | No settlement in reach |
 | Relieve | A settlement in reach with enemies already around it | Spawn a pack around a settlement in reach | No room to spawn around any settlement in reach |
 | Evacuate | A village in reach, and a second settlement to lead its people to | Put a threat near the village | No village in reach |

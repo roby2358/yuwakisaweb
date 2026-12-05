@@ -7,12 +7,13 @@
 // receives `questCtx` (built in index.js, like actionCtx), which exposes the
 // live world, enemy manager, player and turn through getters.
 //
-// The Clear template (Cleanse, Relieve, Cull) is here: the rules that find or
-// make a target around a settlement and tell when the area is clear. Everything
-// that needs a quest's behaviour goes through questTemplate(id), never an if on
-// the id. Nothing calls the template yet: nothing here works out an offer,
-// accepts one or pays a reward. Slots are dealt, rolled and expired; `active`
-// is kept and saved.
+// Both templates are here: Clear (Cleanse, Relieve, Cull), the rules that find
+// or make a target around a settlement and tell when the area is clear, and
+// Haul (Deliver, Courier), a walk to another settlement; and questTimeout, the
+// turn limit every quest carries. Everything that needs a quest's behaviour
+// goes through questTemplate(id), never an if on the id. Nothing calls the
+// templates or the timeout yet: nothing here works out an offer, accepts one or
+// pays a reward. Slots are dealt, rolled and expired; `active` is kept and saved.
 
 const SLOT_STATE = { NONE: 'none', RANDOM: 'random', OFFER: 'offer' };
 // How long a slot lasts from the moment it enters a state.
@@ -68,7 +69,7 @@ function windfallBoost() {
 // (briefKey: the offer's brief, which takes {anchor}, the anchor settlement
 // named; goalKey: the journal's goal line, which takes {base}, the same name,
 // and the template's goalFacts; timeout: what the travel turns are multiplied
-// by and what is added; goldFactor: what the reward gold is multiplied by;
+// by and what is added (questTimeout); goldFactor: what the reward gold is multiplied by;
 // tagKey: the text key of the tag beside the quest's name, null for none).
 // QUEST_TEMPLATES: template name -> {
 //   identify(ctx, def, poi, level): { anchor: {q, r}, anchorPoiId, needsSetup }, or
@@ -79,7 +80,10 @@ function windfallBoost() {
 //   goalMet(ctx, quest): bool, a live condition on the world
 //   goalFacts(ctx, quest): the live numbers the def's goal line (goalKey)
 //     shows beside the anchor, as its text vars }
-// ctx is questCtx: the live world, enemy manager (em), player and turn.
+// ctx is questCtx: the live world, enemy manager (em), player and turn, and
+// pathCosts(from), one search from a hex: a Map of hexKey -> the warrior's
+// movement cost over the best walking route there, enemies ignored. It holds 0
+// for the hex itself and no entry for a hex no route reaches.
 const QUEST_DEFS = {};
 const QUEST_TEMPLATES = {};
 
@@ -92,16 +96,31 @@ function questTemplate(questId) {
     return template;
 }
 
-// The timeout every quest but a tight one carries.
+// The two timeouts a quest def may carry.
 const NORMAL_TIMEOUT = { travelFactor: TIMEOUT_TRAVEL_FACTOR, base: TIMEOUT_BASE };
+const TIGHT_TIMEOUT = { travelFactor: TIGHT_TRAVEL_FACTOR, base: TIGHT_BASE };
+
+// ---- Timeout (docs/ONTOLOGY.md §4 "Timeout") ----
+// Turns a quest accepted at the settlement `source` may run: a multiple of the
+// turns its route takes at full MP, plus a base.
+function questTimeout(ctx, quest, source) {
+    const cost = ctx.pathCosts(source).get(hexKey(quest.anchor.q, quest.anchor.r));
+    if (cost === undefined) throw new Error('no route from settlement ' + source.id + ' to the anchor of ' + quest.questId);
+    const travel = Math.ceil(cost / PLAYER_MP);
+    const { travelFactor, base } = QUEST_DEFS[quest.questId].timeout;
+    return travelFactor * travel + base;
+}
 
 const SETTLEMENT_POI_TYPES = [POI.HAVEN, POI.VILLAGE];
 
-// The settlements of these types within reach(level) of the settlement `poi`, itself included.
+// Where a quest offered at the settlement `poi` may be anchored: the settlements
+// of these types within reach(level) of it that the warrior can walk to from
+// it, itself included.
 function settlementsInReach(ctx, poi, types, level) {
     const reach = QUEST_CURVES.reach(level);
+    const costs = ctx.pathCosts(poi);
     return ctx.world.pois.filter(base =>
-        types.includes(base.type) && hexDistance(base.q, base.r, poi.q, poi.r) <= reach);
+        types.includes(base.type) && hexDistance(base.q, base.r, poi.q, poi.r) <= reach && costs.has(hexKey(base.q, base.r)));
 }
 
 // What identify returns for a quest anchored on this settlement.
@@ -186,9 +205,9 @@ function clearRemaining(ctx, quest) {
 }
 
 QUEST_TEMPLATES.clear = {
-    // A settlement of a type the def anchors on, within reach of `poi` (itself
-    // included): one that already has matches if any does, else one where setup
-    // has room.
+    // A settlement of a type the def anchors on, within reach of `poi` and a
+    // walk from it (itself included): one that already has matches if any does,
+    // else one where setup has room.
     identify(ctx, def, poi, level) {
         const plans = settlementsInReach(ctx, poi, def.params.anchors, level)
             .map(base => QUEST_TEMPLATES.clear.identifyAt(ctx, def, base, level))
@@ -233,6 +252,39 @@ QUEST_DEFS.relieve = { id: 'relieve', nameKey: 'quest_relieve', briefKey: 'quest
 QUEST_DEFS.cull = { id: 'cull', nameKey: 'quest_cull', briefKey: 'quest_brief_cull', goalKey: 'quest_goal_cull', template: 'clear',
     sources: [POI.VILLAGE], timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null,
     params: { filter: CLEAR_FILTERS.peakWildlife, radius: CULL_RADIUS, anchors: [POI.VILLAGE] } };
+
+// ---- Haul template (docs/ONTOLOGY.md §4 "Haul template") ----
+// The goal: the warrior stands on the dropoff hex, another settlement within
+// reach of the source.
+QUEST_TEMPLATES.haul = {
+    // A random haven or village within reach of `poi` and a walk from it, never
+    // `poi` itself.
+    identify(ctx, def, poi, level) {
+        const dropoffs = settlementsInReach(ctx, poi, SETTLEMENT_POI_TYPES, level).filter(base => base.id !== poi.id);
+        if (dropoffs.length === 0) return null;
+        return anchoredOn(Rando.choice(dropoffs), false);
+    },
+
+    // A dropoff is always there to deliver to.
+    identifyAt(ctx, def, base, level) {
+        return anchoredOn(base, false);
+    },
+
+    // Nothing to put on the map: the parcel is implied by the active quest.
+    setup(ctx, quest) {},
+
+    goalMet(ctx, quest) {
+        return ctx.player.q === quest.anchor.q && ctx.player.r === quest.anchor.r;
+    },
+
+    // Nothing to count: the goal line names the dropoff and no more.
+    goalFacts(ctx, quest) { return {}; },
+};
+
+QUEST_DEFS.deliver = { id: 'deliver', nameKey: 'quest_deliver', briefKey: 'quest_brief_deliver', goalKey: 'quest_goal_deliver', template: 'haul',
+    sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null, params: {} };
+QUEST_DEFS.courier = { ...QUEST_DEFS.deliver, id: 'courier', nameKey: 'quest_courier', briefKey: 'quest_brief_courier',
+    timeout: TIGHT_TIMEOUT, goldFactor: TIGHT_GOLD_FACTOR, tagKey: 'quest_tag_tight' };
 
 class Quests {
     constructor(ctx) {
