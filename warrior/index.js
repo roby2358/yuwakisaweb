@@ -1646,7 +1646,7 @@ function updateSkillsPanel() {
     // Show learned, trained (active), but not equipped
     const equipped = new Set(state.player.skills.filter(Boolean));
     const byName = (a, b) => SKILLS[a].name.localeCompare(SKILLS[b].name);
-    const learnedUnequipped = [...player.learnedSkills].filter(id => !equipped.has(id));
+    const learnedUnequipped = [...state.player.learnedSkills].filter(id => !equipped.has(id));
     const unequipped = learnedUnequipped.filter(id => state.player.activeSkills.has(id)).sort(byName);
     const latent = learnedUnequipped.filter(id => !state.player.activeSkills.has(id)).sort(byName);
     const canInvokeFromPanel = isPlayerTurn();
@@ -2227,7 +2227,7 @@ let lastTrainSkill = null;
 function showTrainDialog() {
     // freeAttune skills are always-on and cost no SP, so they have no place in the
     // Train (SP allocation) list — keep them out so they can't be made latent.
-    const learned = [...player.learnedSkills].filter(id => !SKILLS[id].freeAttune).sort((a, b) => SKILLS[a].name.localeCompare(SKILLS[b].name));
+    const learned = [...state.player.learnedSkills].filter(id => !SKILLS[id].freeAttune).sort((a, b) => SKILLS[a].name.localeCompare(SKILLS[b].name));
     const free = state.player.freeSP();
     let body = `<p style="color:#aaa;font-size:12px">${say('train_help', {})}</p>`;
     body += `<p style="color:${free > 0 ? '#b388ff' : '#888'};font-size:13px">${say('train_sp', { free, applied: state.player.appliedSP(), max: MAX_SP, sp: state.player.sp })}</p>`;
