@@ -2,7 +2,12 @@
 // dealt at new game, rolled and expired; offerLevels and which levels can be
 // accepted; renownLevel against the thresholds and the floor; every row of the
 // curve table in docs/ONTOLOGY.md; the windfall distribution; a toJSON/fromJSON
-// round trip. Run: node test/quests.js
+// round trip. Then the Clear template (Cleanse, Relieve, Cull) against the
+// generated world: identify finding a target that is already there, falling
+// back to a setup plan and finding nothing where there is no room, the map
+// unchanged each time; setup's hex count, threat sum and shatter bookkeeping;
+// goalMet once the area is restored, emptied by killing or emptied by the
+// enemies being lured out past the radius. Run: node test/quests.js
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -17,10 +22,16 @@ const at = scripts.indexOf('quests.js');
 assert.ok(at > scripts.indexOf('enemies.js') && at < scripts.indexOf('index.js'),
     'quests.js must be listed after enemies.js and before index.js');
 const { Quests, QUEST_CURVES, offerLevels, offerAcceptable, windfallBoost, WINDFALL_BOOSTS, QUEST_LEVEL_MAX, RENOWN_FLOOR,
-    SLOTS_BY_POI, SLOT_STATE, SLOT_RANDOM_CHANCE, OFFER_TURNS, RANDOM_TURNS, NONE_TURNS, GameWorld, POI, NUM_CREATURE_TIERS } =
+    SLOTS_BY_POI, SLOT_STATE, SLOT_RANDOM_CHANCE, OFFER_TURNS, RANDOM_TURNS, NONE_TURNS, GameWorld, POI, NUM_CREATURE_TIERS,
+    QUEST_DEFS, QUEST_TEMPLATES, CLEAR_FILTERS, questTemplate, EnemyManager, SkillAction, TERRAIN, ENEMY_TYPE, TEXT, say,
+    CHAOS_SPAWN_POOL, SHATTER_RADIUS, UNSHATTERED_VERSION, UNDISTRESSED_VERSION, DISTRESSED_VERSION,
+    CLEANSE_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEANSE_CHAOS_SHARE, WRAITH_CAP, TIMEOUT_TRAVEL_FACTOR, TIMEOUT_BASE, hexesInRange, hexDistance, hexKey } =
     load(scripts.slice(0, at + 1), ['Quests', 'QUEST_CURVES', 'offerLevels', 'offerAcceptable', 'windfallBoost', 'WINDFALL_BOOSTS',
         'QUEST_LEVEL_MAX', 'RENOWN_FLOOR', 'SLOTS_BY_POI', 'SLOT_STATE', 'SLOT_RANDOM_CHANCE', 'OFFER_TURNS', 'RANDOM_TURNS', 'NONE_TURNS',
-        'GameWorld', 'POI', 'NUM_CREATURE_TIERS']);
+        'GameWorld', 'POI', 'NUM_CREATURE_TIERS',
+        'QUEST_DEFS', 'QUEST_TEMPLATES', 'CLEAR_FILTERS', 'questTemplate', 'EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE', 'TEXT', 'say',
+        'CHAOS_SPAWN_POOL', 'SHATTER_RADIUS', 'UNSHATTERED_VERSION', 'UNDISTRESSED_VERSION', 'DISTRESSED_VERSION',
+        'CLEANSE_RADIUS', 'RELIEVE_RADIUS', 'CULL_RADIUS', 'CLEANSE_CHAOS_SHARE', 'WRAITH_CAP', 'TIMEOUT_TRAVEL_FACTOR', 'TIMEOUT_BASE', 'hexesInRange', 'hexDistance', 'hexKey']);
 
 // Arrays made inside the vm context have another realm's prototype; copy them
 // before a strict deepEqual.
@@ -220,4 +231,322 @@ for (const poi of settlements) assert.equal(world.poiById(poi.id), poi);
 assert.equal(GameWorld.fromJSON(plain(world.toJSON())).nextPoiId, world.nextPoiId, 'nextPoiId is not saved');
 world.removePoi(later);
 
-console.log('quests ok: ' + settlements.length + ' settlements, ' + allSlots().length + ' slots dealt, rolled and expired; levels, curves, windfall and the save round trip');
+// ================================================================
+// The Clear template: Cleanse, Relieve, Cull
+// ================================================================
+const clear = QUEST_TEMPLATES.clear;
+const { cleanse, relieve, cull } = QUEST_DEFS;
+const BOTH = [POI.HAVEN, POI.VILLAGE];
+
+// ---- The defs, and dispatch through the tables ----
+for (const def of [cleanse, relieve, cull]) {
+    assert.equal(QUEST_DEFS[def.id], def);
+    assert.equal(def.template, 'clear');
+    assert.equal(questTemplate(def.id), clear, def.id + ' is a clear quest');
+    assert.deepEqual(plain([def.timeout, def.goldFactor, def.tagKey]), [{ travelFactor: TIMEOUT_TRAVEL_FACTOR, base: TIMEOUT_BASE }, 1, null], def.id + ': the normal timeout, pay and no tag');
+    // The text keys exist; the brief takes {anchor} and has 20 variants, the goal line takes {base} and {n}.
+    assert.equal(typeof say(def.nameKey, {}), 'string');
+    assert.equal(TEXT[def.briefKey].variants.length, 20, def.id + ' brief variants');
+    assert.ok(say(def.briefKey, { anchor: 'this haven' }).includes('this haven'));
+    assert.match(say(def.goalKey, { base: 'this haven', n: 3 }), /this haven: 3 left/);
+}
+assert.deepEqual(plain([cleanse.sources, cleanse.params.anchors, cleanse.params.radius]), [BOTH, BOTH, CLEANSE_RADIUS]);
+assert.deepEqual(plain([relieve.sources, relieve.params.anchors, relieve.params.radius]), [BOTH, BOTH, RELIEVE_RADIUS]);
+assert.deepEqual(plain([cull.sources, cull.params.anchors, cull.params.radius]), [[POI.VILLAGE], [POI.VILLAGE], CULL_RADIUS], 'Cull is offered by and anchored on villages only');
+assert.equal(cleanse.params.filter, CLEAR_FILTERS.shattered);
+assert.equal(relieve.params.filter, CLEAR_FILTERS.enemies);
+assert.equal(cull.params.filter, CLEAR_FILTERS.peakWildlife);
+for (const filter of Object.values(CLEAR_FILTERS))
+    for (const fn of ['matches', 'hasRoom', 'setup']) assert.equal(typeof filter[fn], 'function', 'a clear filter lacks ' + fn);
+for (const fn of ['identify', 'identifyAt', 'setup', 'goalMet', 'goalFacts']) assert.equal(typeof clear[fn], 'function', 'the clear template lacks ' + fn);
+assert.throws(() => questTemplate('nosuch'), /unknown quest: nosuch/);
+QUEST_DEFS.probe = { id: 'probe', template: 'probing' };
+assert.throws(() => questTemplate('probe'), /unknown quest template: probing/);
+delete QUEST_DEFS.probe;
+
+// A game with no enemy on the map, the warrior standing in a haven.
+const em = new EnemyManager();
+em.generateCreatureTypes();
+const around = (base, radius) => hexesInRange(base.q, base.r, radius).map(c => world.getHex(c.q, c.r)).filter(Boolean);
+// The haven and the village with the most room around them, so a top-level
+// setup is not cut short by water, mountains or the map's edge.
+const openSpace = poi => around(poi, CLEANSE_RADIUS).filter(h => world.canShatter(h)).length
+    + around(poi, CULL_RADIUS).filter(h => world.isPassable(h)).length;
+const mostOpen = type => settlements.filter(p => p.type === type).sort((a, b) => openSpace(b) - openSpace(a))[0];
+const haven = mostOpen(POI.HAVEN);
+const village = mostOpen(POI.VILLAGE);
+const player = { q: haven.q, r: haven.r };
+const game = { world, em, player, turn: 1 };
+
+const isShattered = hex => UNSHATTERED_VERSION[hex.terrain] !== undefined;
+const isDistressed = hex => UNDISTRESSED_VERSION[hex.terrain] !== undefined;
+const isWildlife = e => !em.getDef(e.type).chaosSpawned;
+const tierOf = e => em.getDef(e.type).tier;
+const attackSum = enemies => enemies.reduce((sum, e) => sum + em.getDef(e.type).attack, 0);
+const freeNear = (base, radius) => around(base, radius).filter(h =>
+    world.isPassable(h) && !em.enemyAt(h.q, h.r) && !(h.q === player.q && h.r === player.r));
+// What a quest could change on the map: terrain, shatter counts, POIs, enemies.
+const mapState = () => [...world.hexes.values()].map(h => h.terrain + ':' + h.shatteredCount).join(' ')
+    + JSON.stringify([world.pois, em.enemies]);
+const questAt = (def, base, level) =>
+    ({ questId: def.id, level, rewardLevel: level, wording: 7, magicItem: false, anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup: true });
+const assertFound = (found, base, needsSetup, what) =>
+    assert.deepEqual(plain(found), { anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup }, what);
+// identify, with the check that it changed nothing on the map.
+function identify(def, poi, level) {
+    const before = mapState();
+    const found = questTemplate(def.id).identify(game, def, poi, level);
+    assert.equal(mapState(), before, def.id + ': identify changed the map');
+    return found;
+}
+// Every hex's shatteredCount is the number of shattered hexes within
+// SHATTER_RADIUS (0 on a settlement hex), a hex with a count is distressed if
+// its terrain can be, and no settlement hex is shattered or distressed.
+function assertShatterBookkeeping(what) {
+    const settlementKeys = new Set(settlements.map(p => hexKey(p.q, p.r)));
+    for (const hex of world.hexes.values()) {
+        const isSettlement = settlementKeys.has(hexKey(hex.q, hex.r));
+        const near = isSettlement ? 0 : around(hex, SHATTER_RADIUS).filter(isShattered).length;
+        assert.equal(hex.shatteredCount, near, what + ': shatteredCount at ' + hex.q + ',' + hex.r);
+        assert.ok(!(isSettlement && (isShattered(hex) || isDistressed(hex))), what + ': a settlement hex took damage');
+        assert.ok(!(near > 0 && DISTRESSED_VERSION[hex.terrain] !== undefined), what + ': an undistressed hex beside a shatter');
+        assert.ok(!(near === 0 && isDistressed(hex)), what + ': a distressed hex with no shatter near');
+    }
+}
+// The game's own restore routine (Restore, Salvage), on these hexes.
+const restore = hexes => SkillAction.prototype.restoreShatteredHexes.call({ ctx: game }, hexes);
+// Runs fn with every hex around the settlement, but the one under the warrior,
+// turned to mountain: nothing there can shatter and nothing can be spawned
+// there. (A settlement's own hex is passable, so with the warrior elsewhere it
+// is room for a spawn.)
+function walledOff(base, radius, fn) {
+    const hexes = around(base, radius).filter(h => !(h.q === player.q && h.r === player.r));
+    const was = hexes.map(h => h.terrain);
+    hexes.forEach(h => { h.terrain = TERRAIN.MOUNTAIN; });
+    fn();
+    hexes.forEach((h, i) => { h.terrain = was[i]; });
+}
+
+assert.equal(em.enemies.length, 0);
+assertShatterBookkeeping('new world');
+assert.equal([...world.hexes.values()].filter(isShattered).length, 0, 'a new world has a shattered hex');
+const LEVELS = Array.from({ length: QUEST_LEVEL_MAX + 1 }, (_, level) => level);
+const TRIES = 40;   // identify draws at random among equal candidates
+
+// ---- identify: nothing on the map, so a setup plan ----
+// Levels 0 and 1 reach no further than the source itself.
+for (const level of [0, 1]) {
+    assertFound(identify(cleanse, haven, level), haven, true, 'cleanse plan at a haven');
+    assertFound(identify(relieve, haven, level), haven, true, 'relieve plan at a haven');
+    assertFound(identify(relieve, village, level), village, true, 'relieve plan at a village');
+    assertFound(identify(cull, village, level), village, true, 'cull plan at a village');
+}
+// From level 9 the whole map is in reach: any settlement of an allowed type.
+const plannedAt = { cleanse: new Set(), cull: new Set() };
+for (let i = 0; i < TRIES * 5; i++) {
+    for (const def of [cleanse, cull]) {
+        const found = identify(def, village, 9);
+        assert.equal(found.needsSetup, true);
+        const base = world.poiById(found.anchorPoiId);
+        assert.ok(def.params.anchors.includes(base.type), def.id + ' anchored on a ' + base.type);
+        assert.deepEqual(plain(found.anchor), { q: base.q, r: base.r });
+        plannedAt[def.id].add(base.id);
+    }
+}
+assert.ok(plannedAt.cleanse.size > 1 && plannedAt.cull.size > 1, 'a whole-map plan always lands on the same settlement');
+// In between, only settlements within reach(level) of the source.
+for (let i = 0; i < TRIES; i++) {
+    const found = identify(relieve, haven, 2);
+    assert.ok(hexDistance(found.anchor.q, found.anchor.r, haven.q, haven.r) <= QUEST_CURVES.reach(2), 'an anchor out of reach');
+}
+// identifyAt looks at the one settlement and no other.
+assertFound(clear.identifyAt(game, relieve, village, 0), village, true, 'identifyAt a village');
+
+// ---- identify: a target already on the map is preferred ----
+const peak0 = QUEST_CURVES.peakTier(0);
+const wildlifeOfTier = tier => 'creature_' + tier;
+assert.equal(em.getDef(wildlifeOfTier(peak0)).tier, peak0);
+const spawnNear = (type, base, radius) => {
+    const spot = freeNear(base, radius).find(h => hexDistance(h.q, h.r, base.q, base.r) === radius);
+    const enemy = em.spawn(type, spot.q, spot.r, spot.q, spot.r);
+    assert.ok(enemy, 'no enemy type ' + type);
+    return enemy;
+};
+// Relieve: any enemy within its radius, and not one a hex further out.
+const lurker = spawnNear(ENEMY_TYPE.DRUDGE, haven, RELIEVE_RADIUS + 1);
+assertFound(identify(relieve, haven, 0), haven, true, 'an enemy outside the radius is no target');
+em.remove(lurker);
+const raider = spawnNear(ENEMY_TYPE.DRUDGE, haven, RELIEVE_RADIUS);
+assertFound(identify(relieve, haven, 0), haven, false, 'relieve target at the source');
+for (let i = 0; i < TRIES; i++) assertFound(identify(relieve, village, 9), haven, false, 'relieve prefers the settlement with enemies');
+assert.equal(clear.goalMet(game, questAt(relieve, haven, 0)), false);
+assert.deepEqual(plain(clear.goalFacts(game, questAt(relieve, haven, 0))), { n: 1 });
+// Cull: chaos and wildlife below the peak tier are not its targets.
+const chaosByVillage = spawnNear(ENEMY_TYPE.DRUDGE, village, CULL_RADIUS);
+const smallFry = spawnNear(wildlifeOfTier(peak0 - 1), village, CULL_RADIUS);
+assertFound(identify(cull, village, 0), village, true, 'chaos and low wildlife are no cull target');
+const bigGame = spawnNear(wildlifeOfTier(peak0), village, CULL_RADIUS);
+assertFound(identify(cull, village, 0), village, false, 'cull target at the source');
+for (let i = 0; i < TRIES; i++) assert.equal(identify(cull, village, 9).needsSetup, true, 'tier ' + peak0 + ' is no target at level 9');
+[raider, chaosByVillage, smallFry, bigGame].forEach(e => em.remove(e));
+// Cleanse: a shattered hex within its radius. The distressed hexes around it are no target.
+const crack = around(village, CLEANSE_RADIUS).find(h => world.canShatter(h));
+world.shatterHex(crack);
+assert.ok(around(village, CLEANSE_RADIUS).some(isDistressed), 'a shatter left nothing distressed');
+assert.deepEqual(plain(clear.goalFacts(game, questAt(cleanse, village, 0))), { n: 1 }, 'cleanse counts shattered hexes only');
+assertFound(identify(cleanse, village, 0), village, false, 'cleanse target at the source');
+for (let i = 0; i < TRIES; i++) assertFound(identify(cleanse, haven, 9), village, false, 'cleanse prefers the settlement with shattered hexes');
+restore([crack]);
+assertShatterBookkeeping('after one shatter and its restore');
+assertFound(identify(cleanse, village, 0), village, true, 'restored: a plan again');
+
+// ---- identify: nothing where setup has no room ----
+walledOff(haven, CLEANSE_RADIUS, () => {
+    assert.equal(identify(cleanse, haven, 0), null, 'cleanse with nothing to shatter');
+    assert.equal(identify(relieve, haven, 0), null, 'relieve with no free hex');
+    assert.equal(clear.identifyAt(game, cleanse, haven, 9), null, 'identifyAt with no room');
+    for (let i = 0; i < TRIES; i++) assert.notEqual(identify(cleanse, haven, 9).anchorPoiId, haven.id, 'a plan at a settlement with no room');
+});
+walledOff(village, CULL_RADIUS, () => assert.equal(identify(cull, village, 0), null, 'cull with no free hex'));
+// A settlement hex cannot shatter, and the warrior's own hex is not free.
+assert.equal(world.canShatter(world.getHex(haven.q, haven.r)), false);
+assert.equal(freeNear(haven, 0).length, 0);
+// Cull has no room either when every hex is taken, even by things it does not count.
+for (const spot of freeNear(village, CULL_RADIUS)) em.spawn(ENEMY_TYPE.DRUDGE, spot.q, spot.r, spot.q, spot.r);
+assert.equal(identify(cull, village, 0), null, 'cull with every hex taken by chaos');
+em.enemies.length = 0;
+
+// A setup that stopped at its budget: the last enemy is the one that reached it.
+// (Where the free hexes ran out first, it filled them all and stopped there.)
+function assertSpawnedToBudget(spawned, budget, base, radius, what) {
+    assert.ok(spawned.length >= 1, what + ': nothing spawned');
+    if (attackSum(spawned) < budget) assert.equal(freeNear(base, radius).length, 0, what + ': threat ' + attackSum(spawned) + ' under ' + budget + ' with room left');
+    assert.ok(attackSum(spawned.slice(0, -1)) < budget, what + ': went on spawning past the budget');
+}
+
+// ---- setup, cleanse: cleanseHexes(level) hexes shattered, chaos to half the threat budget ----
+for (const level of LEVELS) {
+    const quest = questAt(cleanse, haven, level);
+    assert.equal(clear.goalMet(game, quest), true, 'nothing shattered yet');
+    clear.setup(game, quest);
+    const shattered = [...world.hexes.values()].filter(isShattered);
+    assert.equal(shattered.length, QUEST_CURVES.cleanseHexes(level), 'cleanse hexes at level ' + level);
+    assert.ok(shattered.every(h => hexDistance(h.q, h.r, haven.q, haven.r) <= CLEANSE_RADIUS), 'a hex shattered outside the radius');
+    assertShatterBookkeeping('cleanse setup at level ' + level);
+    const chaos = em.enemies.slice();
+    assert.ok(chaos.every(e => CHAOS_SPAWN_POOL.includes(e.type)), 'cleanse spawned something outside CHAOS_SPAWN_POOL');
+    assert.ok(chaos.every(e => hexDistance(e.q, e.r, haven.q, haven.r) <= CLEANSE_RADIUS), 'chaos spawned outside the radius');
+    assert.ok(chaos.every(e => e.homeQ === e.q && e.homeR === e.r), 'a spawned enemy is not at home');
+    assertSpawnedToBudget(chaos, QUEST_CURVES.threatBudget(level) * CLEANSE_CHAOS_SHARE, haven, CLEANSE_RADIUS, 'cleanse at level ' + level);
+    // The goal is the hexes alone: restoring them meets it with the chaos still there.
+    assert.deepEqual(plain(clear.goalFacts(game, quest)), { n: shattered.length });
+    assert.equal(clear.goalMet(game, quest), false);
+    restore(shattered.slice(1));
+    assert.equal(clear.goalMet(game, quest), false, 'one shattered hex left');
+    restore(shattered.slice(0, 1));
+    assert.equal(clear.goalMet(game, quest), true, 'cleanse: restored');
+    assert.ok(em.enemies.length >= 1, 'restoring removed the chaos');
+    assertShatterBookkeeping('after restoring at level ' + level);
+    em.enemies.length = 0;
+}
+
+// ---- setup, relieve and cull: wildlife until the summed attack reaches the threat budget ----
+// The warrior stands in the haven the whole time: the budget is spent in full there too.
+function assertWildlifeSetup(def, base, level) {
+    const quest = questAt(def, base, level);
+    const radius = def.params.radius;
+    assert.equal(clear.goalMet(game, quest), true, def.id + ': nothing there yet');
+    clear.setup(game, quest);
+    const spawned = em.enemies.slice();
+    const what = def.id + ' at level ' + level;
+    assert.ok(spawned.every(isWildlife), what + ': spawned chaos');
+    assert.ok(spawned.every(e => hexDistance(e.q, e.r, base.q, base.r) <= radius), what + ': spawned outside the radius');
+    assert.ok(spawned.every(e => world.isPassable(world.getHex(e.q, e.r))), what + ': spawned on an impassable hex');
+    assert.ok(!spawned.some(e => e.q === player.q && e.r === player.r), what + ': spawned under the warrior');
+    assert.equal(new Set(spawned.map(e => hexKey(e.q, e.r))).size, spawned.length, what + ': two on one hex');
+    assertSpawnedToBudget(spawned, QUEST_CURVES.threatBudget(level), base, radius, what);
+    assert.equal(clear.goalMet(game, quest), false, what + ': goal met with the spawn standing');
+    assert.deepEqual(plain(clear.goalFacts(game, quest)), { n: spawned.length }, what + ': goalFacts');
+    return { quest, spawned };
+}
+const tiersSpawned = { relieve: [], cull: [] };
+const TIER_LEVEL = 4;   // peak tier 5, with room either side
+for (const level of LEVELS) {
+    for (const [def, base] of [[relieve, haven], [cull, village]]) {
+        // Emptied by killing, one at a time.
+        const killed = assertWildlifeSetup(def, base, level);
+        for (const enemy of killed.spawned) {
+            assert.equal(clear.goalMet(game, killed.quest), false, def.id + ': met with an enemy left');
+            em.remove(enemy);
+        }
+        assert.equal(clear.goalMet(game, killed.quest), true, def.id + ': all killed');
+        // Emptied by the enemies leaving: nobody is hurt.
+        const lured = assertWildlifeSetup(def, base, level);
+        const outside = hexesInRange(base.q, base.r, def.params.radius + 1)
+            .filter(h => hexDistance(h.q, h.r, base.q, base.r) === def.params.radius + 1);
+        const homes = lured.spawned.map(e => ({ q: e.q, r: e.r }));
+        lured.spawned.forEach((e, i) => Object.assign(e, outside[i % outside.length]));
+        assert.equal(clear.goalMet(game, lured.quest), true, def.id + ': all lured out');
+        // Live: one that comes back counts again.
+        Object.assign(lured.spawned[0], homes[0]);
+        assert.equal(clear.goalMet(game, lured.quest), false, def.id + ': one came back');
+        if (level === TIER_LEVEL) tiersSpawned[def.id].push(...lured.spawned.map(tierOf));
+        em.enemies.length = 0;
+    }
+}
+// Cull spawns only tiers at or above the peak, and counts only those.
+for (const level of LEVELS) {
+    const { quest, spawned } = assertWildlifeSetup(cull, village, level);
+    const peak = QUEST_CURVES.peakTier(level);
+    assert.ok(spawned.every(e => tierOf(e) >= peak), 'cull spawned below tier ' + peak);
+    em.enemies.length = 0;
+    spawnNear(wildlifeOfTier(peak - 1), village, 1);
+    spawnNear(ENEMY_TYPE.BRUTE, village, 1);
+    assert.equal(clear.goalMet(game, quest), true, 'cull counts wildlife below the peak, or chaos');
+    assert.equal(clear.goalMet(game, questAt(relieve, village, level)), false, 'relieve counts every enemy');
+    em.enemies.length = 0;
+}
+// Relieve spawns around the peak tier, both sides of it.
+for (let i = 0; i < 60; i++) {
+    tiersSpawned.relieve.push(...assertWildlifeSetup(relieve, haven, TIER_LEVEL).spawned.map(tierOf));
+    em.enemies.length = 0;
+}
+const peakTier = QUEST_CURVES.peakTier(TIER_LEVEL);
+const meanTier = tiersSpawned.relieve.reduce((a, b) => a + b, 0) / tiersSpawned.relieve.length;
+assert.ok(Math.abs(meanTier - peakTier) < 1, 'relieve tiers centre on ' + meanTier.toFixed(2) + ', not ' + peakTier);
+assert.ok(tiersSpawned.relieve.some(t => t < peakTier) && tiersSpawned.relieve.some(t => t > peakTier), 'relieve spawned one side of the peak only');
+assert.ok(tiersSpawned.cull.every(t => t >= peakTier));
+
+// ---- Cleanse's chaos ignores WRAITH_CAP: wraiths already on the map do not stop more ----
+const far = settlements.filter(p => p !== haven && p !== village);
+for (const poi of far) for (const spot of freeNear(poi, 1)) em.spawn(ENEMY_TYPE.PHASE_WRAITH, spot.q, spot.r, spot.q, spot.r);
+const wraithsBefore = em.enemies.length;
+assert.ok(wraithsBefore >= WRAITH_CAP, 'too few wraiths placed to reach the cap: ' + wraithsBefore);
+let wraiths = 0;
+for (let i = 0; i < 30; i++) {
+    clear.setup(game, questAt(cleanse, haven, QUEST_LEVEL_MAX));
+    wraiths += em.enemies.slice(wraithsBefore).filter(e => e.type === ENEMY_TYPE.PHASE_WRAITH).length;
+    em.enemies.length = wraithsBefore;
+    restore([...world.hexes.values()].filter(isShattered));
+}
+assert.ok(wraiths > 0, 'cleanse spawned no wraith with the cap reached');
+em.enemies.length = 0;
+assertShatterBookkeeping('after the wraith runs');
+
+// ---- setup where room is short: it fills what there is and stops ----
+walledOff(haven, RELIEVE_RADIUS, () => {
+    const gap = world.getHex(haven.q + 1, haven.r);
+    gap.terrain = TERRAIN.PLAINS;
+    clear.setup(game, questAt(relieve, haven, QUEST_LEVEL_MAX));
+    assert.equal(em.enemies.length, 1, 'one free hex, one enemy');
+    assert.ok(em.enemyAt(gap.q, gap.r));
+    em.enemies.length = 0;
+    clear.setup(game, questAt(cleanse, haven, QUEST_LEVEL_MAX));
+    assert.deepEqual([...world.hexes.values()].filter(isShattered), [gap], 'one hex that can shatter, one shattered');
+    restore([gap]);
+    em.enemies.length = 0;
+});
+assertShatterBookkeeping('at the end');
+
+console.log('quests ok: ' + settlements.length + ' settlements, ' + allSlots().length + ' slots dealt, rolled and expired; levels, curves, windfall and the save round trip; '
+    + 'the Clear template: identify, setup and goalMet of Cleanse, Relieve and Cull');

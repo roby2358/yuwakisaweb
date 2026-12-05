@@ -3,8 +3,8 @@
 // unique, and say() fails fast on a missing key, an unfilled placeholder or an
 // unused var, and that every item special's line fills from the item. Also
 // checks that every say('key') named in index.js / actions.js / enemy_ai.js
-// exists, that every key-shaped literal there is a TEXT key, and that every
-// TEXT key is reachable. Run: node test/text.js
+// exists, that every key-shaped literal there and in quests.js is a TEXT key,
+// and that every TEXT key is reachable. Run: node test/text.js
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -91,7 +91,7 @@ for (const file of ['index.js', 'actions.js', 'enemy_ai.js']) {
 // just the ones passed straight to say(). Item specials, item ids and skill ids
 // share some prefixes but are not text; a literal ending in _ is the stem of a
 // dynamic key and must be listed in DYNAMIC_STEMS.
-const GAME_FILES = ['index.js', 'actions.js', 'enemy_ai.js'];
+const GAME_FILES = ['index.js', 'actions.js', 'enemy_ai.js', 'quests.js'];   // quests.js: the keys QUEST_DEFS holds
 const DYNAMIC_STEMS = new Set(['stat_']);   // say('stat_' + s) over the four stats (index.js)
 const itemSpecials = new Set([...NON_MAGICAL_ITEMS, ...MELEE_EFFECTS, ...RANGED_EFFECTS, ...ARMOR_EFFECTS, ...PASSIVE_EFFECTS]
     .map(i => i.special).filter(Boolean));

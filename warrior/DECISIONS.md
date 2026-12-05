@@ -641,6 +641,31 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — The Clear template and its three quests were built (Cleanse, Relieve, Cull)
+
+The second piece of the quest system (docs/ONTOLOGY.md, QuestDef, Quest catalogue and Clear
+template). quests.js gained `QUEST_DEFS` (cleanse, relieve, cull: template 'clear', sources,
+`params` filter / radius / anchors, the normal timeout pair, goldFactor 1, tagKey null),
+`QUEST_TEMPLATES.clear` (`identify`, `identifyAt`, `setup`, `goalMet`, `goalFacts`),
+`questTemplate(id)`, which gives a quest's template and throws on an unknown id or template,
+and `CLEAR_FILTERS` (`shattered`, `enemies`, `peakWildlife`), each giving `matches`,
+`hasRoom` and `setup`; the two enemy filters are one routine, `enemyClearFilter(counts)`.
+Setup is the second caller of the shared routines: Cleanse shatters through
+`GameWorld.canShatter` / `shatterHex`, and all three spawn through
+`EnemyManager.freeHexesAround` / `spawnToThreat`. Cleanse draws its chaos from
+CHAOS_SPAWN_POOL without WRAITH_CAP; Cull spawns only tiers at or above the peak tier.
+`questCtx` (index.js) now also exposes `em` and `player`. text.js gained the three names,
+the three briefs (20 variants each, taking `{anchor}`) and the three goal lines (`{base}`,
+`{n}`); `node test/text.js` sweeps quests.js for its keys. `node test/quests.js` checks
+identify (an existing target preferred, a setup plan otherwise, nothing where there is no
+room, the map unchanged), setup (hex count, threat sum, shatter bookkeeping, the wraith cap
+ignored, short room) and goalMet (restored, killed, lured out past the radius, a returning
+enemy counting again). Nothing the player can see changed: no rule works out an offer or
+accepts one, so nothing calls the template outside its check. No save shape changed, and
+SAVE_VERSION stays at 10. As coded, an enemy filter's room includes the anchor settlement's
+own hex when nothing stands on it, so setup can spawn an enemy on a haven or village hex;
+the design did not rule on that.
+
 ### 2026-12-05 — POI ids come from a counter and are never reused; save version 10
 
 A POI's id was `pois.length` when it was created, and `removePoi` shrinks the list, so a

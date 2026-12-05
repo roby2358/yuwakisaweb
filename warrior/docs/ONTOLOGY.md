@@ -8,11 +8,12 @@ table).
 **Built so far:** the skill point rules, the shared shatter and spawn-to-threat routines
 and POI ids that are never reused (the "Built" lists under "Changes to the main game"), and the quest system's state and
 arithmetic in `quests.js`: the `Quests` class with its slots, renown and levels, the curves
-and the windfall draw, saved with the game and checked by `node test/quests.js`. Those are
-marked **Built** where they are stated (§1 Quests and Slot, §3 Levels and Slot lifecycle,
-§4 New game, Rolling and expiring slots, Windfall, Curves, and the §6 constants in
-`config.js`). Every other rule here is [D, unbuilt] or [P]: no quest templates, offers,
-accept, rewards or screen yet. For the unbuilt parts the file and function names are where
+and the windfall draw, saved with the game, and the Clear template with its three quests
+(Cleanse, Relieve, Cull: identify, setup and the goal), all checked by `node test/quests.js`. Those are
+marked **Built** where they are stated (§1 Quests, Slot and QuestDef, §3 Levels, Quest catalogue and Slot lifecycle,
+§4 New game, Rolling and expiring slots, Windfall, Clear template, Curves, and the §6 constants in
+`config.js`). Every other rule here is [D, unbuilt] or [P]: no Haul template, offers,
+accept, rewards or screen yet, and nothing calls the Clear template outside its check. For the unbuilt parts the file and function names are where
 the build is expected to put things, taken from Star Warrior's `missions/missions.js`,
 which this system is a fantasy-themed copy of. Where code exists, the code wins where the
 two disagree.
@@ -69,7 +70,7 @@ from the source. They are described in `MISSIONS.md`.
 `{ renown, slots, active }`, `slots` written as a list of `[poi id, Slot[]]` pairs. Renown
 changes only through `addRenown(points)`, which holds it at RENOWN_FLOOR. Like actions and
 enemy AI, the class reaches the game through an injected `questCtx` built in index.js
-(so far it exposes the live `world` and `turn`). `dealSlots()` deals the new game's slots,
+(so far it exposes the live `world`, `em`, `player` and `turn`). `dealSlots()` deals the new game's slots,
 `slotsAt(poi)` reads a settlement's, `rollSlot(slot)` and `expireSlots()` are the rolling
 rules of §4, and `offerLevels()` / `canAccept(level)` apply §3 Levels at the current renown
 level.
@@ -109,6 +110,10 @@ An Offer plus:
 No `progress`: all five goals are conditions on the world or on where the warrior is.
 
 ### QuestDef (template data, `QUEST_DEFS`)
+
+Built for cleanse, relieve and cull (`QUEST_DEFS`, `QUEST_TEMPLATES` and `questTemplate(id)`,
+which gives a quest's template and throws on an unknown id or template, in `quests.js`;
+their names, briefs and goal lines are the `quest_` entries of `text.js`). The haul defs are unbuilt.
 
 | Field | Notes |
 |---|---|
@@ -161,6 +166,8 @@ moment of accepting. The level above is shown but locked, and a warrior at −1 
 take level 0 quests. A locked offer still in its slot when renown rises becomes acceptable.
 
 ### Quest catalogue [D]
+
+Built: the three clear rows. The two haul rows are unbuilt.
 
 | Quest | Template | Offered by | Anchor | Filter and radius |
 |---|---|---|---|---|
@@ -265,11 +272,18 @@ level. The amounts shown are the boosted ones.
 ### Clear template [D]
 
 *Serves:* G-4, "Defiance against entropy".
+
+Built: `QUEST_TEMPLATES.clear` in `quests.js`, with `identify(ctx, def, poi, level)`,
+`identifyAt(ctx, def, base, level)` (the same for one settlement and no other, which accept
+will use), `setup(ctx, quest)`, `goalMet(ctx, quest)` and `goalFacts(ctx, quest)` (`{ n }`,
+how many matches are left). Each def's `params.filter` is an entry of `CLEAR_FILTERS`
+(`shattered`, `enemies`, `peakWildlife`), which gives `matches`, `hasRoom` and `setup`.
+Nothing calls the template from the screen yet.
 ```
 matches(def, anchor) = the things within def.radius of the anchor that pass def.filter
   cleanse: hexes whose terrain is a shattered one
   relieve: enemies
-  cull:    wildlife whose tier ≥ peakTier(level)
+  cull:    wildlife (a creature of the run's tiers, not chaos) whose tier ≥ peakTier(level)
 
 identify(def, poi, level):
   bases = settlements within reach(level) of poi, poi included, of a type def allows as anchor
@@ -292,14 +306,16 @@ Relieve and Cull spawn at the full threat budget within the radius even when the
 the settlement the warrior is standing in, as at levels 0 and 1. To be watched in playtest. [D]
 
 "Setup has room" means at least one hex that can shatter (cleanse) or one free passable
-hex (relieve, cull) within the radius. Where free hexes run out before the budget is
+hex (relieve, cull) within the radius. A haven or village hex is never free: setup puts no
+enemy on a settlement, which stays a refuge. [P] Cleanse's
+room is the hexes that can shatter alone: with none free, it shatters and spawns no chaos. Where free hexes run out before the budget is
 reached, setup stops there.
 
 The goal is live. It does not remember what setup made: later arrivals count against it,
 and anything that empties the area completes it, luring a Relieve's or Cull's enemies out
 past the radius included. [D]
 
-The routines setup calls are built; setup itself is not. Setup shatters through
+Setup shatters through
 `GameWorld.canShatter(hex)` (the hex's terrain, or a distressed hex's base, has a shattered
 version, and the hex is not a haven or village hex) and `shatterHex(hex)` (the hex turns
 shattered; every hex within SHATTER_RADIUS, settlements skipped, gains one shatteredCount
@@ -538,13 +554,13 @@ variants, labels and log lines carry one.
 
 Warrior has no CRITERIA.md; its checks are the Node scripts in `test/`. Tests are optional
 for this project. `test/quests.js` covers the first six items of this list (up to the save
-round trip) and the POI id rules; the rest is what it would cover as the rules are built, not a requirement:
+round trip), the POI id rules, and identify, setup and goalMet of the three clear quests; the rest is what it would cover as the rules are built, not a requirement:
 slot dealing, rolling and expiry; offerLevels and which can be accepted;
 renownLevel against the thresholds and the floor; the curve table above; the windfall
 distribution; the save round trip; identify, setup and goalMet of each quest against a
 generated world, the map unchanged by identify; the accept rules; completion paying the
 reward level's row; abandon and timeout costing the real level's renown, never past the
-floor. `test/text.js` covers the new keys through its existing sweep.
+floor. `test/text.js` sweeps `quests.js` with the other game files, so the text keys `QUEST_DEFS` holds must exist and the `quest_` entries must be reachable.
 
 ---
 

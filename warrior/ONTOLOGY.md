@@ -1274,8 +1274,8 @@ The quest system's numbers (config.js, under "Quests") are listed in `docs/ONTOL
 | INITIAL_STALKERS / INITIAL_ARCHERS / INITIAL_SAFE_DISTANCE | 2d4 / 1d3 / 5 | | config.js; used in enemies.spawnInitial |
 | BREACH_CRAWLERS / BREACH_CRAWLER_RADIUS | 1-2 / 2 | | config.js; used in enemies.spawnInitial |
 | CHAOS_MIGHT_CAP / CHAOS_SPAWN_CHANCE | 500 / 0.5 | attack sum / one roll per turn | config.js; used in enemy_ai.spawnChaos |
-| CHAOS_SPAWN_POOL | archer ×2, stalker ×1, crawler ×1, wraith ×1, drudge ×1, brute ×1 | repeats in a uniform draw | config.js; used in enemy_ai.chaosSpawnPool |
-| WRAITH_CAP | 10 | wraiths | config.js; used in enemy_ai.js |
+| CHAOS_SPAWN_POOL | archer ×2, stalker ×1, crawler ×1, wraith ×1, drudge ×1, brute ×1 | repeats in a uniform draw | config.js; used in enemy_ai.chaosSpawnPool and by Cleanse's setup (quests.js) |
+| WRAITH_CAP | 10 | wraiths | config.js; used in enemy_ai.js (the per-turn chaos spawn only) |
 | GUARDIAN_RESPAWN_CHANCE / GUARDIAN_PRESENCE_RADIUS | 0.3 / 3 | per turn / hexes | config.js; used in enemy_ai.respawnGuardians |
 | UNRAVELER_LEASH | 11 | hexes | config.js; used in enemy_ai.respawnGuardians |
 | FOREST_STEALTH / THREAT_SHROUD_REDUCTION / ALERT_RADIUS | 2 / 2 / 5 | hexes | config.js; used in enemy_ai.js |

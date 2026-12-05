@@ -5,10 +5,14 @@
 //
 // Loaded before index.js and never reaches into its state: a Quests instance
 // receives `questCtx` (built in index.js, like actionCtx), which exposes the
-// live world and turn through getters.
+// live world, enemy manager, player and turn through getters.
 //
-// No quest templates yet: nothing here works out an offer, accepts one or
-// pays a reward. Slots are dealt, rolled and expired; `active` is kept and saved.
+// The Clear template (Cleanse, Relieve, Cull) is here: the rules that find or
+// make a target around a settlement and tell when the area is clear. Everything
+// that needs a quest's behaviour goes through questTemplate(id), never an if on
+// the id. Nothing calls the template yet: nothing here works out an offer,
+// accepts one or pays a reward. Slots are dealt, rolled and expired; `active`
+// is kept and saved.
 
 const SLOT_STATE = { NONE: 'none', RANDOM: 'random', OFFER: 'offer' };
 // How long a slot lasts from the moment it enters a state.
@@ -57,6 +61,178 @@ function offerAcceptable(level, R) {
 function windfallBoost() {
     return Rando.weighted(WINDFALL_BOOSTS);
 }
+
+// ---- Quest data and template dispatch (docs/ONTOLOGY.md §1 "QuestDef") ----
+// QUEST_DEFS: id -> { id, nameKey, briefKey, goalKey, template, sources, params,
+//   timeout: { travelFactor, base }, goldFactor, tagKey }
+// (briefKey: the offer's brief, which takes {anchor}, the anchor settlement
+// named; goalKey: the journal's goal line, which takes {base}, the same name,
+// and the template's goalFacts; timeout: what the travel turns are multiplied
+// by and what is added; goldFactor: what the reward gold is multiplied by;
+// tagKey: the text key of the tag beside the quest's name, null for none).
+// QUEST_TEMPLATES: template name -> {
+//   identify(ctx, def, poi, level): { anchor: {q, r}, anchorPoiId, needsSetup }, or
+//     null when the settlement `poi` has nothing to offer; changes nothing on the map
+//   identifyAt(ctx, def, base, level): the same for a quest anchored on `base`
+//     and no other, or null when there is no target there and no room for one
+//   setup(ctx, quest): puts the quest's target on the map
+//   goalMet(ctx, quest): bool, a live condition on the world
+//   goalFacts(ctx, quest): the live numbers the def's goal line (goalKey)
+//     shows beside the anchor, as its text vars }
+// ctx is questCtx: the live world, enemy manager (em), player and turn.
+const QUEST_DEFS = {};
+const QUEST_TEMPLATES = {};
+
+// The behaviour of a quest: its def's template. Throws on an unknown id or template.
+function questTemplate(questId) {
+    const def = QUEST_DEFS[questId];
+    if (!def) throw new Error('unknown quest: ' + questId);
+    const template = QUEST_TEMPLATES[def.template];
+    if (!template) throw new Error('unknown quest template: ' + def.template);
+    return template;
+}
+
+// The timeout every quest but a tight one carries.
+const NORMAL_TIMEOUT = { travelFactor: TIMEOUT_TRAVEL_FACTOR, base: TIMEOUT_BASE };
+
+const SETTLEMENT_POI_TYPES = [POI.HAVEN, POI.VILLAGE];
+
+// The settlements of these types within reach(level) of the settlement `poi`, itself included.
+function settlementsInReach(ctx, poi, types, level) {
+    const reach = QUEST_CURVES.reach(level);
+    return ctx.world.pois.filter(base =>
+        types.includes(base.type) && hexDistance(base.q, base.r, poi.q, poi.r) <= reach);
+}
+
+// What identify returns for a quest anchored on this settlement.
+function anchoredOn(base, needsSetup) {
+    return { anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup };
+}
+
+// ---- Clear template (docs/ONTOLOGY.md §4 "Clear template") ----
+// The goal: nothing that passes the def's filter is left within its radius of
+// the anchor settlement. A filter is one of CLEAR_FILTERS:
+//   matches(ctx, anchor, radius, level): the things that stand against the goal
+//   hasRoom(ctx, anchor, radius): setup could put at least one there
+//   setup(ctx, anchor, radius, level): puts a level's worth of them there
+
+// The world's hexes within radius of the anchor.
+function questHexesAround(ctx, anchor, radius) {
+    return hexesInRange(anchor.q, anchor.r, radius)
+        .map(coord => ctx.world.getHex(coord.q, coord.r))
+        .filter(hex => hex !== undefined);
+}
+
+// The hexes within radius of the anchor that setup could shatter.
+function questShatterableHexes(ctx, anchor, radius) {
+    return questHexesAround(ctx, anchor, radius).filter(hex => ctx.world.canShatter(hex));
+}
+
+// The hexes within radius of the anchor setup could put an enemy on. Never a
+// haven or village hex: a settlement stays a refuge.
+function questFreeHexes(ctx, anchor, radius) {
+    return ctx.em.freeHexesAround(ctx.world, anchor.q, anchor.r, radius, ctx.player)
+        .filter(h => !ctx.world.isSettlementHex(h));
+}
+
+// A filter over enemies. counts(def, level) says whether an enemy of that def
+// stands against the goal; setup spawns wildlife around the level's peak tier,
+// only of defs that count, at the full threat budget, the way a ruin search
+// fills its radius.
+function enemyClearFilter(counts) {
+    return {
+        matches(ctx, anchor, radius, level) {
+            return ctx.em.enemies.filter(e =>
+                hexDistance(e.q, e.r, anchor.q, anchor.r) <= radius && counts(ctx.em.getDef(e.type), level));
+        },
+        hasRoom(ctx, anchor, radius) {
+            return questFreeHexes(ctx, anchor, radius).length > 0;
+        },
+        setup(ctx, anchor, radius, level) {
+            const defs = ctx.em.creatureDefs;
+            const weights = spawnTierWeights(defs, QUEST_CURVES.peakTier(level)).filter(w => counts(defs[w.item], level));
+            ctx.em.spawnToThreat(() => Rando.weighted(weights), questFreeHexes(ctx, anchor, radius), QUEST_CURVES.threatBudget(level));
+        },
+    };
+}
+
+const CLEAR_FILTERS = {
+    // Cleanse: shattered hexes (a distressed hex is no target). Setup shatters
+    // some and leaves chaos among them; WRAITH_CAP is not applied.
+    shattered: {
+        matches(ctx, anchor, radius, level) {
+            return questHexesAround(ctx, anchor, radius).filter(hex => UNSHATTERED_VERSION[hex.terrain] !== undefined);
+        },
+        hasRoom(ctx, anchor, radius) {
+            return questShatterableHexes(ctx, anchor, radius).length > 0;
+        },
+        setup(ctx, anchor, radius, level) {
+            const shatterable = Rando.shuffle(questShatterableHexes(ctx, anchor, radius));
+            for (const hex of shatterable.slice(0, QUEST_CURVES.cleanseHexes(level))) ctx.world.shatterHex(hex);
+            ctx.em.spawnToThreat(() => Rando.choice(CHAOS_SPAWN_POOL), questFreeHexes(ctx, anchor, radius),
+                QUEST_CURVES.threatBudget(level) * CLEANSE_CHAOS_SHARE);
+        },
+    },
+    // Relieve: any enemy at all.
+    enemies: enemyClearFilter(() => true),
+    // Cull: wildlife at or above the level's peak tier.
+    peakWildlife: enemyClearFilter((def, level) => !def.chaosSpawned && def.tier >= QUEST_CURVES.peakTier(level)),
+};
+
+// What still stands against a clear quest's goal: its def's matches around the anchor.
+function clearRemaining(ctx, quest) {
+    const { filter, radius } = QUEST_DEFS[quest.questId].params;
+    return filter.matches(ctx, quest.anchor, radius, quest.level);
+}
+
+QUEST_TEMPLATES.clear = {
+    // A settlement of a type the def anchors on, within reach of `poi` (itself
+    // included): one that already has matches if any does, else one where setup
+    // has room.
+    identify(ctx, def, poi, level) {
+        const plans = settlementsInReach(ctx, poi, def.params.anchors, level)
+            .map(base => QUEST_TEMPLATES.clear.identifyAt(ctx, def, base, level))
+            .filter(plan => plan !== null);
+        const withTarget = plans.filter(plan => !plan.needsSetup);
+        if (withTarget.length > 0) return Rando.choice(withTarget);
+        if (plans.length > 0) return Rando.choice(plans);
+        return null;
+    },
+
+    // Matches already at this settlement, else room for setup to put some there.
+    identifyAt(ctx, def, base, level) {
+        const { filter, radius } = def.params;
+        if (filter.matches(ctx, base, radius, level).length > 0) return anchoredOn(base, false);
+        if (filter.hasRoom(ctx, base, radius)) return anchoredOn(base, true);
+        return null;
+    },
+
+    setup(ctx, quest) {
+        const { filter, radius } = QUEST_DEFS[quest.questId].params;
+        filter.setup(ctx, quest.anchor, radius, quest.level);
+    },
+
+    // Live: it does not remember what setup made. Later arrivals count against
+    // it, and anything that empties the area meets it.
+    goalMet(ctx, quest) {
+        return clearRemaining(ctx, quest).length === 0;
+    },
+
+    // {n}: how many are left.
+    goalFacts(ctx, quest) {
+        return { n: clearRemaining(ctx, quest).length };
+    },
+};
+
+QUEST_DEFS.cleanse = { id: 'cleanse', nameKey: 'quest_cleanse', briefKey: 'quest_brief_cleanse', goalKey: 'quest_goal_cleanse', template: 'clear',
+    sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null,
+    params: { filter: CLEAR_FILTERS.shattered, radius: CLEANSE_RADIUS, anchors: SETTLEMENT_POI_TYPES } };
+QUEST_DEFS.relieve = { id: 'relieve', nameKey: 'quest_relieve', briefKey: 'quest_brief_relieve', goalKey: 'quest_goal_relieve', template: 'clear',
+    sources: SETTLEMENT_POI_TYPES, timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null,
+    params: { filter: CLEAR_FILTERS.enemies, radius: RELIEVE_RADIUS, anchors: SETTLEMENT_POI_TYPES } };
+QUEST_DEFS.cull = { id: 'cull', nameKey: 'quest_cull', briefKey: 'quest_brief_cull', goalKey: 'quest_goal_cull', template: 'clear',
+    sources: [POI.VILLAGE], timeout: NORMAL_TIMEOUT, goldFactor: 1, tagKey: null,
+    params: { filter: CLEAR_FILTERS.peakWildlife, radius: CULL_RADIUS, anchors: [POI.VILLAGE] } };
 
 class Quests {
     constructor(ctx) {

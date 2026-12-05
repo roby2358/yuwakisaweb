@@ -192,6 +192,8 @@ const actionCtx = {
 // ---- Quest context: what quests.js sees of the game ----
 const questCtx = {
     get world() { return world; },
+    get em() { return em; },
+    get player() { return player; },
     get turn() { return turn; },
 };
 
