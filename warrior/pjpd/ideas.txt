@@ -359,6 +359,13 @@ Updated: 2026-11-26T18:38:29Z
 
 Garrisons have no defender units. Should a garrison be staffed (including ranged defenders) so it feels held?
 ----
+Score:   20
+ID: htmltext-2tpq
+Created: 2026-12-05T09:08:45Z
+Updated: 2026-12-05T09:08:45Z
+
+Move the static player-facing text in index.html into the TEXT table in text.js, so every line the player reads goes through say(). What is hardcoded there today: the End Turn and New buttons, the panel headings (Character, Skills, Inventory, Quest Journal), the Ranged hotbar name, the PIN tooltip, the intro buttons and title, the endgame New Game button, and the initial HUD placeholders (Turn 1, Lv 1, Plains). Open questions to settle before it becomes a task: whether the page fills these in from JavaScript at load (so index.html keeps only ids) or builds the panels in JavaScript; and whether test/text.js should scan index.html so a new hardcoded label fails the check. Not urgent.
+----
 Score:   75
 ID: skill-groups-j5xe
 Created: 2026-11-26T16:44:43Z
