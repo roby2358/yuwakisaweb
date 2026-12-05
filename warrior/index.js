@@ -3093,27 +3093,11 @@ const RUIN_TIER_BIAS = 2;
 
 function spawnRuinCreatures(poi) {
     if (Object.keys(em.creatureDefs).length === 0) return 0;
-    const occupied = buildOccupiedSet(player, em);   // defined in enemy_ai.js
-    const spots = hexesInRange(poi.q, poi.r, RUIN_CLEAR_RADIUS).filter(h => {
-        const hex = world.getHex(h.q, h.r);
-        return hex && world.isPassable(hex) && !occupied.has(hexKey(h.q, h.r))
-            && !(h.q === player.q && h.r === player.r);
-    });
-    if (spots.length === 0) return 0;
-    Rando.shuffle(spots);
+    const spots = em.freeHexesAround(world, poi.q, poi.r, RUIN_CLEAR_RADIUS, player);
     const peak = Math.min(NUM_CREATURE_TIERS - 1, mawDistancePeak(poi.q, poi.r) + RUIN_TIER_BIAS);
     const weights = spawnTierWeights(em.creatureDefs, peak);
-    const targetMight = player.level * RUIN_MIGHT_PER_LEVEL;
-    let mightSum = 0, count = 0;
-    for (let i = 0; i < spots.length && mightSum < targetMight; i++) {
-        const type = Rando.weighted(weights);
-        const e = em.spawn(type, spots[i].q, spots[i].r, spots[i].q, spots[i].r);
-        if (e) {
-            mightSum += em.getDef(type).attack;
-            count++;
-        }
-    }
-    return count;
+    const budget = player.level * RUIN_MIGHT_PER_LEVEL;
+    return em.spawnToThreat(() => Rando.weighted(weights), spots, budget).length;
 }
 
 function activateRuinSpawn(poi, message) {

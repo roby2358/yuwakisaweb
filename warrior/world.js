@@ -93,6 +93,39 @@ class GameWorld {
         return this.pois.find(p => p.q === q && p.r === r);
     }
 
+    isSettlementHex(hex) {
+        const poi = this.poiAt(hex.q, hex.r);
+        return poi !== undefined && (poi.type === POI.HAVEN || poi.type === POI.VILLAGE);
+    }
+
+    // A distressed hex's base terrain; any other hex's terrain as it is.
+    undistressedTerrain(hex) {
+        const base = UNDISTRESSED_VERSION[hex.terrain];
+        return base !== undefined ? base : hex.terrain;
+    }
+
+    // A hex can shatter when its terrain (its base terrain, if it is distressed)
+    // has a shattered version and it is not a haven or village hex.
+    canShatter(hex) {
+        return SHATTERED_VERSION[this.undistressedTerrain(hex)] !== undefined && !this.isSettlementHex(hex);
+    }
+
+    // Shatters a hex that canShatter: a distressed hex first reverts to its base,
+    // then turns shattered; every hex within SHATTER_RADIUS, settlements skipped,
+    // counts one more shattered neighbour and turns distressed if it can. The one
+    // place shattering is done (chaos enemies, quest setup).
+    shatterHex(hex) {
+        hex.terrain = SHATTERED_VERSION[this.undistressedTerrain(hex)];
+        for (const coord of hexesInRange(hex.q, hex.r, SHATTER_RADIUS)) {
+            const h = this.getHex(coord.q, coord.r);
+            if (!h || this.isSettlementHex(h)) continue;
+            h.shatteredCount++;
+            if (DISTRESSED_VERSION[h.terrain] !== undefined) {
+                h.terrain = DISTRESSED_VERSION[h.terrain];
+            }
+        }
+    }
+
     closeBreach(poi) {
         poi.closed = true;
         this.breachesClosed++;

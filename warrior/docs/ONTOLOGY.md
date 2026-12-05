@@ -5,8 +5,8 @@ main `ONTOLOGY.md` in the project root and uses its tags: **[D]** decided by the
 **[P]** proposed by Claude pending review, **[T]** tunable number (value only in the Numbers
 table).
 
-**Only the skill point rules are built** (the "Built" list under "Changes to the main
-game"). Every other rule here is [D, unbuilt] or [P]; the file and function
+**Only the skill point rules and the shared shatter and spawn-to-threat routines are built**
+(the "Built" lists under "Changes to the main game"). Every other rule here is [D, unbuilt] or [P]; the file and function
 names are where the build is expected to put things, taken from Star Warrior's
 `missions/missions.js`, which this system is a fantasy-themed copy of. Once code exists,
 the code wins where the two disagree.
@@ -279,10 +279,19 @@ The goal is live. It does not remember what setup made: later arrivals count aga
 and anything that empties the area completes it, luring a Relieve's or Cull's enemies out
 past the radius included. [D]
 
-For the build: shattering today is inline in `ChaosAI.tryTerrainShatter`; setup needs it
-as a shared routine (a `canShatter` / `shatterHex` pair) so shatteredCount and distressed
-hexes stay right. Spawning to a threat sum is what `spawnRuinCreatures` does for a ruin's
-guard and can be shared the same way. WRAITH_CAP is not applied to Cleanse's chaos. [P]
+The routines setup calls are built; setup itself is not. Setup shatters through
+`GameWorld.canShatter(hex)` (the hex's terrain, or a distressed hex's base, has a shattered
+version, and the hex is not a haven or village hex) and `shatterHex(hex)` (the hex turns
+shattered; every hex within SHATTER_RADIUS, settlements skipped, gains one shatteredCount
+and turns distressed if it can). `ChaosAI.tryTerrainShatter` calls the same pair, so there
+is one place shattering is done. Setup spawns through
+`EnemyManager.freeHexesAround(world, q, r, radius, playerPos)` (passable, no enemy, not
+under the player) and `spawnToThreat(pickType, hexes, budget)`, which a ruin search
+(`spawnRuinCreatures`) uses for its guard: the hexes are filled in random order, each enemy
+with its own hex as home, until the summed attack reaches the budget or the hexes run out,
+at least one for a budget above 0, and the spawned enemies are returned. [D]
+
+WRAITH_CAP is not applied to Cleanse's chaos. [P]
 
 ### Haul template [D]
 
@@ -379,6 +388,11 @@ Built (the skill point rules; the main `ONTOLOGY.md` states them too, and `node 
 - `grantConsolation` always gives +1 SP.
 - Skill gem drop chance (`skillGemDropChance`): t = sp / GEM_SP_SPAN, and no drop once sp ≥ GEM_SP_SPAN.
 - The Character panel and the Train dialog show points applied out of MAX_SP, and points owned; Train also shows free SP.
+
+Built (the shared routines quest setup calls, described under the Clear template; chaos shattering and the ruin search behave as they did):
+
+- `GameWorld.canShatter(hex)` / `shatterHex(hex)` in world.js, called by `ChaosAI.tryTerrainShatter`.
+- `EnemyManager.freeHexesAround(world, q, r, radius, playerPos)` / `spawnToThreat(pickType, hexes, budget)` in enemies.js, called by `spawnRuinCreatures`.
 
 Unbuilt [D, unbuilt]:
 

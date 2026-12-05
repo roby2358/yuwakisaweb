@@ -1,19 +1,3 @@
-Priority:   90
-Status: ToDo
-ID: sharedsetup-r4v7
-Created: 2026-12-05T00:14:43Z
-Updated: 2026-12-05T00:14:43Z
-
-Factor terrain shattering and spawn-to-a-threat-sum into shared routines.
-
-Goal: quest setup must shatter hexes exactly as chaos enemies do and spawn enemies to a threat sum as a ruin search does. Both are inline today: shattering in ChaosAI.tryTerrainShatter (enemy_ai.js), threat-sum spawning in spawnRuinCreatures (index.js).
-
-Settled design: GameWorld gains canShatter(hex) (has a shattered version and is not a haven or village hex) and shatterHex(hex) (the distressed-reverts-then-shatters step plus shatteredCount and distressed bookkeeping within SHATTER_RADIUS, settlements skipped); tryTerrainShatter calls them. EnemyManager gains freeHexesAround(world, q, r, radius, playerPos) (passable, no enemy, not under the player) and spawnToThreat(pickType, hexes, budget) which fills hexes until the summed attack reaches the budget, at least one, and returns what it spawned; the ruin search uses them. No behaviour change, no save change.
-
-Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
-
-Done when: every test in test/ passes (for f in test/*.js; do node $f; done); the shatter bookkeeping and the fill-until-threat loop each appear once.
-----
 Priority:   85
 Status: ToDo
 ID: questcore-edhb

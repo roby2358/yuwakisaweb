@@ -105,6 +105,31 @@ class EnemyManager {
         return this.enemies.find(e => e.q === q && e.r === r);
     }
 
+    // The hexes within radius of (q, r) an enemy could be put on: passable, no
+    // enemy there, and not under the player.
+    freeHexesAround(world, q, r, radius, playerPos) {
+        return hexesInRange(q, r, radius)
+            .map(coord => world.getHex(coord.q, coord.r))
+            .filter(hex => hex && world.isPassable(hex) && !this.enemyAt(hex.q, hex.r)
+                && !(hex.q === playerPos.q && hex.r === playerPos.r));
+    }
+
+    // Spawns enemies of pickType() on the hexes, taken in random order, each with
+    // its own hex as home, until their summed attack reaches the budget or the
+    // hexes run out (ruin searches, quest setup). A budget above 0 spawns at least
+    // one where there is a hex. Returns the enemies it spawned.
+    spawnToThreat(pickType, hexes, budget) {
+        const spawned = [];
+        let attackSum = 0;
+        for (const hex of Rando.shuffle(hexes)) {
+            if (attackSum >= budget) break;
+            const type = pickType();
+            spawned.push(this.spawn(type, hex.q, hex.r, hex.q, hex.r));
+            attackSum += this.getDef(type).attack;
+        }
+        return spawned;
+    }
+
     generateCreatureTypes() {
         const usedNames = new Set();
         const palette = ColorTheory.randomScheme(() => Rando.float(0, 1));

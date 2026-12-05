@@ -344,7 +344,7 @@ Four templates, two more that need new unit behaviour, and three modifiers (tigh
 
 ### What Warrior's own rules turn up
 
-- **Shattering has no shared routine yet.** It lives inside the chaos AI (`tryTerrainShatter`). Cleanse's setup needs it factored out so both shatter the same way.
+- **Shattering is one shared routine.** `GameWorld.canShatter` / `shatterHex` do it for the chaos AI (`tryTerrainShatter`), and Cleanse's setup calls the same pair so both shatter the same way. Spawning to a threat sum is shared likewise (`EnemyManager.freeHexesAround` / `spawnToThreat`), between the ruin search and quest setup.
 - **Sealing a breach is a chance, not a certainty.** The guardian must be dead, and each Restore in range then seals at BREACH_SEAL_CHANCE. A Seal quest inherits that.
 - **Re-opening a breach is the heaviest setup there is.** A breach is a chaos spawn source with its own guardian, and the Maw cannot be sealed while one is open. An abandoned Seal that re-opened one has moved the player further from winning.
 - **Garrisons already exist**, through the Commission Garrison skill, and a garrison build becomes a garrison only by chance. Raise a garrison would leave the land better defended, a lasting reward on top of the payment.

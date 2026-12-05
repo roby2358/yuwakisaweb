@@ -863,12 +863,14 @@ restored hex with count > 0 → distressed
 ```
 
 ### Enemy shattering [D]
-*Serves:* G-4. (`tryTerrainShatter`, after each chaos enemy's turn)
+*Serves:* G-4. (`tryTerrainShatter`, after each chaos enemy's turn; the shatter itself is
+`GameWorld.canShatter` / `shatterHex`)
 ```
-if chaos and chance(SHATTER_CHANCE):
-  under the enemy: distressed → base; if it has a shattered version and isn't a settlement:
-    → shattered; each hex within SHATTER_RADIUS (not a settlement):
-      shatteredCount++, base → distressed
+if chaos and chance(SHATTER_CHANCE) and canShatter(hex under the enemy): shatterHex(it)
+canShatter(hex): its terrain (a distressed hex's base) has a shattered version
+                 and the hex isn't a settlement
+shatterHex(hex): → the shattered version of its terrain (a distressed hex's base)
+  each hex within SHATTER_RADIUS (not a settlement): shatteredCount++, base → distressed
 ```
 
 ### Guardian respawn [D]
@@ -927,14 +929,16 @@ Maw; a Breach Guardian on each breach plus BREACH_CRAWLERS crawlers within
 BREACH_CRAWLER_RADIUS.
 
 ### Ruin search [D]
-*Serves:* "Living map", "Windfall". (`tryRuinInteraction`, `spawnRuinCreatures`)
+*Serves:* "Living map", "Windfall". (`tryRuinInteraction`, `spawnRuinCreatures`; the fill is
+`EnemyManager.freeHexesAround` / `spawnToThreat`)
 ```
 on entry: if any enemy within RUIN_CLEAR_RADIUS: log, stop
 new: Search → spawn; if nothing spawned, mp = 0
 spawned: loot → explored, ruinsExplored++, rollPoiLoot(RUIN_LOOT_GOLD), Continue: mp = 0
 explored: Search → chance(RUIN_RESTIR_CHANCE) spawn, else nothing; if nothing, mp = 0
-spawn: peak = min(top tier, mawDistancePeak + RUIN_TIER_BIAS); fill free hexes within
-       RUIN_CLEAR_RADIUS until Σattack ≥ level × RUIN_MIGHT_PER_LEVEL; any → 'spawned'
+spawn: peak = min(top tier, mawDistancePeak + RUIN_TIER_BIAS); fill free hexes (passable,
+       no enemy, not the player's) within RUIN_CLEAR_RADIUS, in random order, until
+       Σattack ≥ level × RUIN_MIGHT_PER_LEVEL; any → 'spawned'
 ```
 `rollPoiLoot`: gold in range, mundane items the player doesn't own (the poi loot mundane
 count in Numbers), 1 magic item.
@@ -1244,7 +1248,7 @@ stats, effect magnitudes) stay in `SKILLS`, `WEAPONS`, `ARMORS`, the effect pool
 | salvage gold per hex | 1-10 | gold | actions.executeSalvage |
 | ground weeps threat radius | 3 | hexes | actions.executeGroundWeeps |
 | GARRISON_BUILD_CHANCE / GARRISON_KILL_RANGE | 0.10 / 5 | per turn / hexes | index.js |
-| SHATTER_CHANCE / SHATTER_RADIUS | 0.02 / 3 | per chaos turn / hexes | config.js; used in enemy_ai.tryTerrainShatter |
+| SHATTER_CHANCE / SHATTER_RADIUS | 0.02 / 3 | per chaos turn / hexes | config.js; used in enemy_ai.tryTerrainShatter / world.shatterHex |
 | CORRUPT_DEFENSE / CORRUPT_ATTACK / CORRUPT_REGEN | 2 / 3 / 1 | | config.js; used in index.enemyDefense/Attack, ChaosAI |
 | MAW_PROXIMITY_FRACTION | 0.5 | of mawMaxDist | config.js; used in enemy_ai.mawProximityBonus |
 | MAW_PROXIMITY_ATTACK / MAW_PROXIMITY_DEFENSE / MAW_PROXIMITY_HP | 20 / 10 / 20 | at the Maw | config.js; used in enemy_ai.mawProximityBonus |

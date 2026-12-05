@@ -641,6 +641,21 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — Shattering and spawn-to-a-threat-sum became shared routines
+
+Quest setup has to shatter hexes as chaos enemies do and spawn enemies to a threat sum as a
+ruin search does, and both were inline. The shatter step moved out of
+`ChaosAI.tryTerrainShatter` into `GameWorld.canShatter(hex)` and `shatterHex(hex)` (world.js,
+with the helpers `isSettlementHex` and `undistressedTerrain`); the fill loop moved out of
+`spawnRuinCreatures` (index.js) into `EnemyManager.freeHexesAround(world, q, r, radius,
+playerPos)` and `spawnToThreat(pickType, hexes, budget)` (enemies.js), which returns the
+enemies it spawned. The old inline shatter reverted a distressed hex to its base before
+testing whether it could shatter, so a distressed hex that could not shatter would have
+been left at its base; no such hex exists (every distressed terrain's base has a shattered
+version, and settlement hexes never turn distressed), so play is unchanged. No rule, number
+or save shape changed, and SAVE_VERSION stays at 8. Quest setup, the second caller, is not
+built yet.
+
 ### 2026-11-27 — Core skills all carry minLevel 2
 
 Channel Aether (3), Spirit Walk (6), Renew (4) and Retrain (4) had their minLevel set to 2,
