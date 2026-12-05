@@ -129,9 +129,6 @@ const mainSheet = new SpriteSheet('sprites.png', 48, 51);
 const guardianSheet = new SpriteSheet('sprites_guardians.png', 1024 / 5, 412 / 2);
 let sprites = new Sprites(mainSheet, guardianSheet);
 
-// HUD skill hotbar size (keys 1-N). Must match the .skill-slot count in index.html.
-const SKILL_SLOTS = 5;
-
 // ---- Display constants ----
 const COUNTER_SIZE = 28;
 const TERRAIN_COLORS = {
@@ -244,7 +241,7 @@ const actionCtx = {
     enemyDefense: (...a) => enemyDefense(...a),
     enemyMeleeAttack: (...a) => enemyMeleeAttack(...a),
     // orchestration
-    logCombat: (...a) => logCombat(...a),
+    logCombat: (...a) => hud.log(...a),
     refreshVision: () => refreshVision(),
     checkHexEntry: () => checkHexEntry(),
     centerOn: (h) => centerOn(h),
@@ -291,11 +288,29 @@ const questViewCtx = {
     isPlayerTurn: () => isPlayerTurn(),
     render: () => render(),
     checkEndTurn: () => checkEndTurn(),
-    logCombat: (msg, cls) => logCombat(msg, cls),
+    logCombat: (msg, cls) => hud.log(msg, cls),
     poiSymbol: (type) => POI_SYMBOLS[type],
     settlementNameKey: (type) => SETTLEMENTS[type].nameKey,
 };
 const questViews = new QuestViews(questViewCtx);
+
+// What hud.js reads of the game: live state through getters, the rest as index.js's own helpers.
+const hudCtx = {
+    get player() { return player; },
+    get world() { return world; },
+    get em() { return em; },
+    get turn() { return turn; },
+    get hoveredHex() { return hoveredHex; },
+    get targeting() { return targeting; },
+    levelCap: LEVEL_CAP,
+    isPlayerTurn: () => isPlayerTurn(),
+    checkSkillUsage: (skill) => checkSkillUsage(skill),
+    enemyEffectiveMaxHp: (enemy) => enemyEffectiveMaxHp(enemy),
+    enemyRangedAttack: (enemy, def) => enemyRangedAttack(enemy, def),
+    terrainName: (terrain) => TERRAIN_NAMES[terrain],
+    xpForLevel: (level) => xpForLevel(level),
+};
+const hud = new Hud(hudCtx);
 
 // ---- Enemy AI context: see enemy_ai.js header for the contract ----
 const enemyAiCtx = {
@@ -319,7 +334,7 @@ const enemyAiCtx = {
     dealDamageToPlayer: (...a) => dealDamageToPlayer(...a),
     killEnemy: (...a) => killEnemy(...a),
     gainXP: (...a) => gainXP(...a),
-    logCombat: (...a) => logCombat(...a),
+    logCombat: (...a) => hud.log(...a),
     render: () => render(),
     animDelay: (ms) => animDelay(ms),
     onScreen: (q, r) => {
@@ -747,7 +762,7 @@ function dealDamageToEnemy(enemy, damage, source, opts) {
     const dealt = Math.max(1, rolled - eDef);
     enemy.hp -= dealt;
     victory.damageDealt += dealt;
-    logCombat(say('log_dmg_to_enemy', { source, dmg: dealt, name: def.name }), 'log-dmg');
+    hud.log(say('log_dmg_to_enemy', { source, dmg: dealt, name: def.name }), 'log-dmg');
     sound.hitEnemy();
     spawnDamageFloat(enemy.q, enemy.r, dealt, FLOAT_COLOR_ENEMY);
     spawnHitFlash(enemy.q, enemy.r);
@@ -775,7 +790,7 @@ function rollPlayerStun(enemy, rolledDmg, bucket, bonusPct) {
     pct = Math.min(pct, MAX_STUN_CHANCE);
     if (Rando.bool(pct / 100)) {
         enemy.stunnedNextTurn = true;
-        logCombat(say('log_stunned', {}), 'log-info');
+        hud.log(say('log_stunned', {}), 'log-info');
         return true;
     }
     return false;
@@ -783,19 +798,19 @@ function rollPlayerStun(enemy, rolledDmg, bucket, bonusPct) {
 
 function dealDamageToPlayer(damage, source, opts) {
     if (opts.isRanged && player.equipped('ranged_immune')) {
-        logCombat(say('log_ranged_negated', {}), 'log-info');
+        hud.log(say('log_ranged_negated', {}), 'log-info');
         return { dealt: 0, avoided: true };
     }
     if (player.warpShieldTurns > 0) {
         const ws = effectiveSkill(SKILLS.warp_shield, player.rankOf('warp_shield'));
         if (Rando.bool(ws.effectStrength / 10)) {
-            logCombat(say('log_warp_absorbed', {}), 'log-info');
+            hud.log(say('log_warp_absorbed', {}), 'log-info');
             return { dealt: 0, avoided: true };
         }
-        logCombat(say('log_warp_flickers', {}), 'log-info');
+        hud.log(say('log_warp_flickers', {}), 'log-info');
     }
     if (Rando.bool(player.dodge() / 100)) {
-        logCombat(say('log_dodged', {}), 'log-info');
+        hud.log(say('log_dodged', {}), 'log-info');
         return { dealt: 0, avoided: true };
     }
     const rolled = Rando.bellCurve(damage);
@@ -809,18 +824,18 @@ function dealDamageToPlayer(damage, source, opts) {
             reflected = Math.max(1, Math.round(dealt * r.reflectPercent / 100));
             dealt = Math.max(1, Math.round(dealt * r.takePercent / 100));
         } else {
-            logCombat(say('log_reflect_fails', {}), 'log-info');
+            hud.log(say('log_reflect_fails', {}), 'log-info');
         }
     }
     player.hp -= dealt;
     victory.damageTaken += dealt;
-    logCombat(say('log_dmg_to_you', { source, dmg: dealt }), 'log-dmg');
+    hud.log(say('log_dmg_to_you', { source, dmg: dealt }), 'log-dmg');
     sound.hitPlayer();
     spawnDamageFloat(player.q, player.r, dealt, FLOAT_COLOR_PLAYER);
     spawnHitFlash(player.q, player.r);
     if (reflected > 0) {
         opts.attacker.hp -= reflected;
-        logCombat(say('log_reflect_hit', { dmg: reflected, name: em.getDef(opts.attacker.type).name }), 'log-dmg');
+        hud.log(say('log_reflect_hit', { dmg: reflected, name: em.getDef(opts.attacker.type).name }), 'log-dmg');
         sound.hitEnemy();
         if (opts.attacker.hp <= 0) killEnemy(opts.attacker, {});
     }
@@ -830,7 +845,7 @@ function dealDamageToPlayer(damage, source, opts) {
         if (thornsItem) {
             const thornDmg = Math.round(dealt * thornsItem.thornsPercent / 100);
             opts.attacker.hp -= thornDmg;
-            logCombat(say('log_thorns', { dmg: thornDmg, name: em.getDef(opts.attacker.type).name }), 'log-dmg');
+            hud.log(say('log_thorns', { dmg: thornDmg, name: em.getDef(opts.attacker.type).name }), 'log-dmg');
             sound.hitEnemy();
             if (opts.attacker.hp <= 0) killEnemy(opts.attacker, {});
         }
@@ -840,7 +855,7 @@ function dealDamageToPlayer(damage, source, opts) {
                 const adj = em.enemies.find(e => e.q === n.q && e.r === n.r);
                 if (adj) {
                     adj.burnDamage = (adj.burnDamage || 0) + burnAura.burnAuraDamage;
-                    logCombat(say('log_burning_aura', { name: em.getDef(adj.type).name }), 'log-dmg');
+                    hud.log(say('log_burning_aura', { name: em.getDef(adj.type).name }), 'log-dmg');
                 }
             }
         }
@@ -864,7 +879,7 @@ function killEnemy(enemy, opts) {
                 respawned.noSpawn = true;
                 const maw = world.pois.find(p => p.type === POI.MAW);
                 if (maw) maw.guardianId = respawned.id;
-                logCombat(say('log_unraveler_reforms', {}), 'log-dmg');
+                hud.log(say('log_unraveler_reforms', {}), 'log-dmg');
             }
             gainXP(def.xp);
             sound.killEnemy();
@@ -885,31 +900,31 @@ function killEnemy(enemy, opts) {
     const goldGain = Rando.int(...KILL_GOLD) + (def.gold || 0);
     player.gold += goldGain;
     victory.goldCollected += goldGain;
-    logCombat(say('log_defeated', { name: def.name }), 'log-info');
-    logCombat(say('log_gold', { gold: goldGain }), 'log-gold');
+    hud.log(say('log_defeated', { name: def.name }), 'log-info');
+    hud.log(say('log_gold', { gold: goldGain }), 'log-gold');
     if (def.chaosSpawned) {
         player.aether = Math.min(player.maxAether(), player.aether + 1);
-        logCombat(say('log_one_ae', {}), 'log-info');
+        hud.log(say('log_one_ae', {}), 'log-info');
     }
     // Heal on kill
     const healKill = player.equipped('heal_on_kill');
     if (healKill) {
         player.hp = Math.min(player.maxHP(), player.hp + healKill.healOnKill);
-        logCombat(say('log_heal_on_kill', { n: healKill.healOnKill }), 'log-heal');
+        hud.log(say('log_heal_on_kill', { n: healKill.healOnKill }), 'log-heal');
     }
     gainXP(def.xp);
     // Soul Harvest: bonus XP on kill
     const soulXP = player.sumEquipped('soul_harvest', 'soulHarvestXP');
     if (soulXP) {
         gainXP(soulXP);
-        logCombat(say('log_soul_harvest', { n: soulXP }), 'log-xp');
+        hud.log(say('log_soul_harvest', { n: soulXP }), 'log-xp');
     }
     // Opportunist: chance for bonus gold on kill
     if (player.equipped('opportunist') && Rando.bool(OPPORTUNIST_CHANCE)) {
         const bonusGold = Rando.int(3, 8);
         player.gold += bonusGold;
         victory.goldCollected += bonusGold;
-        logCombat(say('log_opportunist', { gold: bonusGold }), 'log-gold');
+        hud.log(say('log_opportunist', { gold: bonusGold }), 'log-gold');
     }
 
     // Skill gem drop: likelier the further SP sits below its ceiling.
@@ -925,12 +940,12 @@ function killEnemy(enemy, opts) {
         const nmDrops = rollNonMagicalDrops(...CHAOS_DROP_MUNDANE);
         for (const item of nmDrops) {
             player.inventory.push(item.id);
-            logCombat(say('found_item', { item: item.name }), 'log-gold');
+            hud.log(say('found_item', { item: item.name }), 'log-gold');
         }
         if (Rando.bool(CHAOS_DROP_MAGIC_CHANCE)) {
             const magicalDrop = MagicItems.roll();
             player.inventory.push(magicalDrop.id);
-            logCombat(say('found_magic_item', { item: magicalDrop.name }), 'log-gold');
+            hud.log(say('found_magic_item', { item: magicalDrop.name }), 'log-gold');
         }
     }
 
@@ -938,7 +953,7 @@ function killEnemy(enemy, opts) {
     for (const poi of world.pois) {
         if ((poi.type === POI.BREACH || poi.type === POI.MAW) && poi.guardianId === enemy.id) {
             poi.guardianDefeated = true;
-            logCombat(say('log_guardian_falls', {}), 'log-info');
+            hud.log(say('log_guardian_falls', {}), 'log-info');
         }
     }
 }
@@ -1017,7 +1032,7 @@ function rangedAttack(targetQ, targetR) {
 
 function gainXP(amount) {
     player.xp += amount;
-    logCombat(say('log_xp', { n: amount }), 'log-xp');
+    hud.log(say('log_xp', { n: amount }), 'log-xp');
     const needed = xpForLevel(player.level + 1);
     if (player.xp >= needed && player.level < LEVEL_CAP) {
         player.level++;
@@ -1025,11 +1040,11 @@ function gainXP(amount) {
         player.hp = player.maxHP();
         player.aether = player.maxAether();
         player.statPoints += STAT_POINTS_PER_LEVEL;
-        logCombat(say('log_level_up', { level: player.level }), 'log-info');
+        hud.log(say('log_level_up', { level: player.level }), 'log-info');
         // Skills come only from places and actions; levelling grants a Skill Point.
         const spGained = 1;
         player.gainSP(spGained);
-        logCombat(say('log_skill_point', { n: spGained }), 'log-info');
+        hud.log(say('log_skill_point', { n: spGained }), 'log-info');
         // Show level-up dialog after a short delay
         setTimeout(() => showLevelUpDialog(spGained), 300);
     }
@@ -1351,7 +1366,7 @@ function eatCrop() {
     const before = player.hp;
     player.hp = Math.min(player.maxHP(), player.hp + heal);
     const gained = player.hp - before;
-    if (gained > 0) logCombat(say('log_food', { n: gained }), 'log-heal');
+    if (gained > 0) hud.log(say('log_food', { n: gained }), 'log-heal');
 }
 
 function checkHexEntry() {
@@ -1364,7 +1379,7 @@ function checkHexEntry() {
         player.gold += goldAmt;
         victory.goldCollected += goldAmt;
         hex.goldDeposit = 0;
-        logCombat(say(hex.crop ? 'log_gold_harvest' : 'log_gold_deposit', { gold: goldAmt }), 'log-gold');
+        hud.log(say(hex.crop ? 'log_gold_harvest' : 'log_gold_deposit', { gold: goldAmt }), 'log-gold');
         if (hex.crop) eatCrop();
         hex.crop = false;
     }
@@ -1373,7 +1388,7 @@ function checkHexEntry() {
     if (hex.skillGem) {
         hex.skillGem = false;
         grantConsolation();
-        logCombat(say('log_gem_sp', {}), 'log-info');
+        hud.log(say('log_gem_sp', {}), 'log-info');
         refreshOpenPanels();
     }
 
@@ -1382,7 +1397,7 @@ function checkHexEntry() {
         hex.magicItem = false;
         const item = MagicItems.roll();
         player.inventory.push(item.id);
-        logCombat(say('found_magic_item', { item: item.name }), 'log-gold');
+        hud.log(say('found_magic_item', { item: item.name }), 'log-gold');
         refreshOpenPanels();
     }
 
@@ -1396,7 +1411,7 @@ function closeBreach(poi) {
     const hex = world.getHex(poi.q, poi.r);
     if (hex) hex.terrain = TERRAIN.HILLS;
     victory.breachesSealed++;
-    logCombat(say('log_breach_sealed', { n: world.breachesClosed }), 'log-info');
+    hud.log(say('log_breach_sealed', { n: world.breachesClosed }), 'log-info');
     sound.victory(poi.type === POI.MAW ? 2 : 1);
     if (poi.type === POI.BREACH) showBreachLootDialog();
     if (poi.type === POI.MAW) sealMaw(poi);
@@ -1408,7 +1423,7 @@ function closeBreach(poi) {
 // usually be in sight, but must be sought out and stepped on to be claimed.
 function sealMaw(maw) {
     world.dropScroll('return', maw.q, maw.r, h => hexDistance(h.q, h.r, maw.q, maw.r) <= MAW_SCROLL_RADIUS);
-    logCombat(say('log_maw_sealed', {}), 'log-info');
+    hud.log(say('log_maw_sealed', {}), 'log-info');
     showDialog(say('title_maw_sealed', {}), say('maw_sealed', {}),
         [{ label: say('btn_continue', {}), cls: 'btn-primary' }]);
 }
@@ -1456,7 +1471,7 @@ function advanceTurn() {
     player.mp = player.maxMP();
     if (player.isEngaged(em.enemies) && !player.equipped('disengage')) {
         player.mp = Math.max(1, Math.floor(player.mp / ENGAGED_MP_DIVISOR));
-        logCombat(say('log_engaged', {}), 'log-info');
+        hud.log(say('log_engaged', {}), 'log-info');
     }
     player.movedThisTurn = false;
     player.hexesMovedThisTurn = 0;
@@ -1578,7 +1593,7 @@ function loadGame() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
     centerOn(player);
-    updateSkillBar();
+    hud.updateSkillBar();
     gameLoop();
 }
 
@@ -1673,7 +1688,7 @@ function initGame() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
     centerOn(player);
-    updateSkillBar();
+    hud.updateSkillBar();
     gameLoop();
 }
 
@@ -1691,7 +1706,7 @@ function centerOn(hex) {
 function render() {
     drawScene();
     if (!em || !world || !player) return;
-    updateHUD();
+    hud.update();
     refreshOpenPanels();
 }
 
@@ -2066,135 +2081,6 @@ function refreshOpenPanels() {
     }
 }
 
-function updateHUD() {
-    document.getElementById('turn-info').textContent = say('hud_turn', { turn });
-    const mhp = player.maxHP();
-    document.getElementById('hp-text').textContent = player.hp + '/' + mhp;
-    document.getElementById('hp-fill').style.width = (player.hp / mhp * 100) + '%';
-    // HP bar color
-    const hpPct = player.hp / mhp;
-    const hpFill = document.getElementById('hp-fill');
-    if (hpPct > 0.5) hpFill.style.background = 'var(--life)';
-    else if (hpPct > 0.25) hpFill.style.background = 'var(--warn)';
-    else hpFill.style.background = 'var(--blood)';
-
-    const mae = player.maxAether();
-    document.getElementById('ae-text').textContent = player.aether + '/' + mae;
-    document.getElementById('ae-fill').style.width = (player.aether / mae * 100) + '%';
-    updateMpPips();
-    document.getElementById('level-info').textContent = say('hud_level', { level: player.level });
-    const xpNeeded = player.level < LEVEL_CAP ? xpForLevel(player.level + 1) : null;
-    document.getElementById('xp-text').textContent = player.xp + '/' + (xpNeeded ?? '---');
-    document.getElementById('xp-fill').style.width = (xpNeeded ? (player.xp / xpNeeded * 100) : 100) + '%';
-    document.getElementById('gold-info').textContent = say('hud_gold', { gold: player.gold });
-
-    // Context bar
-    if (hoveredHex) {
-        const hex = world.getHex(hoveredHex.q, hoveredHex.r);
-        if (hex && world.revealed.has(hexKey(hex.q, hex.r))) {
-            document.getElementById('ctx-terrain').textContent = TERRAIN_NAMES[hex.terrain] || say('hud_unknown', {});
-            const enemy = em.enemies.find(e => e.q === hoveredHex.q && e.r === hoveredHex.r && world.visible.has(hexKey(e.q, e.r)));
-            if (enemy) {
-                const def = em.getDef(enemy.type);
-                const vitals = { name: def.name, hp: enemy.hp, max: enemyEffectiveMaxHp(enemy) };
-                document.getElementById('ctx-entity').textContent = enemyIsRanged(def)
-                    ? say('hud_enemy_ranged', { ...vitals, atk: enemyRangedAttack(enemy, def), range: def.range })
-                    : say('hud_enemy', vitals);
-            } else {
-                document.getElementById('ctx-entity').textContent = '';
-            }
-        } else {
-            document.getElementById('ctx-terrain').textContent = say('hud_unknown', {});
-            document.getElementById('ctx-entity').textContent = '';
-        }
-    }
-}
-
-// MP as pips: one per point of this turn's allowance, lit while unspent. Points
-// beyond the normal maximum (Sprint and the like) show as extra bonus pips.
-function updateMpPips() {
-    const el = document.getElementById('mp-info');
-    const max = player.maxMP();
-    const key = player.mp + '/' + max;
-    if (el.dataset.key === key) return;
-    el.dataset.key = key;
-    el.title = say('hud_mp', { mp: key });
-    let html = '';
-    for (let i = 0; i < Math.max(player.mp, max); i++) {
-        const cls = i >= player.mp ? 'pip spent' : (i >= max ? 'pip bonus' : 'pip');
-        html += `<span class="${cls}"></span>`;
-    }
-    el.innerHTML = html;
-}
-
-// One glyph per targeting kind — the skill bar's icon says how a skill is aimed.
-const SKILL_TARGET_GLYPH = {
-    [SKILL_TARGET.SELF]: '✦',
-    [SKILL_TARGET.MELEE]: '⚔',
-    [SKILL_TARGET.MELEE_EXECUTE]: '☠',
-    [SKILL_TARGET.RANGED]: '➶',
-    [SKILL_TARGET.RANGED_AOE]: '✸',
-    [SKILL_TARGET.AOE_SELF]: '◎',
-    [SKILL_TARGET.TELEPORT]: '⇝',
-    [SKILL_TARGET.TELEPORT_REVEALED]: '⇝',
-    [SKILL_TARGET.WATER_SKIP]: '≈',
-    [SKILL_TARGET.MOUNTAIN_SKIP]: '▲',
-};
-const RANGED_SLOT_GLYPH = '➶';
-
-// Why an aether-costed action can't be used right now, or null. Only reasons the
-// player can act on — the enemy's turn dims the bar without comment.
-function aetherShortfall(cost) {
-    return player.aether < cost ? say('why_need_ae', { n: cost }) : null;
-}
-
-// Paint one skill-bar slot. `why` (a reason string or null) replaces the cost line.
-function paintSkillSlot(slot, view) {
-    slot.querySelector('.skill-icon').textContent = view.icon;
-    slot.querySelector('.skill-name').textContent = view.name;
-    const costEl = slot.querySelector('.skill-cost');
-    costEl.textContent = view.why || view.cost;
-    costEl.classList.toggle('blocked', !!view.why);
-    slot.title = view.why || '';
-    slot.classList.toggle('disabled', !view.usable);
-    slot.classList.toggle('active', view.active);
-}
-
-function updateSkillBar() {
-    // Ranged slot
-    const rangedSlot = document.getElementById('ranged-slot');
-    const wep = player.weapon();
-    const hasRanged = weaponIsRanged(wep);
-    const rangedCost = hasRanged && wep.magical && wep.special !== 'free_ranged' && wep.special !== 'channel' ? 1 : 0;
-    const myTurn = isPlayerTurn();
-    const rangedWhy = aetherShortfall(rangedCost);
-    paintSkillSlot(rangedSlot, {
-        icon: RANGED_SLOT_GLYPH, name: say('slot_ranged', {}),
-        cost: rangedCost ? say('ae_n', { n: rangedCost }) : '',
-        why: rangedWhy, usable: hasRanged && myTurn && !rangedWhy,
-        active: !!targeting && targeting.skill === '__ranged__',
-    });
-    rangedSlot.style.display = hasRanged ? '' : 'none';
-
-    // Skill slots 1-N
-    for (let i = 0; i < SKILL_SLOTS; i++) {
-        const slot = document.querySelector(`.skill-slot[data-slot="${i}"]`);
-        const skillId = player.skills[i];
-        if (!skillId) {
-            paintSkillSlot(slot, { icon: '', name: '-', cost: '', why: null, usable: false, active: false });
-            continue;
-        }
-        const skill = SKILLS[skillId];
-        const cost = effectiveAetherCost(player, skill);
-        const why = aetherShortfall(cost) || checkSkillUsage(skill);
-        paintSkillSlot(slot, {
-            icon: SKILL_TARGET_GLYPH[skill.target], name: skill.name,
-            cost: say('ae_n', { n: cost }), why, usable: myTurn && !why,
-            active: !!targeting && targeting.skill === skillId,
-        });
-    }
-}
-
 function updateCharPanel() {
     const panel = document.getElementById('char-stats');
     const stats = ['might', 'reflex', 'warding', 'vigor'];
@@ -2250,8 +2136,8 @@ function updateCharPanel() {
             player.hp = Math.min(player.hp, player.maxHP());
             player.aether = Math.min(player.aether, player.maxAether());
             updateCharPanel();
-            updateHUD();
-            updateSkillBar();
+            hud.update();
+            hud.updateSkillBar();
             render();
         });
     });
@@ -2268,7 +2154,7 @@ function learnSkill(skillId, { active = false } = {}) {
     // the moment they're learned — no Magicsmith trip, no SP slot needed.
     if (SKILLS[skillId].freeAttune || (active && player.freeSP() > 0)) setSkillActive(skillId, true);
     autoEquipIfActive(skillId);
-    updateSkillBar();
+    hud.updateSkillBar();
     updateSkillsPanel();
     return true;
 }
@@ -2277,7 +2163,7 @@ function learnSkill(skillId, { active = false } = {}) {
 // Seek with nothing left to learn: a Skill Point. The caller logs its own line.
 function grantConsolation() {
     player.gainSP(1);
-    updateHUD();
+    hud.update();
 }
 
 // Auto-equip a freshly learned skill, but only if it's trained (active). New
@@ -2365,7 +2251,7 @@ function updateSkillsPanel() {
             const slot = parseInt(el.dataset.unequip);
             player.skills[slot] = null;
             updateSkillsPanel();
-            updateSkillBar();
+            hud.updateSkillBar();
         });
     });
     list.querySelectorAll('[data-equip]').forEach(el => {
@@ -2380,7 +2266,7 @@ function updateSkillsPanel() {
                 player.skills[SKILL_SLOTS - 1] = skillId;
             }
             updateSkillsPanel();
-            updateSkillBar();
+            hud.updateSkillBar();
         });
     });
     // Wire up direct invoke from panel
@@ -2441,8 +2327,8 @@ function updateInvPanel() {
             clampPlayerVitals();
             updateInvPanel();
             updateCharPanel();
-            updateHUD();
-            updateSkillBar();
+            hud.update();
+            hud.updateSkillBar();
             render();
         });
     });
@@ -2587,7 +2473,7 @@ function showDialog(title, bodyHtml, buttons) {
             closeDialog();
             if (action) action();
             render();
-            updateHUD();
+            hud.update();
             checkEndTurn();
         });
         btnContainer.appendChild(btn);
@@ -2624,7 +2510,7 @@ function offerSettlementReward(originHexes) {
         const msg = say(settlement.gratitudeKey, {});
         const thanks = say(settlement.rewardKey, { gold: reward });
         showDialog(title, `${msg}<p style="color:#ffc107">${say('offering', { gold: reward })}</p>`, [
-            { label: say('btn_accept', {}), cls: 'primary', action: () => { player.gold += reward; victory.goldCollected += reward; victory.settlementsRestored++; logCombat(thanks, 'log-gold'); }},
+            { label: say('btn_accept', {}), cls: 'primary', action: () => { player.gold += reward; victory.goldCollected += reward; victory.settlementsRestored++; hud.log(thanks, 'log-gold'); }},
             { label: say('btn_decline', {}) }
         ]);
         return true;
@@ -2640,7 +2526,7 @@ function grantVisitSP(poi) {
     if (player.seenDialogs.has(key)) return;
     player.seenDialogs.add(key);
     player.gainSP(1);
-    logCombat(say('log_one_sp', {}), 'log-info');
+    hud.log(say('log_one_sp', {}), 'log-info');
     refreshOpenPanels();
 }
 
@@ -2652,7 +2538,7 @@ function showHavenDialog(poi) {
                 player.hp = player.maxHP();
                 player.aether = player.maxAether();
                 player.mp = 0;
-                logCombat(say('log_fully_rested', {}), 'log-heal');
+                hud.log(say('log_fully_rested', {}), 'log-heal');
             }
         },
         { label: say('btn_weaponsmith', {}), action: () => showShopDialog(poi, 'weapon') },
@@ -2692,7 +2578,7 @@ function trySpawnSkillGem(q, r) {
     const nearest = Math.min(...scored.map(s => s.dist));
     const spot = Rando.choice(scored.filter(s => s.dist === nearest)).n;
     world.getHex(spot.q, spot.r).skillGem = true;
-    logCombat(say('log_gem_glints', {}), 'log-info');
+    hud.log(say('log_gem_glints', {}), 'log-info');
 }
 
 function trySpawnVillageCrop(poi) {
@@ -2714,7 +2600,7 @@ function restHeal(hpAmt, aeAmt) {
     player.hp = Math.min(player.maxHP(), player.hp + hpAmt);
     player.aether = Math.min(player.maxAether(), player.aether + aeAmt);
     player.mp = 0;
-    logCombat(say('log_rested', { hp: hpAmt, ae: aeAmt }), 'log-heal');
+    hud.log(say('log_rested', { hp: hpAmt, ae: aeAmt }), 'log-heal');
 }
 
 // Village Rest and Sanctuary: the same fraction of max HP and max AE, rounded down.
@@ -2735,7 +2621,7 @@ function showVillageDialog(poi) {
 // Sanctuary skill: rest in place in one cast — heal half HP/AE, roll the usual
 // crop chance, end turn (MP spent to 0). No dialog, no persistent POI.
 function invokeSanctuary() {
-    logCombat(say('log_sanctuary', {}), 'log-heal');
+    hud.log(say('log_sanctuary', {}), 'log-heal');
     trySpawnVillageCrop({ q: player.q, r: player.r });
     const sanct = effectiveSkill(SKILLS.sanctuary, player.rankOf('sanctuary'));
     restByFraction(1 / sanct.effectStrength);
@@ -2790,7 +2676,7 @@ function hutRest() {
 function giveHutGift() {
     const item = MagicItems.roll();
     player.inventory.push(item.id);
-    logCombat(say('log_sage_gift', { item: item.name }), 'log-gold');
+    hud.log(say('log_sage_gift', { item: item.name }), 'log-gold');
     showHutMenu(say('sage_rummages', {}) + `<div style="color:#a1887f">${say('sage_gift', {})}</div><p style="color:#e040fb">${say('gift_item', { item: item.name })}</p>`, null);
 }
 
@@ -2807,7 +2693,7 @@ function offerHutLesson(teachId) {
             label: say('btn_learn', {}), cls: 'primary', action: () => {
                 learnSkill(teachId);
                 player.mp = 0;
-                logCombat(say('log_sage_teaches', { skill: skill.name }), 'log-info');
+                hud.log(say('log_sage_teaches', { skill: skill.name }), 'log-info');
             }
         });
 }
@@ -2822,7 +2708,7 @@ function pickUpScroll(poi) {
     world.removePoi(poi);
     learnSkill(poi.skill, { active: true });
 
-    logCombat(say('log_scroll_learn', { skill: skill.name }), 'log-info');
+    hud.log(say('log_scroll_learn', { skill: skill.name }), 'log-info');
 
     const intro = poi.skill === 'return' ? say('scroll_return', {}) + say('scroll_return_how', {}) : say('scroll_learn', {});
     showDialog(say('title_scroll', { skill: skill.name }),
@@ -2844,7 +2730,7 @@ function showShopDialog(poi, kind) {
     if (Rando.bool(SHOP_NEW_ITEM_CHANCE)) {
         const newItem = MagicItems.roll();
         poi.shopItems.push(newItem);
-        logCombat(say('log_shop_new_item', { item: newItem.name }), 'log-info');
+        hud.log(say('log_shop_new_item', { item: newItem.name }), 'log-info');
     }
     renderShopDialog(poi, kind);
 }
@@ -2933,7 +2819,7 @@ function renderShopDialog(poi, kind) {
             if (player.gold < price) return;
             player.gold -= price;
             learnSkill(skillId);
-            logCombat(say('log_bought_skill', { skill: SKILLS[skillId].name }), 'log-gold');
+            hud.log(say('log_bought_skill', { skill: SKILLS[skillId].name }), 'log-gold');
             refreshOpenPanels();
             showShopDialog(poi, kind);
         });
@@ -2945,7 +2831,7 @@ function renderShopDialog(poi, kind) {
             if (player.gold >= price) {
                 player.gold -= price;
                 player.inventory.push(id);
-                logCombat(say('log_bought', { item: ALL_EQUIPMENT[id].name }), 'log-gold');
+                hud.log(say('log_bought', { item: ALL_EQUIPMENT[id].name }), 'log-gold');
                 refreshOpenPanels();
                 showShopDialog(poi, kind); // refresh
             }
@@ -2964,7 +2850,7 @@ function renderShopDialog(poi, kind) {
                 }
             }
             player.gold += total;
-            logCombat(say('log_sold_all', { n: sold.length, gold: total }), 'log-gold');
+            hud.log(say('log_sold_all', { n: sold.length, gold: total }), 'log-gold');
             // Remove the sold rows and the sell-all button itself
             body.querySelectorAll('button[data-sell]').forEach(b => {
                 const it = ALL_EQUIPMENT[b.dataset.sell];
@@ -2985,7 +2871,7 @@ function renderShopDialog(poi, kind) {
         btn.addEventListener('click', () => {
             equipFromInventory(btn.dataset.shopEquip);
             clampPlayerVitals();
-            updateSkillBar();
+            hud.updateSkillBar();
             refreshOpenPanels();
             renderShopDialog(poi, kind);
         });
@@ -2997,7 +2883,7 @@ function renderShopDialog(poi, kind) {
             const rmIdx = parseInt(btn.dataset.sellIdx);
             player.inventory.splice(rmIdx, 1);
             player.gold += price;
-            logCombat(say('log_sold', { item: ALL_EQUIPMENT[id].name, gold: price }), 'log-gold');
+            hud.log(say('log_sold', { item: ALL_EQUIPMENT[id].name, gold: price }), 'log-gold');
             // Remove just this row and update gold display
             btn.closest('.shop-item').remove();
             const goldDisplay = body.querySelector('[data-gold-display]');
@@ -3202,7 +3088,7 @@ function showTrainDialog() {
         const prev = root.querySelector('.train-scroll');
         const top = prev ? prev.scrollTop : 0;
         refreshOpenPanels();
-        updateSkillBar();
+        hud.updateSkillBar();
         showTrainDialog();
         const next = root.querySelector('.train-scroll');
         if (next) next.scrollTop = top;
@@ -3260,7 +3146,7 @@ function activateRuinSpawn(poi, message) {
     const spawned = spawnRuinCreatures(poi);
     if (spawned > 0) {
         poi.ruinState = 'spawned';
-        logCombat(message, 'log-info');
+        hud.log(message, 'log-info');
     }
     render();
     return spawned;
@@ -3268,7 +3154,7 @@ function activateRuinSpawn(poi, message) {
 
 function tryRuinInteraction(poi) {
     if (ruinEnemiesNearby(poi)) {
-        logCombat(say('log_ruins_clear_first', {}), 'log-info');
+        hud.log(say('log_ruins_clear_first', {}), 'log-info');
         return;
     }
 
@@ -3291,7 +3177,7 @@ function tryRuinInteraction(poi) {
                 if (Rando.bool(RUIN_RESTIR_CHANCE)) {
                     spawned = activateRuinSpawn(poi, say('log_ruins_new_creatures', {}));
                 } else {
-                    logCombat(say('log_ruins_nothing', {}), 'log-info');
+                    hud.log(say('log_ruins_nothing', {}), 'log-info');
                 }
                 if (spawned === 0) player.mp = 0;
             }},
@@ -3338,7 +3224,7 @@ function showLevelUpDialog(spGained) {
             document.getElementById('alloc-remaining').textContent = say('levelup_remaining', { n: player.statPoints });
             player.hp = Math.min(player.hp, player.maxHP());
             player.aether = Math.min(player.aether, player.maxAether());
-            updateHUD();
+            hud.update();
         });
     });
 }
@@ -3348,7 +3234,7 @@ function showSkillChoiceDialog() {
     if (available.length === 0) {
         // Nothing left to learn at this level — the insight condenses into a Skill Point.
         grantConsolation();
-        logCombat(say('log_no_arts_sp', {}), 'log-info');
+        hud.log(say('log_no_arts_sp', {}), 'log-info');
         return;
     }
     Rando.shuffle(available);
@@ -3371,9 +3257,9 @@ function showSkillChoiceDialog() {
             const skillId = el.dataset.skill;
             learnSkill(skillId);
             closeDialog();
-            logCombat(say('log_learned', { skill: SKILLS[skillId].name }), 'log-info');
+            hud.log(say('log_learned', { skill: SKILLS[skillId].name }), 'log-info');
             render();
-            updateHUD();
+            hud.update();
         });
     });
 }
@@ -3406,35 +3292,7 @@ function endGame(won) {
 // COMBAT LOG
 // ================================================================
 
-let logPinned = false;
-const LOG_FADE_MS = 4500;
-
-function logCombat(msg, cls) {
-    const log = document.getElementById('combat-log');
-    const entry = document.createElement('div');
-    entry.className = 'log-entry ' + (cls || '');
-    entry.textContent = msg;
-    log.appendChild(entry);
-    log.scrollTop = log.scrollHeight;
-    if (!logPinned) armLogEntryFade(entry);
-}
-
-function armLogEntryFade(entry) {
-    entry.fadeTimeout = setTimeout(() => { if (entry.parentNode) entry.remove(); }, LOG_FADE_MS);
-}
-
-function toggleLogPin() {
-    logPinned = !logPinned;
-    const log = document.getElementById('combat-log');
-    log.classList.toggle('log-pinned', logPinned);
-    document.getElementById('log-pin-btn').classList.toggle('active', logPinned);
-    for (const entry of log.querySelectorAll('.log-entry')) {
-        if (entry.fadeTimeout) { clearTimeout(entry.fadeTimeout); entry.fadeTimeout = null; }
-        if (!logPinned) armLogEntryFade(entry);
-    }
-}
-
-document.getElementById('log-pin-btn').addEventListener('click', toggleLogPin);
+document.getElementById('log-pin-btn').addEventListener('click', () => hud.toggleLogPin());
 
 // ================================================================
 // INPUT HANDLING
@@ -3493,7 +3351,7 @@ function handleClick(e) {
                 targeting = null;
             }
             render();
-            updateSkillBar();
+            hud.updateSkillBar();
             updateSkillsPanel();
             checkEndTurn();
             return;
@@ -3517,7 +3375,7 @@ function handleClick(e) {
             }
         }
         render();
-        updateSkillBar();
+        hud.updateSkillBar();
         checkEndTurn();
     }
 }
@@ -3537,7 +3395,7 @@ canvas.addEventListener('mousemove', e => {
     const hex = screenToHex(e.clientX, e.clientY);
     if (hex.q !== hoveredHex?.q || hex.r !== hoveredHex?.r) {
         hoveredHex = hex;
-        updateHUD();
+        hud.update();
     }
 });
 
@@ -3552,7 +3410,7 @@ window.addEventListener('mouseup', e => {
 });
 canvas.addEventListener('contextmenu', e => {
     e.preventDefault();
-    if (targeting) { targeting = null; render(); updateSkillBar(); }
+    if (targeting) { targeting = null; render(); hud.updateSkillBar(); }
 });
 
 document.getElementById('end-turn').addEventListener('click', hexAction);
@@ -3608,7 +3466,7 @@ window.addEventListener('keydown', e => {
         e.preventDefault();
         hexAction();
     } else if (e.key === 'Escape') {
-        if (targeting) { targeting = null; render(); updateSkillBar(); }
+        if (targeting) { targeting = null; render(); hud.updateSkillBar(); }
         else { deselectPlayer(); closeAllPanels(); render(); }
     } else if (e.key === 'c' || e.key === 'C') {
         showPanel('char-panel');
@@ -3642,7 +3500,7 @@ function tickGarrisons() {
             if (hex) hex.poi = POI.GARRISON;
             victory.garrisonsCompleted++;
             if (world.visible.has(hexKey(poi.q, poi.r))) {
-                logCombat(say('log_garrison_ready', {}), 'log-info');
+                hud.log(say('log_garrison_ready', {}), 'log-info');
             }
         }
     }
@@ -3662,7 +3520,7 @@ function tickGarrisons() {
         const def = em.getDef(target.type);
         killEnemy(target, { byGarrison: true });
         if (world.visible.has(hexKey(poi.q, poi.r)) || world.visible.has(hexKey(target.q, target.r))) {
-            logCombat(say('log_garrison_slays', { name: def.name }), 'log-dmg');
+            hud.log(say('log_garrison_slays', { name: def.name }), 'log-dmg');
         }
     }
 }
@@ -3676,30 +3534,30 @@ function activateMeleeAttack() {
     attackable = null;
     targeting = { skill: '__melee__', validHexes };
     render();
-    updateSkillBar();
+    hud.updateSkillBar();
 }
 
 function activateRangedWeapon() {
     const wep = player.weapon();
-    if (!weaponIsRanged(wep)) { logCombat(say('log_no_ranged_weapon', {}), 'log-info'); return; }
+    if (!weaponIsRanged(wep)) { hud.log(say('log_no_ranged_weapon', {}), 'log-info'); return; }
     const cost = (!wep.magical || wep.special === 'free_ranged' || wep.special === 'channel') ? 0 : 1;
-    if (player.aether < cost) { logCombat(say('log_not_enough_aether', {}), 'log-info'); return; }
+    if (player.aether < cost) { hud.log(say('log_not_enough_aether', {}), 'log-info'); return; }
     const playerPoi = world.poiAt(player.q, player.r);
     const validHexes = visibleRangedTargets(player.weaponRange(playerTerrain(), playerPoi ? playerPoi.type : null));
-    if (validHexes.size === 0) { logCombat(say('log_no_targets_in_range', {}), 'log-info'); return; }
+    if (validHexes.size === 0) { hud.log(say('log_no_targets_in_range', {}), 'log-info'); return; }
     targeting = { skill: '__ranged__', validHexes };
     deselectPlayer();
     render();
-    updateSkillBar();
+    hud.updateSkillBar();
 }
 
 function activateSkill(skillId) {
     if (!isPlayerTurn()) return;
     const skill = SKILLS[skillId];
     if (!skill) return;
-    if (player.aether < effectiveAetherCost(player, skill)) { logCombat(say('log_not_enough_aether', {}), 'log-info'); return; }
+    if (player.aether < effectiveAetherCost(player, skill)) { hud.log(say('log_not_enough_aether', {}), 'log-info'); return; }
     const usageBlock = checkSkillUsage(skill);
-    if (usageBlock) { logCombat(usageBlock, 'log-info'); return; }
+    if (usageBlock) { hud.log(usageBlock, 'log-info'); return; }
     if (skillId === 'return') {
         showDialog(say('title_return', {}),
             say('return_confirm', {}),
@@ -3715,7 +3573,7 @@ function activateSkill(skillId) {
         if (skillId === 'sprint') selectPlayer();
         else if (selected) computeReachable();
         render();
-        updateSkillBar();
+        hud.updateSkillBar();
         updateSkillsPanel();
         checkEndTurn();
         return;
@@ -3726,12 +3584,12 @@ function activateSkill(skillId) {
     // can move the player adjacent.
     if (isMeleeSkill(skill)) computeReachable();
     const validHexes = getSkillTargets(skillId);
-    if (validHexes.size === 0) { logCombat(say('log_no_valid_targets', {}), 'log-info'); return; }
+    if (validHexes.size === 0) { hud.log(say('log_no_valid_targets', {}), 'log-info'); return; }
     targeting = { skill: skillId, validHexes };
     if (isMeleeSkill(skill)) selected = false; // hide selection box; keep reachable for the move step
     else deselectPlayer();
     render();
-    updateSkillBar();
+    hud.updateSkillBar();
 }
 
 function activateSkillSlot(slotIdx) {

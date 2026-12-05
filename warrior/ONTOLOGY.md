@@ -1217,7 +1217,7 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | RANGED_MELEE_DIVISOR | 4 | | player.js; used in player.meleeDamage |
 | RIPOSTE_DIVISOR | 2 | | enemy_ai.js; used in the riposte melee reply (enemy_ai.js) |
 | STARTING_SP / MAX_SP | 5 / 50 | SP | player.js (STARTING_SP, used in the Player constructor), config.js (MAX_SP, the most points applied to skills) in player.freeSP and the SP readouts |
-| SKILL_SLOTS | 5 | slots | index.js |
+| SKILL_SLOTS | 5 | slots | config.js |
 | SKILL_MAX_RANK | 5 | rank | skills.js |
 | SKILL_SAFE_RADIUS | 2 | hexes | index.js; used in index.checkSkillUsage |
 | SKILL_HELD_OUT_FRACTION | 0.5 | | skills.js |
@@ -1365,7 +1365,7 @@ action is done (`docs/ONTOLOGY.md`, "Checking the goal").
 
 | Event | Fields | Who sees it |
 |---|---|---|
-| log line (`logCombat(msg, cls)`) | text from `say()`; cls log-dmg, log-heal, log-info, log-gold, log-xp | Always, except garrison lines, which log only when the garrison or its target is visible. |
+| log line (`hud.log(msg, cls)`) | text from `say()`; cls log-dmg, log-heal, log-info, log-gold, log-xp | Always, except garrison lines, which log only when the garrison or its target is visible. |
 | damage float | hex, amount; enemy or player colour | On the hit hex. |
 | gain float | +HP / +AE over a token | The player's rises during the player phase are totalled per stat and float once, "+N", when the turn ends; the player's rises outside that phase, and every enemy's, float when HP or AE rises between frames. |
 | hit flash | hex | On the hit hex. |

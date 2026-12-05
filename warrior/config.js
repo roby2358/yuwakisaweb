@@ -81,6 +81,7 @@ const UNDISTRESSED_VERSION = {
 const CROP_ICONS = ['\u{1F33D}', '\u{1F345}', '\u{1F346}', '\u{1F955}', '\u{1F952}', '\u{1F33F}', '\u{1FAD1}', '\u{1F33E}'];
 
 const PLAYER_MP = 4;
+const SKILL_SLOTS = 5;               // the HUD skill hotbar (keys 1-N); must match the .skill-slot count in index.html
 const MAP_COLS = 100;
 const MAP_ROWS = 100;
 

@@ -9,12 +9,17 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 
-function load(files, names) {
+function loadWith(files, names, globals) {
     const combined = files.map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n;\n');
     const bridge = '\n;Object.assign(__exports, { ' + names.join(', ') + ' });';
-    const ctx = vm.createContext({ console, __exports: {} });
+    const ctx = vm.createContext({ console, __exports: {}, ...globals });
     vm.runInContext(combined + bridge, ctx, { filename: 'combined.js' });
     return ctx.__exports;
 }
 
-module.exports = { load };
+function load(files, names) {
+    return loadWith(files, names, {});
+}
+
+// loadWith also hands the scripts globals of the test's own, such as a fake `document`.
+module.exports = { load, loadWith };

@@ -3,14 +3,15 @@
 Structural regrets worth pursuing when the codebase gets a breather. Not a
 roadmap; a checklist of known sharp edges. Finished items are removed.
 
-## 1. `index.js` is about 3,800 lines
+## 1. `index.js` is about 3,600 lines
 
 It is still the orchestrator, the renderer, the input router, the dialog
 factory, the HUD updater *and* the save/load layer. The
 enemy AI has been extracted (`enemy_ai.js`); what remains:
 
 - UI panels and dialogs (`updateCharPanel`, `showShopDialog`,
-  `showLevelUpDialog`, ...) → `ui.js` / `dialogs.js`.
+  `showLevelUpDialog`, ...) → `ui.js` / `dialogs.js`. (The HUD bars, skill bar and
+  combat log are out, in `hud.js`.)
 - Rendering pipeline (`render`, `drawScene`, `drawCounter`, `renderWorldMap`,
   attack icons) → `render.js`.
 - Save/load → `persist.js`.
