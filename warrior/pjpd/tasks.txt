@@ -60,7 +60,7 @@ ID: itemsdoc-d7qg
 Created: 2026-11-28T00:03:39Z
 Updated: 2026-11-28T00:03:39Z
 
-Bring md/MAGIC_ITEMS.md back in line with the effect pools in config.js.
+Bring docs/MAGIC_ITEMS.md back in line with the effect pools in config.js.
 
 Goal: the brainstorm doc lists recoil rows where config has channel, and its passive table lacks rows such as aether_discount, heal, hp_bonus and vigor_bonus.
 

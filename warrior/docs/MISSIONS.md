@@ -38,7 +38,7 @@ Decided on 2026-12-04, in an interview with the designer:
 - **Numbers are Star Warrior's first guesses**, fitted where Warrior's scales differ (they barely do: the map, POI spacing, sight, MP, wildlife tier attacks and the price of the best mundane weapon are the same). Playtest, then halve or double.
 - **This file is the full discussion**; `ONTOLOGY.md` beside it covers the first version only.
 
-Building it adds the quest record to the save, so it breaks old saves; the designer has no game in progress, so nothing waits on that. `md/QUEST_BRAINSTORM.md` is an earlier, different quest design, kept to be mined for ideas.
+Building it adds the quest record to the save, so it breaks old saves; the designer has no game in progress, so nothing waits on that. `QUEST_BRAINSTORM.md` is an earlier, different quest design, kept to be mined for ideas.
 
 ## Moved up after the first version
 
