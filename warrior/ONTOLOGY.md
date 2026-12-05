@@ -1005,7 +1005,7 @@ weaponsmith: Sell All mundane.  Done: mp = 0
 ```
 
 ### Train [D]
-*Serves:* G-2, G-3. (`showTrainDialog`; at havens, huts, or via Retrain)
+*Serves:* G-2, G-3. (`TrainDialog`; `GameEngine.advanceSkill`, `reduceSkill`; at havens, huts, or via Retrain)
 ```
 header: free SP, points applied out of MAX_SP, points owned
 list learned non-freeAttune skills: latent | trained (with rank)

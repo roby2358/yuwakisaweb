@@ -12,7 +12,7 @@ const { load } = require('./load.js');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
 const g = load(scripts.slice(0, scripts.indexOf('game_engine.js') + 1),
-    ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors', 'Rando', 'SKILLS', 'hexDistance', 'ALL_EQUIPMENT', 'MagicItems']);
+    ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors', 'Rando', 'SKILLS', 'hexDistance', 'ALL_EQUIPMENT', 'MagicItems', 'SKILL_MAX_RANK']);
 
 // ---- a stub ui that records what the rules asked the display to do ----
 const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: [], skillChoices: [], sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0, skillRefreshes: 0 };
@@ -315,6 +315,55 @@ g.Rando.bool = realBool;
 state.player.mp = 3;
 engine.finishShopping();
 assert.equal(state.player.mp, 0);
+
+// Training: the list leaves out always-on skills; → trains then ranks up at a rising cost; ← steps back down to latent.
+{
+    const ids = Object.keys(g.SKILLS);
+    const tiered = ids.find(id => g.SKILLS[id].tiers && !g.SKILLS[id].freeAttune);
+    const flat = ids.find(id => !g.SKILLS[id].tiers && !g.SKILLS[id].freeAttune);
+    const always = ids.find(id => g.SKILLS[id].freeAttune);
+    const p = state.player;
+    p.learnedSkills = new Set([tiered, flat, always]); p.activeSkills = new Set(); p.skillRanks = {}; p.skills = p.skills.map(() => null);
+    p.sp = 30;
+    const name = id => g.SKILLS[id].name;
+    assert.deepEqual(Array.from(engine.trainableSkills()), [tiered, flat].sort((a, b) => name(a).localeCompare(name(b))));
+
+    assert.deepEqual({ ...engine.advanceInfo(tiered) }, { kind: 'train', cost: 1, affordable: true, can: true });
+    assert.equal(engine.advanceSkill(tiered), true);
+    assert.equal(p.activeSkills.has(tiered), true);
+    assert.equal(p.rankOf(tiered), 1);
+    assert.deepEqual({ ...engine.advanceInfo(tiered) }, { kind: 'level', cost: 2, affordable: true, can: true });
+    const freeBefore = p.freeSP();
+    engine.advanceSkill(tiered);
+    assert.equal(p.rankOf(tiered), 2);
+    assert.equal(p.freeSP(), freeBefore - 2, 'the step costs the rank it reaches');
+    while (engine.advanceSkill(tiered));
+    assert.equal(p.rankOf(tiered), g.SKILL_MAX_RANK);
+    assert.equal(engine.advanceInfo(tiered).kind, 'max');
+    assert.equal(engine.advanceInfo(tiered).can, false);
+
+    engine.advanceSkill(flat);
+    assert.equal(engine.advanceInfo(flat).kind, 'untiered');
+    assert.equal(engine.advanceSkill(flat), false, 'nothing to level');
+
+    p.activeSkills.delete(flat); delete p.skillRanks[flat];
+    p.sp = p.appliedSP();
+    assert.equal(engine.advanceInfo(flat).affordable, false);
+    assert.equal(engine.advanceSkill(flat), false, 'no free SP');
+
+    const top = p.rankOf(tiered);
+    assert.equal(engine.reduceSkill(tiered), true);
+    assert.equal(p.rankOf(tiered), top - 1);
+    while (p.rankOf(tiered) > 1) engine.reduceSkill(tiered);
+    p.skills[0] = tiered;
+    engine.reduceSkill(tiered);
+    assert.equal(p.activeSkills.has(tiered), false, 'rank 1 steps back to latent');
+    assert.equal(p.skills.includes(tiered), false, 'and leaves the hotbar');
+    assert.equal(engine.reduceSkill(tiered), false, 'a latent skill has nothing to reduce');
+    p.mp = 3;
+    engine.finishTraining();
+    assert.equal(p.mp, 0);
+}
 
 // Skill Seek: up to three learnable skills are offered; none left means a Skill Point instead; picking learns it.
 seen.skillChoices.length = 0;

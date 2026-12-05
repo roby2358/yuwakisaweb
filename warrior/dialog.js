@@ -14,6 +14,9 @@
 //   formatLootHtml(introHtml, loot)  the loot dialog's body
 //   skillBlurbHtml(skill)          a skill's name-less description block
 //   poiSymbol(poiType)             the glyph a place wears on the map
+//   widenDialog()                  gives the open dialog the wide box
+//   skillSummaryHtml(skillId)      a skill's current values, as the Skills panel shows them
+//   rankInsignia(rank)             the mark a rank wears
 //   closeDialog()                  takes the open dialog down (for one with no buttons of its own)
 //   dialogBody()                   the open dialog's body element, for a dialog that updates in place
 
@@ -360,5 +363,102 @@ class SkillChoiceDialog extends Dialog {
                 this.engine.chooseSeekSkill(card.dataset.skill);
             });
         });
+    }
+}
+
+// Training: the learned skills as a dual list, latent (left) and trained (right, usable). →
+// trains a latent skill or ranks up a trained one, at a rising SP cost; ← ranks it down or
+// makes it latent. The info box shows whichever row was last clicked. Each step is an engine
+// call, then the dialog is drawn again (keeping its scroll place).
+class TrainDialog extends Dialog {
+    constructor(dctx) {
+        super(dctx, null);
+        this.lastSkill = null;
+        this.drawn = false;
+    }
+
+    open() {
+        const scrollTop = this.drawn ? this.dctx.dialogBody().querySelector('.train-scroll').scrollTop : 0;
+        const title = say('title_train', { symbol: this.dctx.poiSymbol(POI.HAVEN) });
+        this.dctx.showDialog(title, this.bodyHtml(), [{ label: say('btn_done', {}), action: () => this.engine.finishTraining() }]);
+        this.drawn = true;
+        this.dctx.widenDialog();
+        const root = this.dctx.dialogBody();
+        root.querySelector('.train-scroll').scrollTop = scrollTop;
+        this.wire(root);
+    }
+
+    bodyHtml() {
+        const { player } = this.engine.state;
+        const free = player.freeSP();
+        const rows = this.engine.trainableSkills().map(id => this.rowHtml(id)).join('');
+        return `<p style="color:#aaa;font-size:12px">${say('train_help', {})}</p>`
+            + `<p style="color:${free > 0 ? '#b388ff' : '#888'};font-size:13px">${say('train_sp', { free, applied: player.appliedSP(), max: MAX_SP, sp: player.sp })}</p>`
+            + `<div class="train-scroll"><div class="train-row train-head-row"><div class="train-side">${say('train_col_latent', {})}</div><div class="train-mid"></div><div class="train-side right">${say('train_col_trained', {})}</div></div>${rows}</div>`
+            + `<div class="train-info">${this.infoHtml(this.lastSkill)}</div>`;
+    }
+
+    // The tip each kind of → step shows: what it does, or what stops it.
+    advanceTip(step) {
+        const tips = {
+            train: step.affordable ? ['train_tip_train', {}] : ['train_tip_need_one', {}],
+            level: [step.affordable ? 'train_tip_level_up' : 'train_tip_need', { n: step.cost }],
+            untiered: ['train_tip_no_levels', {}],
+            max: ['train_tip_max', {}],
+        };
+        return say(...tips[step.kind]);
+    }
+
+    rowHtml(id) {
+        const { player } = this.engine.state;
+        const def = SKILLS[id];
+        const active = player.activeSkills.has(id);
+        const rank = player.rankOf(id);
+        const level = (active && def.tiers) ? ' ' + this.dctx.rankInsignia(rank) : '';
+        const step = this.engine.advanceInfo(id);
+        const tip = this.advanceTip(step);
+        const advance = step.can
+            ? `<button class="train-arrow" data-advance="${id}" title="${tip}">→</button>`
+            : `<span class="train-arrow" style="opacity:0.3;cursor:default" title="${tip}">→</span>`;
+        const reduce = active ? `<button class="train-arrow" data-reduce="${id}" title="${say(rank > 1 ? 'train_tip_level_down' : 'train_tip_make_latent', {})}">←</button>` : '';
+        return `<div class="train-row" data-row="${id}">`
+            + `<div class="train-side">${active ? '' : def.name}</div>`
+            + `<div class="train-mid">${reduce}${advance}</div>`
+            + `<div class="train-side right">${active ? def.name + level : ''}</div>`
+            + '</div>';
+    }
+
+    // The box below the list: the skill's name, state, prose description and current-rank values,
+    // the same content the Skills panel shows.
+    infoHtml(skillId) {
+        const { player } = this.engine.state;
+        if (!skillId || !player.learnedSkills.has(skillId)) return `<span class="ti-hint">${say('train_hint', {})}</span>`;
+        const def = SKILLS[skillId];
+        const stateLabel = !player.activeSkills.has(skillId) ? say('train_state_latent', {})
+            : (def.tiers ? this.dctx.rankInsignia(player.rankOf(skillId)) : say('train_state_trained', {}));
+        const summary = this.dctx.skillSummaryHtml(skillId);
+        const values = summary ? `<div class="ti-vals">${summary}</div>` : '';
+        return `<div><span class="ti-name">${def.name}</span> <span style="color:#888">${stateLabel}</span></div><div class="ti-desc">${def.desc}</div>${values}`;
+    }
+
+    // The arrows step the skill and draw the dialog again; clicking the row itself only previews the
+    // skill in the info box, so an arrow's click does not bubble up to its row.
+    wire(root) {
+        const arrow = (selector, step) => root.querySelectorAll(selector).forEach(btn => btn.addEventListener('click', e => {
+            e.stopPropagation();
+            step(btn.dataset);
+        }));
+        arrow('[data-advance]', d => this.stepSkill(d.advance, id => this.engine.advanceSkill(id)));
+        arrow('[data-reduce]', d => this.stepSkill(d.reduce, id => this.engine.reduceSkill(id)));
+        root.querySelectorAll('[data-row]').forEach(row => row.addEventListener('click', () => {
+            this.lastSkill = row.dataset.row;
+            root.querySelector('.train-info').innerHTML = this.infoHtml(this.lastSkill);
+        }));
+    }
+
+    stepSkill(skillId, step) {
+        if (!step(skillId)) return;
+        this.lastSkill = skillId;
+        this.open();
     }
 }

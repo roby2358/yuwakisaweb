@@ -920,6 +920,63 @@ class GameEngine {
         this.ui.refreshHud();
     }
 
+    // ---- Training (TrainDialog in dialog.js) ----
+
+    // The skills Train lists, by name. freeAttune skills are always on and cost no SP, so they
+    // have no place in the SP allocation and can't be made latent.
+    trainableSkills() {
+        return [...this.state.player.learnedSkills].filter(id => !SKILLS[id].freeAttune)
+            .sort((a, b) => SKILLS[a].name.localeCompare(SKILLS[b].name));
+    }
+
+    // What the → arrow of a skill does: 'train' (a latent skill becomes trained, cost 1), 'level'
+    // (a trained tiered skill gains a rank, costing the rank it reaches), 'untiered' (nothing
+    // to level) or 'max'. `affordable` is whether the free SP covers the cost; `can` whether
+    // the step may be taken.
+    advanceInfo(skillId) {
+        const { player } = this.state;
+        const rank = player.rankOf(skillId);
+        const active = player.activeSkills.has(skillId);
+        let kind, cost;
+        if (!active) [kind, cost] = ['train', 1];
+        else if (!SKILLS[skillId].tiers) [kind, cost] = ['untiered', 0];
+        else if (rank >= SKILL_MAX_RANK) [kind, cost] = ['max', 0];
+        else [kind, cost] = ['level', rank + 1];
+        const affordable = player.freeSP() >= cost;
+        return { kind, cost, affordable, can: (kind === 'train' || kind === 'level') && affordable };
+    }
+
+    // Takes the → step; false (nothing changes) when it can't be taken.
+    advanceSkill(skillId) {
+        const { player } = this.state;
+        const step = this.advanceInfo(skillId);
+        if (!step.can) return false;
+        if (step.kind === 'level') player.skillRanks[skillId] = player.rankOf(skillId) + 1;
+        else this.setSkillActive(skillId, true);
+        this.skillTrained();
+        return true;
+    }
+
+    // Takes the ← step: a rank down, or latent from rank 1; false for a skill that is not trained.
+    reduceSkill(skillId) {
+        const { player } = this.state;
+        if (!player.activeSkills.has(skillId)) return false;
+        if (player.rankOf(skillId) > 1) player.skillRanks[skillId] = player.rankOf(skillId) - 1;
+        else this.setSkillActive(skillId, false);
+        this.skillTrained();
+        return true;
+    }
+
+    skillTrained() {
+        this.ui.refreshPanels();
+        this.ui.refreshSkills();
+    }
+
+    // The Train dialog's Done button: the visit spends the turn's MP.
+    finishTraining() {
+        this.state.player.mp = 0;
+    }
+
     // ---- The Wise Man's hut (HutDialog in dialog.js) ----
 
     // A visit, case by case, and what it came to: { kind: 'gift', item }, { kind: 'lesson',

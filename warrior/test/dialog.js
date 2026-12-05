@@ -10,7 +10,7 @@ const { load } = require('./load.js');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-const { HavenDialog, VillageDialog, HutDialog, RuinDialog, LevelUpDialog, ShopDialog, ScrollDialog, BreachLootDialog, SettlementRewardDialog, SkillChoiceDialog, ALL_EQUIPMENT, STAT_NAMES, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'RuinDialog', 'LevelUpDialog', 'ShopDialog', 'ScrollDialog', 'BreachLootDialog', 'SettlementRewardDialog', 'SkillChoiceDialog', 'ALL_EQUIPMENT', 'STAT_NAMES', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
+const { HavenDialog, VillageDialog, HutDialog, RuinDialog, LevelUpDialog, ShopDialog, ScrollDialog, BreachLootDialog, SettlementRewardDialog, SkillChoiceDialog, TrainDialog, MAX_SP, ALL_EQUIPMENT, STAT_NAMES, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'RuinDialog', 'LevelUpDialog', 'ShopDialog', 'ScrollDialog', 'BreachLootDialog', 'SettlementRewardDialog', 'SkillChoiceDialog', 'TrainDialog', 'MAX_SP', 'ALL_EQUIPMENT', 'STAT_NAMES', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
 
 const calls = [];
 const record = name => (...args) => { calls.push([name, ...args]); };
@@ -31,23 +31,27 @@ let liveBody = false;
 const htmlBody = html => {
     const scroll = { scrollTop: 0 }, info = { innerHTML: '' }, clicks = [];
     const camel = name => name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+    // A selector is a tag or class prefix (optional) and a data attribute: 'button[data-id]', '.shop-item[data-detail]', '[data-row]', '.skill-choice'.
+    const parse = selector => {
+        const [, prefix, attr] = selector.match(/^([\w.-]*)(?:\[data-([\w-]+)\])?$/);
+        return { tag: /^\w/.test(prefix) ? prefix : null, cls: prefix.startsWith('.') ? prefix.slice(1) : null, attr };
+    };
     return {
         scroll, info, clicks,
         querySelectorAll: selector => {
-            const attr = selector === '.skill-choice' ? 'skill' : selector.match(/\[data-([\w-]+)\]/)[1];
-            const tag = selector.startsWith('button') ? 'button' : 'div';
+            const { tag, cls, attr } = parse(selector);
             const found = [];
-            for (const m of html.matchAll(new RegExp('<' + tag + '([^>]*)>', 'g'))) {
-                if (!m[1].includes(' data-' + attr) && !m[1].includes('data-' + attr + '=')) continue;
-                if (tag === 'div' && !m[1].includes('shop-item') && !m[1].includes('skill-choice')) continue;
+            for (const m of html.matchAll(/<(\w+)([^>]*)>/g)) {
+                if (tag && m[1] !== tag) continue;
+                if (cls && !new RegExp('class="[^"]*\\b' + cls + '\\b').test(m[2])) continue;
+                if (attr && !new RegExp('\\bdata-' + attr + '\\b').test(m[2])) continue;
                 const dataset = {};
-                for (const a of m[1].matchAll(/data-([\w-]+)(?:="([^"]*)")?/g)) dataset[camel(a[1])] = a[2] ?? '';
-                const el = { dataset, addEventListener: (ev, fn) => { clicks.push({ dataset, fn }); } };
-                found.push(el);
+                for (const a of m[2].matchAll(/data-([\w-]+)(?:="([^"]*)")?/g)) dataset[camel(a[1])] = a[2] ?? '';
+                found.push({ dataset, addEventListener: (ev, fn) => { clicks.push({ dataset, fn }); } });
             }
             return found;
         },
-        querySelector: selector => selector === '.shop-scroll' ? scroll : info,
+        querySelector: selector => ['.shop-scroll', '.train-scroll'].includes(selector) ? scroll : info,
     };
 };
 let outcome = null;
@@ -74,6 +78,9 @@ const dctx = {
     poiSymbol: type => '<' + type + '>',
     dialogBody: () => body,
     closeDialog: () => calls.push(['closeDialog']),
+    widenDialog: () => calls.push(['widenDialog']),
+    skillSummaryHtml: id => '[values of ' + id + ']',
+    rankInsignia: rank => '<rank ' + rank + '>',
 };
 let body = null;
 const isVariantOf = (key, body) => TEXT[key].variants.some((_, i) => sayVariant(key, i, {}) === body);
@@ -283,4 +290,56 @@ body.clicks.find(c => c.dataset.skill === offered[1].id).fn();
 assert.deepEqual(calls, [['closeDialog'], ['chooseSeekSkill', offered[1].id]]);
 liveBody = false;
 
-console.log('dialog ok: the haven, village, hut, ruin, level-up, shop, scroll, breach loot, settlement reward and skill choice dialogs, their buttons and what each calls');
+// Training: a row per skill, an arrow per possible step, the info box on a row click, a redraw after each step.
+{
+    const [flat, tiered] = [Object.keys(SKILLS).find(id => !SKILLS[id].tiers && !SKILLS[id].freeAttune), Object.keys(SKILLS).find(id => SKILLS[id].tiers && !SKILLS[id].freeAttune)];
+    const trained = new Set([tiered]);
+    fakePlayer.freeSP = () => 3; fakePlayer.appliedSP = () => 1; fakePlayer.sp = 4;
+    fakePlayer.activeSkills = trained; fakePlayer.rankOf = () => 2; fakePlayer.learnedSkills = new Set([flat, tiered]);
+    engine.trainableSkills = () => [flat, tiered];
+    engine.advanceInfo = id => id === tiered ? { kind: 'level', cost: 3, affordable: true, can: true } : { kind: 'train', cost: 1, affordable: false, can: false };
+    engine.advanceSkill = id => { calls.push(['advanceSkill', id]); return true; };
+    engine.reduceSkill = record('reduceSkill');
+    engine.finishTraining = record('finishTraining');
+    calls.length = 0;
+    liveBody = true;
+    new TrainDialog(dctx).open();
+    assert.ok(calls.some(c => c[0] === 'widenDialog'), 'the train box is wide');
+    assert.ok(opened.body.includes(say('train_sp', { free: 3, applied: 1, max: MAX_SP, sp: 4 })));
+    assert.ok(opened.body.includes('data-advance="' + tiered + '"'), 'a trained skill with SP can advance');
+    assert.ok(!opened.body.includes('data-advance="' + flat + '"'), 'a skill that cannot advance has no button');
+    assert.ok(opened.body.includes('data-reduce="' + tiered + '"') && !opened.body.includes('data-reduce="' + flat + '"'), 'only a trained skill steps back');
+    assert.ok(opened.body.includes('<rank 2>'), 'the rank shows beside the name');
+    assert.ok(opened.body.includes(say('train_tip_level_up', { n: 3 })), 'the tip says what the step does');
+    assert.ok(opened.body.includes(say('train_hint', {})), 'no skill picked yet: the hint');
+
+    // an arrow steps the skill and redraws (the scroll place kept); it does not also inspect the row
+    calls.length = 0;
+    body.scroll.scrollTop = 25;
+    const first = body;
+    let stopped = 0;
+    body.clicks.find(c => c.dataset.advance === tiered).fn({ stopPropagation: () => stopped++ });
+    assert.deepEqual(calls.filter(c => c[0] === 'advanceSkill'), [['advanceSkill', tiered]]);
+    assert.equal(stopped, 1);
+    assert.notEqual(body, first, 'drawn again');
+    assert.equal(body.scroll.scrollTop, 25);
+    assert.ok(opened.body.includes('[values of ' + tiered + ']'), 'the stepped skill is the one inspected');
+
+    // a step that cannot be taken draws nothing again
+    engine.advanceSkill = () => false;
+    const before = body;
+    body.clicks.find(c => c.dataset.reduce === tiered).fn({ stopPropagation: () => {} });
+    engine.reduceSkill = () => false;
+    body.clicks.find(c => c.dataset.reduce === tiered).fn({ stopPropagation: () => {} });
+    assert.equal(body, before);
+
+    // a row click inspects without stepping
+    body.clicks.find(c => c.dataset.row === flat).fn();
+    assert.ok(body.info.innerHTML.includes(SKILLS[flat].name) && body.info.innerHTML.includes('[values of ' + flat + ']'));
+    assert.ok(body.info.innerHTML.includes(say('train_state_latent', {})));
+    press(opened.buttons, say('btn_done', {}));
+    assert.deepEqual(calls.pop(), ['finishTraining']);
+    liveBody = false;
+}
+
+console.log('dialog ok: the haven, village, hut, ruin, level-up, shop, scroll, breach loot, settlement reward, skill choice and train dialogs, their buttons and what each calls');

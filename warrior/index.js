@@ -198,7 +198,7 @@ const actionCtx = {
     showSkillChoiceDialog: () => engine.skillSeekInsight(),
     showLevelUpDialog: (spGained) => new LevelUpDialog(dialogCtx, spGained).open(),
     invokeSanctuary: () => engine.invokeSanctuary(),
-    showTrainDialog: () => showTrainDialog(),
+    showTrainDialog: () => new TrainDialog(dialogCtx).open(),
     // selection / movement
     deselectPlayer: () => deselectPlayer(),
     refreshSelectionAfterAction: () => refreshSelectionAfterAction(),
@@ -286,13 +286,16 @@ const dialogCtx = {
     engine,
     showVerticalDialog: (...a) => showVerticalDialog(...a),
     showShopDialog: (poi, kind) => new ShopDialog(dialogCtx, poi, kind).open(),
-    showTrainDialog: () => showTrainDialog(),
+    showTrainDialog: () => new TrainDialog(dialogCtx).open(),
     showOffers: (poi) => questViews.showOffers(poi, ''),
     showDialog: (...a) => showDialog(...a),
     formatLootHtml: (introHtml, loot) => formatLootHtml(introHtml, loot),
     skillBlurbHtml: (skill) => skillBlurbHtml(skill),
     dialogBody: () => document.getElementById('dialog-body'),
     closeDialog: () => closeDialog(),
+    widenDialog: () => document.getElementById('dialog-box').classList.add('dialog-wide'),
+    skillSummaryHtml: (skillId) => skillSummaryHtml(skillId),
+    rankInsignia: (rank) => rankInsignia(rank),
     hud,
     poiSymbol: (type) => POI_SYMBOLS[type],
     settlementTitle: (type) => say(SETTLEMENTS[type].titleKey, { symbol: POI_SYMBOLS[type] }),
@@ -1937,118 +1940,6 @@ function rankInsignia(rank) {
     if (rank === 4) return '<span class="rank-fl">⁕</span><span class="rank-lg">★</span><span class="rank-fl">⁕</span>';
     if (rank === 3) return '<span class="rank-lg">★</span>';
     return `<span class="rank-sm">${'★'.repeat(Math.max(1, rank))}</span>`;
-}
-
-// The box below the train list: the last-touched skill's name, state, prose
-// description, and current-rank values — the same content the Skills overlay shows.
-function trainInfoHtml(skillId) {
-    if (!skillId || !state.player.learnedSkills.has(skillId)) {
-        return `<span class="ti-hint">${say('train_hint', {})}</span>`;
-    }
-    const def = SKILLS[skillId];
-    const active = state.player.activeSkills.has(skillId);
-    const stateLabel = !active ? say('train_state_latent', {}) : (def.tiers ? rankInsignia(state.player.rankOf(skillId)) : say('train_state_trained', {}));
-    const summary = skillSummaryHtml(skillId);
-    const vals = summary ? `<div class="ti-vals">${summary}</div>` : '';
-    return `<div><span class="ti-name">${def.name}</span> <span style="color:#888">${stateLabel}</span></div>`
-        + `<div class="ti-desc">${def.desc}</div>${vals}`;
-}
-
-let lastTrainSkill = null;
-
-// Train panel: learned skills as a dual list — latent (left) vs trained (right,
-// usable). → trains or levels up a skill (rising SP cost); ← levels it down or
-// makes it latent. The info box previews whatever row was last clicked.
-function showTrainDialog() {
-    // freeAttune skills are always-on and cost no SP, so they have no place in the
-    // Train (SP allocation) list — keep them out so they can't be made latent.
-    const learned = [...state.player.learnedSkills].filter(id => !SKILLS[id].freeAttune).sort((a, b) => SKILLS[a].name.localeCompare(SKILLS[b].name));
-    const free = state.player.freeSP();
-    let body = `<p style="color:#aaa;font-size:12px">${say('train_help', {})}</p>`;
-    body += `<p style="color:${free > 0 ? '#b388ff' : '#888'};font-size:13px">${say('train_sp', { free, applied: state.player.appliedSP(), max: MAX_SP, sp: state.player.sp })}</p>`;
-    body += '<div class="train-scroll">';
-    body += `<div class="train-row train-head-row"><div class="train-side">${say('train_col_latent', {})}</div><div class="train-mid"></div><div class="train-side right">${say('train_col_trained', {})}</div></div>`;
-    for (const id of learned) {
-        const def = SKILLS[id];
-        const active = state.player.activeSkills.has(id);
-        const rank = state.player.rankOf(id);
-        const tiered = !!def.tiers;
-        const lvl = (active && tiered) ? ' ' + rankInsignia(rank) : '';
-        // → advances: trains a latent skill, or levels up an active tiered one.
-        // Dead (dimmed) at max rank, on untiered active skills, or with no free SP.
-        // Each step costs the target rank (+1, +2, +3, +4, +5); activating costs 1.
-        const advanceCost = active ? rank + 1 : 1;
-        let canAdvance, advTitle;
-        if (!active) {
-            canAdvance = free >= 1;
-            advTitle = say(canAdvance ? 'train_tip_train' : 'train_tip_need_one', {});
-        } else if (!tiered) {
-            canAdvance = false;
-            advTitle = say('train_tip_no_levels', {});
-        } else if (rank >= SKILL_MAX_RANK) {
-            canAdvance = false;
-            advTitle = say('train_tip_max', {});
-        } else {
-            canAdvance = free >= advanceCost;
-            advTitle = say(canAdvance ? 'train_tip_level_up' : 'train_tip_need', { n: advanceCost });
-        }
-        const advance = canAdvance
-            ? `<button class="train-arrow" data-advance="${id}" title="${advTitle}">→</button>`
-            : `<span class="train-arrow" style="opacity:0.3;cursor:default" title="${advTitle}">→</span>`;
-        // ← steps the rank down, dropping to latent from level 1.
-        const reduceBtn = active ? `<button class="train-arrow" data-reduce="${id}" title="${say(rank > 1 ? 'train_tip_level_down' : 'train_tip_make_latent', {})}">←</button>` : '';
-        body += `<div class="train-row" data-row="${id}">`
-            + `<div class="train-side">${active ? '' : def.name}</div>`
-            + `<div class="train-mid">${reduceBtn}${advance}</div>`
-            + `<div class="train-side right">${active ? def.name + lvl : ''}</div>`
-            + '</div>';
-    }
-    body += '</div>';
-    body += `<div class="train-info">${trainInfoHtml(lastTrainSkill)}</div>`;
-    showDialog(say('title_train', { symbol: POI_SYMBOLS[POI.HAVEN] }), body, [
-        { label: say('btn_done', {}), action: () => { state.player.mp = 0; } }
-    ]);
-    document.getElementById('dialog-box').classList.add('dialog-wide');
-    const root = document.getElementById('dialog-body');
-    // Rebuilding the dialog recreates the scroll container, so preserve its
-    // position or the list jumps to the top on every level change.
-    const rerender = () => {
-        const prev = root.querySelector('.train-scroll');
-        const top = prev ? prev.scrollTop : 0;
-        hud.refreshOpenPanels();
-        hud.updateSkillBar();
-        showTrainDialog();
-        const next = root.querySelector('.train-scroll');
-        if (next) next.scrollTop = top;
-    };
-    const advance = (id) => {
-        const active = state.player.activeSkills.has(id);
-        if (active && (!SKILLS[id].tiers || state.player.rankOf(id) >= SKILL_MAX_RANK)) return;
-        const targetRank = active ? state.player.rankOf(id) + 1 : 1;
-        if (state.player.freeSP() < targetRank) return;  // step cost = target rank
-        if (active) state.player.skillRanks[id] = targetRank;
-        else engine.setSkillActive(id, true);
-        lastTrainSkill = id;
-        rerender();
-    };
-    const reduceRank = (id) => {
-        if (!state.player.activeSkills.has(id)) return;
-        if (state.player.rankOf(id) > 1) {
-            state.player.skillRanks[id] = state.player.rankOf(id) - 1;
-        } else {
-            engine.setSkillActive(id, false);
-        }
-        lastTrainSkill = id;
-        rerender();
-    };
-    // Arrows level the skill (and re-render); clicking the row itself only
-    // previews the skill in the info box, so stop arrow clicks from bubbling.
-    root.querySelectorAll('[data-advance]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); advance(btn.dataset.advance); }));
-    root.querySelectorAll('[data-reduce]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); reduceRank(btn.dataset.reduce); }));
-    root.querySelectorAll('[data-row]').forEach(rowEl => rowEl.addEventListener('click', () => {
-        lastTrainSkill = rowEl.dataset.row;
-        root.querySelector('.train-info').innerHTML = trainInfoHtml(lastTrainSkill);
-    }));
 }
 
 // ================================================================
