@@ -12,7 +12,7 @@ and the windfall draw, saved with the game, the Clear template with its three qu
 (Cleanse, Relieve, Cull: identify, setup and the goal), the Haul template with its two
 (Deliver, Courier: identify and the goal), the Fetch template with its three (Fetch, Gather and Rescue: identify, setup, the pickups taken and the goal back at the giver), the timeout (`questTimeout`, over `questCtx.pathCosts`) and the quest lifecycle
 (a settlement's offers worked out, accept, the goal check, complete, abandon and lapse, with their log lines), all checked by `node test/quests.js`, and the offer panel
-(the Quests button of the haven and village dialogs, the offer cards and Accept, in index.js; its text checked by `node test/text.js`), the quest journal (the fourth side panel, key J, with Abandon and its confirm) and the quest marker. Those are
+(the Quests button of the haven and village dialogs, the offer cards and Accept, in quest_views.js; its text checked by `node test/text.js`), the quest journal (the fourth side panel, key J, with Abandon and its confirm) and the quest marker. Those are
 marked **Built** where they are stated (§1 Quests, Slot and QuestDef, §3 Levels, Quest catalogue and Slot lifecycle,
 §4 New game, Rolling and expiring slots, Opening the offer panel, Working out an offer, Windfall, Clear template, Haul template, Fetch template,
 Accept, Timeout, Checking the goal, Complete, Abandon and timeout, Curves, the §6 constants in
@@ -204,7 +204,7 @@ Cleanse counts shattered hexes only; distressed hexes are not a target. [P]
 
 ### Slot lifecycle [D]
 
-Built: every arrow. The "panel opened" arrow is `Quests.offersAt(poi)`, which the offer panel (`showQuestsDialog`) calls each time it draws.
+Built: every arrow. The "panel opened" arrow is `Quests.offersAt(poi)`, which the offer panel (`QuestViews.showOffers`) calls each time it draws.
 
 ```
 none   ──expires──▶ roll
@@ -219,7 +219,7 @@ empty: state = none; expiresTurn = turn + rand(NONE_TURNS)   # no quest follows 
 
 ### Quest lifecycle [D]
 
-Built in the `Quests` class (`accept`, `checkQuest`, `abandon`, `checkTimeout`), with the abandon confirm and the reward and lapse dialogs in index.js (§7 Events).
+Built in the `Quests` class (`accept`, `checkQuest`, `abandon`, `checkTimeout`), with the abandon confirm and the reward and lapse dialogs in quest_views.js (§7 Events).
 
 ```
 offer ──accept (at its source, no active quest)──▶ active
@@ -256,7 +256,7 @@ on turn advance, after the turn number rises: each slot with expiresTurn ≤ tur
 ### Opening the offer panel [D]
 
 Built: `Quests.offersAt(poi)`, which resolves the settlement's 'random' slots and returns its
-slots in state 'offer'; it throws when the warrior is not at `poi`. The panel is `showQuestsDialog(poi, notice)` in index.js,
+slots in state 'offer'; it throws when the warrior is not at `poi`. The panel is `QuestViews.showOffers(poi, notice)` in quest_views.js,
 opened by the Quests button of the haven and village dialogs: one card per offer (§7 "What an offer card shows"), or the
 "nothing on offer" line, with a Done button.
 
@@ -431,7 +431,7 @@ between its three quests from the def's params: `pickupCount(level)` (Fetch: 1; 
   takes it; it returns one log line (`{ key: def.params.takenKey, vars }`) per pickup taken. With an enemy within
   the clear radius the pickup stays, and the def's `blockedKey` line is returned instead unless `quest.blockedTurn`
   is already this turn, which it then becomes. `Quests.advance()`
-  calls it for the active quest, and `checkQuestGoal()` in index.js calls that before the goal check and writes the lines.
+  calls it for the active quest, and `QuestViews.checkGoal()` in quest_views.js calls that before the goal check and writes the lines.
 - `goalMet`: every flag of `taken` set and the warrior on the anchor (the giver's) hex.
 - `goalKey` / `goalFacts`: the def's goal line with `{n}` from the def's `goalCount` (the pickups left; a Rescue: the enemies within the clear radius of the party), then the def's `returnKey` line with nothing to count.
 - `markHexes(quest)`: every pickup not yet taken, then the giver's hex alone. `rangeHexes(quest)`: the def's clear radius while a pickup is left, then 0. `figureHexes(quest)`: the def's `figures(quest)`.
@@ -482,7 +482,7 @@ fails (`why_quest_not_here`, `why_quest_active`, `why_quest_locked`, which takes
 from now, measured after setup) or `{ accepted: false, why, offer }`, `why` being one of
 those keys or `why_quest_withdrawn`; it throws on a slot that is not the settlement's or
 not in state 'offer'. The target is identified again through the template's `identifyAt(gctx, def, offer)`,
-on the offer's own anchor (and, for a fetch quest, its own pickups); what that returns is laid over the offer, so a template can add fields to the quest there (`taken`). `acceptQuest(poi, slot)` in index.js calls it and writes the
+on the offer's own anchor (and, for a fetch quest, its own pickups); what that returns is laid over the offer, so a template can add fields to the quest there (`taken`). `QuestViews.accept(poi, slot)` in quest_views.js calls it and writes the
 accepted or the withdrawn log line; the panel's Accept button calls that, closes on an
 accepted quest, and on a refusal draws itself again with the refusal's line above the list.
 
@@ -516,10 +516,10 @@ both called, in that order, after every player action and on turn advance, befor
 ```
 Built: `Quests.advance()` returns the template's log lines (`[{ key, vars }]`, none with no quest or for a clear or haul quest), and
 `Quests.checkQuest()` returns what `complete()` paid, or null. In index.js
-`checkQuestGoal()` calls both, writes the lines of what was taken and the completed log line, and returns whether the quest changed, on which `playerAct` redraws; every player action (move,
+`QuestViews.checkGoal()` calls both, writes the lines of what was taken and the completed log line, and returns whether the quest changed, on which `playerAct` redraws; every player action (move,
 attack, skill) goes through `playerAct(action)`, which checks the goal once the action is
-done, and `advanceTurn` calls `expireSlots`, `checkQuestGoal`, then `checkQuestTimeout`.
-`checkQuestGoal()` reads the renown level before the check, so the reward dialog can tell a rise.
+done, and `advanceTurn` calls `expireSlots`, `QuestViews.checkGoal`, then `QuestViews.checkTimeout`.
+`QuestViews.checkGoal()` reads the renown level before the check, so the reward dialog can tell a rise.
 
 ### Complete [D]
 
@@ -539,8 +539,8 @@ twice; that is intended. Quest gold counts toward the score's gold. [P]
 Built: `Quests.complete()` pays and returns
 `{ quest, gold, renown, sp, item }` (`item` null unless the quest carries a magic item, which
 `MagicItems.roll()` makes here). `questRewards(offer)` (`{ gold, renown, sp, magicItem }`) is
-what it pays and what an offer card shows. `checkQuestGoal()` in index.js owes the reward dialog
-(`questRewardNotice(reward, levelBefore)`; §7 Events).
+what it pays and what an offer card shows. `QuestViews.checkGoal()` in quest_views.js owes the reward dialog
+(`QuestViews.rewardNotice(reward, levelBefore)`; §7 Events).
 
 ### Abandon and timeout [D]
 
@@ -555,10 +555,10 @@ Whatever setup put on the map stays. Abandoning costs no MP. [P]
 Built: `Quests.abandon()` (throws with no
 active quest) and `Quests.checkTimeout()` (null unless the time has come) return
 `{ quest, renownLost }`, the points actually lost, which the floor may make fewer than
-`questAbandonCost(offer)`, the cost an offer card shows. `abandonQuest()` and
-`checkQuestTimeout()` in index.js call them and write the abandoned and lapsed log lines; `checkQuestTimeout()` also owes the lapse dialog
-(`questLapseNotice(lapse)`; §7 Events), and a confirmed abandon owes none. The journal's
-Abandon button opens the confirm (`confirmAbandonQuest`: Keep it / Abandon), whose Abandon calls `abandonQuest()`.
+`questAbandonCost(offer)`, the cost an offer card shows. `QuestViews.abandon()` and
+`QuestViews.checkTimeout()` in quest_views.js call them and write the abandoned and lapsed log lines; `QuestViews.checkTimeout()` also owes the lapse dialog
+(`QuestViews.lapseNotice(lapse)`; §7 Events), and a confirmed abandon owes none. The journal's
+Abandon button opens the confirm (`QuestViews.confirmAbandon`: Keep it / Abandon), whose Abandon calls `QuestViews.abandon()`.
 
 ### Curves [T]
 
@@ -694,7 +694,7 @@ offer carries one; the renown an abandon would cost; "tight" beside a Courier's 
 locked offer, the renown level it needs. Never the slot's expiration, never the item's
 odds, never a windfall mark. The card and `complete()` read the same reward function.
 
-Built: `questCardHtml(poi, offer, index)` in index.js. The brief is `sayVariant(def.briefKey, offer.wording, { anchor })`
+Built: `QuestViews.cardHtml(poi, offer, index)` in quest_views.js. The brief is `sayVariant(def.briefKey, offer.wording, { anchor })`
 (text.js: the variant the caller names, the index wrapped to the entry's variant count), so a card reads the same each
 time it is drawn; its anchor is "this haven" or "the village to the north-east" (`settlementWhereText`, with
 `compassDirection` from the pixel angle between the two hexes). The distance line is `questWhereText(poi, hex, anchorPoi)` for the farthest, by straight distance, of the template's `destinations(offer)`: the settlement's own line when that hex is the anchor, else `hexAwayText` ("7 hexes north-east"). Where the def has a `countKey` (Gather), that line opens with `say(def.countKey, { n })`, n being how many destinations the offer has. A Fetch, a Gather or a Rescue never shows its guard. The timeout is `questTimeout` from the source, worked out when the card is drawn (before setup; accept measures again after setup, and that is the figure the quest keeps and the accepted log line gives), the rewards
@@ -709,7 +709,7 @@ enemies left, pickups left and then "return to" the giver; a Rescue: "clear the 
 turns left; the rewards waiting; Abandon with its cost. Always: renown points, renown
 level and the points the next level needs. With no quest it says so.
 
-Built: `updateQuestPanel()` in index.js (`activeQuestHtml(quest)` and `renownHtml()`). The source and the anchor are
+Built: `QuestViews.updatePanel()` in quest_views.js (`QuestViews.activeQuestHtml(quest)` and `renownHtml()`). The source and the anchor are
 named from where the warrior stands ("From the haven to the north", `settlementWhereText`); the goal line is the template's
 `goalKey(quest)` filled with the anchor's name and the template's `goalFacts`; the distance line is `questWhereText` to the nearest of the template's `markHexes(quest)`; turns left is `timeoutTurn − turn`; the rewards
 and the abandon cost are the offer card's lines (`questRewardsText`, `questAbandonCost`). The next level's line comes
@@ -722,9 +722,9 @@ level's full cost; the abandoned log line gives the points actually lost, which 
 
 | Event | Shown |
 |---|---|
-| Quest marker | A ring on the map and the world map while the quest is active, drawn from quest data: one on each hex of the template's `markHexes(quest)`, which is the anchor for a clear or haul quest and, for a fetch quest, every pickup not yet taken and then the giver. A Cleanse, Relieve or Cull gets, in place of the ring, a circle that takes in every hex within its radius of the anchor (`drawQuestMarks`, from the template's `rangeHexes`; a haul quest's is 0, so it keeps the ring), and so does a Rescue around its party, out to RESCUE_RADIUS, until the party is taken and the ring is on the giver. While the party waits, the map (not the world map) also draws a figure on its hex, two small people in the marker's colour (`drawQuestFigure`, on each hex of the template's `figureHexes(quest)`, under the tokens), only where the hex is visible or revealed. Built: `drawQuestMarker` in index.js (two concentric rings; its colour and sizes are the `QUEST_MARKER_` drawing constants beside it), called by `drawScene` and `renderWorldMap` whenever `quests.active` is set, under the tokens, whether the hex has been seen or not. It is drawn from the active quest alone, so it goes when the quest completes, is abandoned or lapses |
-| Reward dialog | On completion: the gains, the renown, a level rise if any. Built: `questRewardNotice(reward, levelBefore)` in index.js: the quest's name and level, the gold, renown and SP paid, the magic item by name if one came, the renown points and level now, and a line for the new level when it is above the level before the goal check |
-| Lapse dialog | When the timeout passes: a line of prose (20 variants), the quest and the renown lost. Built: `questLapseNotice(lapse)` in index.js: `quest_lapse_prose`, then the quest's name and level and the points actually lost |
+| Quest marker | A ring on the map and the world map while the quest is active, drawn from quest data: one on each hex of the template's `markHexes(quest)`, which is the anchor for a clear or haul quest and, for a fetch quest, every pickup not yet taken and then the giver. A Cleanse, Relieve or Cull gets, in place of the ring, a circle that takes in every hex within its radius of the anchor (`QuestViews.drawMarks`, from the template's `rangeHexes`; a haul quest's is 0, so it keeps the ring), and so does a Rescue around its party, out to RESCUE_RADIUS, until the party is taken and the ring is on the giver. While the party waits, the map (not the world map) also draws a figure on its hex, two small people in the marker's colour (`drawQuestFigure`, on each hex of the template's `figureHexes(quest)`, under the tokens), only where the hex is visible or revealed. Built: `drawQuestMarker` in index.js (two concentric rings; its colour and sizes are the `QUEST_MARKER_` drawing constants beside it), called by `drawScene` and `renderWorldMap` whenever `quests.active` is set, under the tokens, whether the hex has been seen or not. It is drawn from the active quest alone, so it goes when the quest completes, is abandoned or lapses |
+| Reward dialog | On completion: the gains, the renown, a level rise if any. Built: `QuestViews.rewardNotice(reward, levelBefore)` in quest_views.js: the quest's name and level, the gold, renown and SP paid, the magic item by name if one came, the renown points and level now, and a line for the new level when it is above the level before the goal check |
+| Lapse dialog | When the timeout passes: a line of prose (20 variants), the quest and the renown lost. Built: `QuestViews.lapseNotice(lapse)` in quest_views.js: `quest_lapse_prose`, then the quest's name and level and the points actually lost |
 | Withdrawn offer | A line in the offer panel, and a log line. Built |
 | Log lines | Accepted, completed, abandoned, lapsed, withdrawn; a fetch pickup taken (`log_quest_fetch_taken`, `log_quest_gather_taken`, `log_quest_rescue_taken`); a stranded party that will not come yet (`log_quest_rescue_blocked`, at most once a turn). Built (the `log_quest_` entries of `text.js`, written by index.js) |
 
@@ -732,14 +732,14 @@ The reward and lapse dialogs are owed to the player: each opens as soon as it is
 player phase with no dialog up, and comes back if another dialog opens over it. They are
 not saved. An abandon the player confirmed owes none. [P]
 
-Built: index.js keeps `questNotices` (`{ title, body }`, oldest first) and `shownQuestNotice`, the one on
-display. `oweQuestNotice(notice)` adds one and tries to show it; `showQuestNotice()` opens the oldest through
+Built: quest_views.js keeps `QuestViews.notices` (`{ title, body }`, oldest first) and `QuestViews.shownNotice`, the one on
+display. `QuestViews.owe(notice)` adds one and tries to show it; `QuestViews.showNotice()` opens the oldest through
 `showDialog` with an OK button when `isPlayerTurn()` and no dialog is up (`dialogIsOpen()`). It is tried at once
 when a notice is owed (after a player action), in `closeDialog()` (a delivery lands on the settlement's own menu, so
 its reward shows when that menu closes) and in `gameLoop` as each player phase starts (one owed from turn advance).
-`showDialog` clears `shownQuestNotice`, so a dialog opened over a notice leaves it owed; `closeDialog()` drops
+`showDialog` clears `QuestViews.shownNotice`, so a dialog opened over a notice leaves it owed; `closeDialog()` drops
 the notice that was on display, then shows the next. `initGame` and `loadGame` empty the list
-(`clearQuestNotices()`). No notice is owed when the game is saved, at the end of the player turn: the turn cannot end with a dialog up, and
+(`QuestViews.clearNotices()`). No notice is owed when the game is saved, at the end of the player turn: the turn cannot end with a dialog up, and
 a notice waits only behind a dialog. One owed from the turn advance comes after that save, so a reloaded game, which
 resumes before that advance, completes or lapses the quest again and owes the notice again.
 

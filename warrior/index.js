@@ -193,8 +193,6 @@ let showingWorldMap = false;
 let combatAlerted = false;  // set when player attacks; nearby enemies ignore forest stealth
 let skillLibrary = new SkillLibrary();  // authority for skill discovery/partition this run
 let quests = null;          // Quests instance: renown, offer slots, the active quest
-const questNotices = [];        // owed reward and lapse dialogs, { title, body }, oldest first; not saved
-let shownQuestNotice = null;    // the owed notice on display in the dialog, if any (always the oldest)
 
 // Turn timing metrics (session-only, rolling window of last 1000 turns).
 const TURN_METRICS_CAP = 1000;
@@ -279,6 +277,25 @@ const questCtx = {
     // hexKey -> the warrior's movement cost over the best walking route from `from`, enemies ignored; no entry where there is none.
     pathCosts: (from) => bfsHexes(from, world.hexes, playerMoveCost, Infinity),
 };
+
+// ---- Quest views context: what quest_views.js sees of the game ----
+const questViewCtx = {
+    get quests() { return quests; },
+    get world() { return world; },
+    get player() { return player; },
+    get turn() { return turn; },
+    questCtx,
+    showDialog: (title, bodyHtml, buttons) => showDialog(title, bodyHtml, buttons),
+    closeDialog: () => closeDialog(),
+    dialogIsOpen: () => dialogIsOpen(),
+    isPlayerTurn: () => isPlayerTurn(),
+    render: () => render(),
+    checkEndTurn: () => checkEndTurn(),
+    logCombat: (msg, cls) => logCombat(msg, cls),
+    poiSymbol: (type) => POI_SYMBOLS[type],
+    settlementNameKey: (type) => SETTLEMENTS[type].nameKey,
+};
+const questViews = new QuestViews(questViewCtx);
 
 // ---- Enemy AI context: see enemy_ai.js header for the contract ----
 const enemyAiCtx = {
@@ -991,7 +1008,7 @@ function refreshSelectionAfterAction() {
 // quest's progress and goal are checked once it is done, and the screen redrawn if it changed.
 function playerAct(action) {
     action.execute();
-    if (checkQuestGoal()) render();
+    if (questViews.checkGoal()) render();
 }
 
 function rangedAttack(targetQ, targetR) {
@@ -1434,8 +1451,8 @@ async function runEnemyPhase() {
 function advanceTurn() {
     turn++;
     quests.expireSlots();
-    checkQuestGoal();
-    checkQuestTimeout();
+    questViews.checkGoal();
+    questViews.checkTimeout();
     player.mp = player.maxMP();
     if (player.isEngaged(em.enemies) && !player.equipped('disengage')) {
         player.mp = Math.max(1, Math.floor(player.mp / ENGAGED_MP_DIVISOR));
@@ -1463,7 +1480,7 @@ async function gameLoop() {
     while (!gameOver && gameGeneration === gen) {
         changePhase('player');
         startPlayerTurn();
-        showQuestNotice();        // one owed from the turn advance: a lapse, a goal met there
+        questViews.showNotice();        // one owed from the turn advance: a lapse, a goal met there
 
         await new Promise(r => { endTurnResolve = r; });
 
@@ -1534,7 +1551,7 @@ function loadGame() {
     attackable = null;
     targeting = null;
     threatOverlay = null;
-    clearQuestNotices();
+    questViews.clearNotices();
 
     // Restore equipment registry (runtime-generated magic items must be re-registered)
     resetEquipment();
@@ -1583,7 +1600,7 @@ function initGame() {
     attackable = null;
     targeting = null;
     threatOverlay = null;
-    clearQuestNotices();
+    questViews.clearNotices();
 
     resetEquipment();
     world = WorldBuilder.build();
@@ -1676,67 +1693,6 @@ function render() {
     if (!em || !world || !player) return;
     updateHUD();
     refreshOpenPanels();
-}
-
-// The mark on a hex the active quest marks (its anchor, or a pickup): a ring with a thin one inside
-// it, the same on the map and on the world map.
-const QUEST_MARKER_COLOR = '#ffd54a';
-const QUEST_MARKER_HEXES = 0.9;            // ring radius on the map, in hex sizes
-const QUEST_MARKER_WORLD_MAP_HEXES = 1.8;  // and on the world map, where a hex is small
-const QUEST_MARKER_MIN_RADIUS = 5;         // px, so it shows on a small world map
-const QUEST_MARKER_RINGS = [[1, 2.5], [0.72, 1]];   // each ring: [share of the radius, line width in px]
-function drawQuestMarker(cx, cy, radius) {
-    ctx.strokeStyle = QUEST_MARKER_COLOR;
-    for (const [share, width] of QUEST_MARKER_RINGS) {
-        ctx.lineWidth = width;
-        ctx.beginPath();
-        ctx.arc(cx, cy, radius * share, 0, Math.PI * 2);
-        ctx.stroke();
-    }
-}
-
-// The active quest's mark on one of its marked hexes, on a map whose hexes are
-// hexSize px: for a goal that watches an area ("within range of") a circle
-// that takes in every hex of it, otherwise the marker on the hex.
-const QUEST_RANGE_LINE_WIDTH = 2;
-function drawQuestMarks(cx, cy, hexSize, markerRadius) {
-    const range = questTemplate(quests.active.questId).rangeHexes(quests.active);
-    if (range === 0) { drawQuestMarker(cx, cy, markerRadius); return; }
-    // the farthest hex centre is range hex-widths out, and its corner one size more
-    ctx.strokeStyle = QUEST_MARKER_COLOR;
-    ctx.lineWidth = QUEST_RANGE_LINE_WIDTH;
-    ctx.beginPath();
-    ctx.arc(cx, cy, hexSize * (Math.sqrt(3) * range + 1), 0, Math.PI * 2);
-    ctx.stroke();
-}
-
-// The figure on a hex where the active quest has someone waiting (a Rescue's
-// stranded party): two small people, in the marker's colour.
-const QUEST_FIGURE_OUTLINE = '#222';
-const QUEST_FIGURE_PEOPLE = [[-0.2, 0.05, 0.9], [0.2, -0.05, 1]];   // each: [x, y offset in hex sizes, scale]
-const QUEST_FIGURE_HEAD = 0.13;     // head radius, in hex sizes
-const QUEST_FIGURE_BODY = 0.42;     // body height, in hex sizes
-const QUEST_FIGURE_WIDTH = 0.17;    // half the body's width at its foot, in hex sizes
-const QUEST_FIGURE_HEAD_RISE = 0.6; // how far above the neck the head's centre sits, in head radii
-function drawQuestFigure(cx, cy, hexSize) {
-    ctx.fillStyle = QUEST_MARKER_COLOR;
-    ctx.strokeStyle = QUEST_FIGURE_OUTLINE;
-    ctx.lineWidth = 1;
-    for (const [dx, dy, scale] of QUEST_FIGURE_PEOPLE) {
-        const size = hexSize * scale;
-        const x = cx + dx * hexSize, neck = cy + dy * hexSize - size * QUEST_FIGURE_BODY / 2;
-        ctx.beginPath();
-        ctx.moveTo(x, neck);
-        ctx.lineTo(x + size * QUEST_FIGURE_WIDTH, neck + size * QUEST_FIGURE_BODY);
-        ctx.lineTo(x - size * QUEST_FIGURE_WIDTH, neck + size * QUEST_FIGURE_BODY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(x, neck - size * QUEST_FIGURE_HEAD * QUEST_FIGURE_HEAD_RISE, size * QUEST_FIGURE_HEAD, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-    }
 }
 
 // The canvas alone — what the motion loop redraws each frame.
@@ -1888,14 +1844,14 @@ function drawScene() {
     if (quests.active) {
         for (const hex of questTemplate(quests.active.questId).markHexes(quests.active)) {
             const { x, y } = hexToScreen(hex.q, hex.r);
-            drawQuestMarks(x, y, HEX_SIZE, HEX_SIZE * QUEST_MARKER_HEXES);
+            questViews.drawMarks(ctx, x, y, HEX_SIZE, HEX_SIZE * QuestViews.MARKER_HEXES);
         }
         // Whoever waits for the warrior there, on a hex that has been seen
         for (const hex of questTemplate(quests.active.questId).figureHexes(quests.active)) {
             const key = hexKey(hex.q, hex.r);
             if (!world.visible.has(key) && !world.revealed.has(key)) continue;
             const { x, y } = hexToScreen(hex.q, hex.r);
-            drawQuestFigure(x, y, HEX_SIZE);
+            questViews.drawFigure(ctx, x, y, HEX_SIZE);
         }
     }
 
@@ -2039,7 +1995,7 @@ function renderWorldMap() {
     if (quests.active) {
         for (const hex of questTemplate(quests.active.questId).markHexes(quests.active)) {
             const { x: ax, y: ay } = mini(hex.q, hex.r);
-            drawQuestMarks(ax, ay, miniSize, Math.max(QUEST_MARKER_MIN_RADIUS, miniSize * QUEST_MARKER_WORLD_MAP_HEXES));
+            questViews.drawMarks(ctx, ax, ay, miniSize, Math.max(QuestViews.MARKER_MIN_RADIUS, miniSize * QuestViews.MARKER_WORLD_MAP_HEXES));
         }
     }
 
@@ -2563,7 +2519,7 @@ const SIDE_PANELS = {
     'char-panel': updateCharPanel,
     'skills-panel': updateSkillsPanel,
     'inv-panel': updateInvPanel,
-    'quest-panel': updateQuestPanel,
+    'quest-panel': () => questViews.updatePanel(),
 };
 let activePanel = 'char-panel';  // last panel selected via C/S/I/J — what the collapse button re-opens
 
@@ -2610,14 +2566,12 @@ function dialogIsOpen() { return !document.getElementById('dialog-overlay').clas
 function closeDialog() {
     document.getElementById('dialog-overlay').classList.add('hidden');
     changePhase('player');
-    if (shownQuestNotice) questNotices.shift();
-    shownQuestNotice = null;
-    showQuestNotice();
+    questViews.dialogClosed();
 }
 
 function showDialog(title, bodyHtml, buttons) {
     changePhase('dialog');
-    shownQuestNotice = null;      // whatever was on display is covered; a covered notice stays owed
+    questViews.dialogOpened();
     const overlay = document.getElementById('dialog-overlay');
     document.getElementById('dialog-box').classList.remove('dialog-wide');
     document.getElementById('dialog-title').textContent = title;
@@ -2704,7 +2658,7 @@ function showHavenDialog(poi) {
         { label: say('btn_weaponsmith', {}), action: () => showShopDialog(poi, 'weapon') },
         { label: say('btn_magicsmith', {}), action: () => showShopDialog(poi, 'magic') },
         { label: say('btn_train', {}), action: () => showTrainDialog() },
-        { label: say('btn_quests', {}), action: () => showQuestsDialog(poi, '') },
+        { label: say('btn_quests', {}), action: () => questViews.showOffers(poi, '') },
         { label: say('btn_leave', {}) }
     ]);
 }
@@ -2773,219 +2727,9 @@ function showVillageDialog(poi) {
     showVerticalDialog(say(SETTLEMENTS[POI.VILLAGE].titleKey, { symbol: POI_SYMBOLS[POI.VILLAGE] }), say('village_intro', {}), [
         { label: say('btn_rest', {}), cls: 'primary', action: () => { restByFraction(VILLAGE_REST_FRACTION); } },
         { label: say('btn_weaponsmith', {}), action: () => showShopDialog(poi, 'weapon') },
-        { label: say('btn_quests', {}), action: () => showQuestsDialog(poi, '') },
+        { label: say('btn_quests', {}), action: () => questViews.showOffers(poi, '') },
         { label: say('btn_leave', {}) }
     ]);
-}
-
-// ---- Quest offers (docs/ONTOLOGY.md §4 "Opening the offer panel", §7 "What an offer card shows") ----
-
-// The eight compass points as text keys, clockwise from east (screen y grows southward).
-const COMPASS_KEYS = ['dir_e', 'dir_se', 'dir_s', 'dir_sw', 'dir_w', 'dir_nw', 'dir_n', 'dir_ne'];
-function compassDirection(from, to) {
-    const a = hexToPixel(from.q, from.r), b = hexToPixel(to.q, to.r);
-    const octant = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 4));
-    return say(COMPASS_KEYS[(octant + COMPASS_KEYS.length) % COMPASS_KEYS.length], {});
-}
-
-// Where a haven or village lies from the hex `from`: its name ("this haven",
-// "the village to the north-east") and a distance-and-direction line.
-function settlementWhereText(from, poi) {
-    const base = say(SETTLEMENTS[poi.type].nameKey, {});
-    const distance = hexDistance(from.q, from.r, poi.q, poi.r);
-    if (distance === 0) return { name: say('quest_anchor_here', { base }), where: say('quest_card_here', { base }) };
-    return { name: say('quest_anchor_away', { base, direction: compassDirection(from, poi) }), where: hexAwayText(from, poi) };
-}
-
-// The straight distance and the compass point from one hex to another ("6 hexes north-east").
-function hexAwayText(from, to) {
-    const distance = hexDistance(from.q, from.r, to.q, to.r);
-    const hexes = sayCount(distance, { one: 'word_hex', many: 'word_hexes' }, {});
-    return say('quest_card_away', { distance, hexes, direction: compassDirection(from, to) });
-}
-
-// The distance-and-direction line from `from` to a hex a quest leads to: the
-// settlement's own line when the hex is the settlement `poi`, which may read
-// "At this haven", and a line of its own when `from` is on any other marked hex
-// (a Rescue's party with enemies still near), not "0 hexes".
-function questWhereText(from, hex, poi) {
-    if (hex.q === poi.q && hex.r === poi.r) return settlementWhereText(from, poi).where;
-    if (from.q === hex.q && from.r === hex.r) return say('quest_card_at_mark', {});
-    return hexAwayText(from, hex);
-}
-
-// The hexes ordered by straight distance from `from`, nearest first.
-function hexesByDistance(from, hexes) {
-    return [...hexes].sort((a, b) => hexDistance(from.q, from.r, a.q, a.r) - hexDistance(from.q, from.r, b.q, b.r));
-}
-
-// A refusal's line; the locked one names the renown level the offer needs.
-const questRefusalText = (key, offer) => say(key, textVarsFrom(key, { level: offer.level }));
-
-// Name and level, as an offer card, the journal and the lapse dialog give them.
-function questTitleText(offer) {
-    return say('quest_card_title', { quest: questName(offer), level: offer.level });
-}
-
-// Name and level, with the def's tag beside it ("tight" on a Courier).
-function questTitleHtml(offer) {
-    const { tagKey } = QUEST_DEFS[offer.questId];
-    const tag = tagKey ? ` <span class="qc-tag">${say(tagKey, {})}</span>` : '';
-    return `<span class="qc-name">${questTitleText(offer)}</span>${tag}`;
-}
-
-// What the offer pays, from the function complete() pays by: the amounts at
-// the reward level, with no mark on a windfall and no odds on the item.
-function questRewardsText(offer) {
-    const { gold, renown, sp, magicItem } = questRewards(offer);
-    return say(magicItem ? 'quest_card_rewards_item' : 'quest_card_rewards', { gold, renown, sp });
-}
-
-// One offer of the settlement `poi` as a card; `index` is its place among the
-// settlement's offers. The brief reads as the variant the offer drew for
-// itself (offer.wording), so the card says the same thing each time it is drawn.
-// Its distance and direction are to the farthest hex the quest leads out to,
-// after the count of those hexes where the def has a line for it (a Gather).
-function questCardHtml(poi, offer, index) {
-    const def = QUEST_DEFS[offer.questId];
-    const anchorPoi = world.poiById(offer.anchorPoiId);
-    const anchor = settlementWhereText(poi, anchorPoi);
-    const destinations = questTemplate(offer.questId).destinations(offer);
-    const farthest = hexesByDistance(poi, destinations).at(-1);
-    const count = def.countKey ? say(def.countKey, { n: destinations.length }) + ' ' : '';
-    const why = quests.whyNotAccept(poi, offer);
-    // Every reason that holds: a locked offer names the level it needs even while a quest is active.
-    const locked = quests.canAccept(offer.level) ? null : 'why_quest_locked';
-    const reason = [...new Set([why, locked])].filter(Boolean).map(key => questRefusalText(key, offer)).join(' ');
-    return `<div class="quest-card">
-        <div>${questTitleHtml(offer)}</div>
-        <div class="qc-brief">${sayVariant(def.briefKey, offer.wording, { anchor: anchor.name })}</div>
-        <div class="qc-facts">${count}${questWhereText(poi, farthest, anchorPoi)} · ${say('quest_card_timeout', { turns: questTimeout(questCtx, offer, poi) })}</div>
-        <div class="qc-rewards">${questRewardsText(offer)}</div>
-        <div class="qc-abandon">${say('quest_card_abandon', { renown: questAbandonCost(offer) })}</div>
-        <div class="qc-foot"><span class="qc-why">${reason}</span><button data-accept="${index}" ${why ? 'disabled' : ''}>${say('btn_accept', {})}</button></div>
-    </div>`;
-}
-
-// The offers of the settlement the warrior is at, each with an Accept button.
-// Opening it works out the settlement's 'random' slots. `notice` is a line
-// shown above the list ('' for none): a withdrawn offer says so there. Reading
-// the offers and accepting one are free; Done leaves MP alone.
-function showQuestsDialog(poi, notice) {
-    const slots = quests.offersAt(poi);
-    const noticeHtml = notice ? `<div class="quest-notice">${notice}</div>` : '';
-    const listHtml = slots.length === 0
-        ? `<div class="quest-none">${say('quest_none_on_offer', {})}</div>`
-        : '<div class="shop-scroll">' + slots.map((slot, i) => questCardHtml(poi, slot.offer, i)).join('') + '</div>';
-    const body = noticeHtml + listHtml;
-    showDialog(say('title_quests', { symbol: POI_SYMBOLS[poi.type] }), body, [{ label: say('btn_done', {}) }]);
-    document.getElementById('dialog-box').classList.add('dialog-wide');
-
-    document.getElementById('dialog-body').querySelectorAll('button[data-accept]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const slot = slots[parseInt(btn.dataset.accept)];
-            const offer = slot.offer;
-            const result = acceptQuest(poi, slot);
-            // Refused: the offer was withdrawn (accept rolled its slot), so the list is drawn again.
-            if (!result.accepted) { showQuestsDialog(poi, questRefusalText(result.why, offer)); return; }
-            closeDialog();
-            render();
-            checkEndTurn();
-        });
-    });
-}
-
-// ---- The quest journal (docs/ONTOLOGY.md §7 "What the journal shows") ----
-
-// The active quest as the journal shows it: where things lie is told from the
-// warrior, and the goal's count is live. Its distance and direction are to the
-// nearest hex the quest marks.
-function activeQuestHtml(quest) {
-    const template = questTemplate(quest.questId);
-    const anchorPoi = world.poiById(quest.anchorPoiId);
-    const anchor = settlementWhereText(player, anchorPoi);
-    const source = settlementWhereText(player, world.poiById(quest.sourcePoiId));
-    const goalFacts = template.goalFacts(questCtx, quest);
-    const nearest = hexesByDistance(player, template.markHexes(quest))[0];
-    return `<div class="quest-card">
-        <div>${questTitleHtml(quest)}</div>
-        <div class="qc-facts">${say('journal_source', { source: source.name })}</div>
-        <div class="qc-goal">${say(template.goalKey(quest), { ...goalFacts, base: anchor.name })}</div>
-        <div class="qc-facts">${questWhereText(player, nearest, anchorPoi)}</div>
-        <div class="qc-turns">${say('journal_turns_left', { turns: quest.timeoutTurn - turn })}</div>
-        <div class="qc-rewards">${questRewardsText(quest)}</div>
-        <div class="qc-foot"><span class="qc-abandon">${say('quest_card_abandon', { renown: questAbandonCost(quest) })}</span><button${isPlayerTurn() ? '' : ' disabled'}>${say('btn_abandon', {})}</button></div>
-    </div>`;
-}
-
-// Renown points, the level they make, and the points the next level needs
-// (nothing at the top level).
-function renownHtml() {
-    const next = quests.renownNextLevel();
-    const nextHtml = next ? `<div class="qr-next">${say('journal_next_level', next)}</div>` : '';
-    return `<div>${say('journal_renown', { points: quests.renown })}</div>
-        <div>${say('journal_renown_level', { level: quests.renownLevel() })}</div>${nextHtml}`;
-}
-
-function updateQuestPanel() {
-    const active = document.getElementById('quest-active');
-    active.innerHTML = quests.active ? activeQuestHtml(quests.active) : `<div class="quest-none">${say('journal_none', {})}</div>`;
-    document.getElementById('quest-renown').innerHTML = renownHtml();
-    active.querySelectorAll('button').forEach(btn => btn.addEventListener('click', confirmAbandonQuest));
-}
-
-// Abandon in the journal: asks once, stating the cost. Abandoning costs no MP.
-function confirmAbandonQuest() {
-    if (!isPlayerTurn()) return;
-    const quest = quests.active;
-    showDialog(say('title_abandon_quest', {}),
-        say('quest_abandon_confirm', { quest: questName(quest), renown: questAbandonCost(quest) }),
-        [{ label: say('btn_keep_quest', {}) },
-         { label: say('btn_abandon', {}), cls: 'btn-primary', action: abandonQuest }]);
-}
-
-// ---- Quest notices: the reward dialog and the lapse dialog (docs/ONTOLOGY.md §7 Events) ----
-// A quest can end where its dialog cannot show at once: with another dialog
-// up (a delivery lands on the settlement's own menu) or outside the player
-// phase (the timeout passes on turn advance). So a notice is owed: it waits
-// until the player phase has no dialog showing, and stays owed until it is
-// closed while on display, so a dialog that opens over it (a level-up) does
-// not lose it. Notices are not saved. The list is with the game state above.
-
-function clearQuestNotices() {
-    questNotices.length = 0;
-    shownQuestNotice = null;
-}
-
-function oweQuestNotice(notice) {
-    questNotices.push(notice);
-    showQuestNotice();
-}
-
-function showQuestNotice() {
-    if (questNotices.length === 0 || !isPlayerTurn() || dialogIsOpen()) return;
-    const notice = questNotices[0];
-    showDialog(notice.title, notice.body, [{ label: say('btn_ok', {}), cls: 'btn-primary' }]);
-    shownQuestNotice = notice;
-}
-
-// The reward dialog: the gains, the renown they leave, and a level rise if there was one.
-function questRewardNotice(reward, levelBefore) {
-    const level = quests.renownLevel();
-    const lines = [
-        `<div>${questTitleHtml(reward.quest)}</div>`,
-        `<div class="qc-rewards">${say('quest_reward_gains', { gold: reward.gold, renown: reward.renown, sp: reward.sp })}</div>`,
-        reward.item ? `<div class="qc-rewards">${say('quest_reward_item', { item: reward.item.name })}</div>` : '',
-        `<div class="qc-facts">${say('quest_reward_renown', { points: quests.renown, level })}</div>`,
-        level > levelBefore ? `<div class="qc-rise">${say('quest_reward_level_rise', { level })}</div>` : '',
-    ];
-    return { title: say('title_quest_complete', {}), body: `<div class="quest-card quest-result">${lines.join('')}</div>` };
-}
-
-// The lapse dialog: a line of prose, then the quest and the renown it cost.
-function questLapseNotice(lapse) {
-    return { title: say('title_quest_lapsed', {}),
-        body: say('quest_lapse_prose', {}) + say('quest_lapse_body', { quest: questTitleText(lapse.quest), renown: lapse.renownLost }) };
 }
 
 // Sanctuary skill: rest in place in one cast — heal half HP/AE, roll the usual
@@ -3664,57 +3408,6 @@ function endGame(won) {
 
 let logPinned = false;
 const LOG_FADE_MS = 4500;
-
-// ---- The quest lifecycle's log lines (docs/ONTOLOGY.md §4 "Accept", "Checking the goal", "Complete", "Abandon and timeout") ----
-// The Quests class changes the state and returns what happened; these say it.
-
-const questName = quest => say(QUEST_DEFS[quest.questId].nameKey, {});
-
-// Accepts the offer in a slot of the settlement `poi`. Returns what
-// Quests.accept does; a refusal that changed nothing (not here, a quest
-// active, locked) logs nothing.
-function acceptQuest(poi, slot) {
-    const result = quests.accept(poi, slot);
-    if (result.accepted) {
-        logCombat(say('log_quest_accepted', { quest: questName(result.quest), level: result.quest.level, turns: result.turns }), 'log-info');
-    } else if (result.why === WHY_QUEST_WITHDRAWN) {
-        logCombat(say('log_quest_withdrawn', { quest: questName(result.offer) }), 'log-info');
-    }
-    return result;
-}
-
-// After every player action and on turn advance: what the warrior has just
-// done toward the active quest is logged (a pickup taken), then a met goal pays
-// the quest where the warrior stands and owes the reward dialog. Returns
-// whether the quest changed: something was taken or it was paid.
-function checkQuestGoal() {
-    const progress = quests.advance();
-    for (const line of progress) logCombat(say(line.key, line.vars), 'log-info');
-    const levelBefore = quests.renownLevel();
-    const reward = quests.checkQuest();
-    if (!reward) return progress.length > 0;
-    logCombat(say('log_quest_completed', { quest: questName(reward.quest), gold: reward.gold, renown: reward.renown, sp: reward.sp }), 'log-gold');
-    if (reward.item) logCombat(say('found_magic_item', { item: reward.item.name }), 'log-gold');
-    oweQuestNotice(questRewardNotice(reward, levelBefore));
-    return true;
-}
-
-// On turn advance, after the goal check: a quest out of time lapses and owes
-// the lapse dialog. Returns { quest, renownLost }, or null.
-function checkQuestTimeout() {
-    const lapse = quests.checkTimeout();
-    if (!lapse) return null;
-    logCombat(say('log_quest_lapsed', { quest: questName(lapse.quest), renown: lapse.renownLost }), 'log-info');
-    oweQuestNotice(questLapseNotice(lapse));
-    return lapse;
-}
-
-// The player gives the active quest up. Returns { quest, renownLost }.
-function abandonQuest() {
-    const given = quests.abandon();
-    logCombat(say('log_quest_abandoned', { quest: questName(given.quest), renown: given.renownLost }), 'log-info');
-    return given;
-}
 
 function logCombat(msg, cls) {
     const log = document.getElementById('combat-log');

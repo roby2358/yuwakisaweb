@@ -102,7 +102,7 @@ structure and is never traded away. "Room to break the game" beats balance tidin
 | targeting | {skill, validHexes} \| null | skill is a skill id, `'__ranged__'` or `'__melee__'`. |
 | combatAlerted | bool | Set by any attack or skill; cleared at player-turn start. Cancels forest stealth nearby. |
 | threatOverlay | Map<hexKey, number> \| null | Ground Weeps heat map until dismissed. |
-| questNotices, shownQuestNotice | {title, body}[], notice \| null | The quest reward and lapse dialogs still owed, oldest first, and the one on display (`docs/ONTOLOGY.md`, Events). Emptied at new game and load. Not saved. |
+| QuestViews.notices, QuestViews.shownNotice | {title, body}[], notice \| null | The quest reward and lapse dialogs still owed, oldest first, and the one on display (`docs/ONTOLOGY.md`, Events). Emptied at new game and load. Not saved. |
 | showingWorldMap, hoveredHex, panX/panY, panning, dragCandidate, pan origin | view state | UI only. |
 | sprites | Sprites | Chosen at new game; saved as playerSprite and enemySprites (sprite cells). |
 | ALL_EQUIPMENT | {id: Item} | Global item registry (config.js); mundane items plus every magic item rolled this run. Saved. |
@@ -627,7 +627,7 @@ respawnGuardians(); spawnChaos(); spawnWildlife(); tickGarrisons(); advanceTurn(
 *Serves:* G-3.
 ```
 turn++; quests.expireSlots()        # docs/ONTOLOGY.md "Rolling and expiring slots"
-checkQuestGoal(); checkQuestTimeout()   # docs/ONTOLOGY.md "Checking the goal", "Abandon and timeout"; each may owe a quest dialog, shown as the player phase starts
+QuestViews.checkGoal(); QuestViews.checkTimeout()   # docs/ONTOLOGY.md "Checking the goal", "Abandon and timeout"; each may owe a quest dialog, shown as the player phase starts
 mp = maxMP()
 if any enemy adjacent and no disengage: mp = max(1, floor(mp / ENGAGED_MP_DIVISOR))
 clear movedThisTurn, hexesMovedThisTurn, phaseStep/sprint flags; dodgeSkillBonus = 0

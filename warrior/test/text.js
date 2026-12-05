@@ -144,7 +144,7 @@ for (const [key, entry] of Object.entries(TEXT)) {
 assert.equal((say('maw_hungers', {}).match(/<p>/g) || []).length, 2);
 
 // Every literal key the game passes to say() exists.
-for (const file of ['index.js', 'actions.js', 'enemy_ai.js']) {
+for (const file of ['index.js', 'actions.js', 'enemy_ai.js', 'quest_views.js']) {
     const code = fs.readFileSync(path.join(ROOT, file), 'utf8');
     for (const m of code.matchAll(/say\(([^()]*?),/g)) {
         for (const k of m[1].matchAll(/(?<!=== ?)'(\w+)'(?! *\+)/g)) assert.ok(k[1] in TEXT, file + ': say() names missing key ' + k[1]);
@@ -157,7 +157,7 @@ for (const file of ['index.js', 'actions.js', 'enemy_ai.js']) {
 // just the ones passed straight to say(). Item specials, item ids and skill ids
 // share some prefixes but are not text; a literal ending in _ is the stem of a
 // dynamic key and must be listed in DYNAMIC_STEMS.
-const GAME_FILES = ['index.js', 'actions.js', 'enemy_ai.js', 'quests.js'];   // quests.js: the keys QUEST_DEFS holds
+const GAME_FILES = ['index.js', 'actions.js', 'enemy_ai.js', 'quests.js', 'quest_views.js'];   // quests.js: the keys QUEST_DEFS holds
 const DYNAMIC_STEMS = new Set(['stat_']);   // say('stat_' + s) over the four stats (index.js)
 const itemSpecials = new Set([...NON_MAGICAL_ITEMS, ...MELEE_EFFECTS, ...RANGED_EFFECTS, ...ARMOR_EFFECTS, ...PASSIVE_EFFECTS]
     .map(i => i.special).filter(Boolean));
