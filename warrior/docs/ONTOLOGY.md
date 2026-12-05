@@ -1,0 +1,500 @@
+# ONTOLOGY.md — Warrior quests
+
+This is the implementation reference for the quest system's first version. It follows the
+main `ONTOLOGY.md` in the project root and uses its tags: **[D]** decided by the designer,
+**[P]** proposed by Claude pending review, **[T]** tunable number (value only in the Numbers
+table).
+
+**None of this is built.** Every rule here is [D, unbuilt] or [P]; the file and function
+names are where the build is expected to put things, taken from Star Warrior's
+`missions/missions.js`, which this system is a fantasy-themed copy of. Once code exists,
+the code wins where the two disagree.
+
+`MISSIONS.md` beside this file is the design discussion: every quest type considered, the
+reasoning, and what comes after the first version. Where the two differ, build from this
+file. The player reads "quest" and "renown"; the code is expected to say `Quests`.
+
+Building this adds `quests` to the save record and removes the player's `maxSP` field, so
+it bumps SAVE_VERSION and old saves show "New Version". The designer has no game in
+progress, so nothing waits on that.
+
+---
+
+## §0 Purpose [D]
+
+Quests give the warrior work to take from the settlements. A quest sends the warrior
+somewhere for a reason, pays on completion, and builds a land-wide renown that opens
+harder and better-paid work.
+
+*Serves:* "Windfall" (a boosted reward on a simple job), "Living map" (settlements are
+never spent; their offers turn over), "Defiance against entropy" (Cleanse, Relieve), G-4,
+G-3 (which offer to take, and whether the trip is worth the turns).
+
+### In the first version [D, unbuilt]
+
+- Two templates, five quests: **Clear** (Cleanse, Relieve, Cull) and **Haul** (Deliver, Courier).
+- Standing offers at havens and villages, read only at the settlement.
+- One active quest at a time.
+- Renown, as points and a level, on the same scale as quest level.
+- Rewards paid on the spot, shown in a dialog: gold, renown, skill points, sometimes a magic item. Windfall boosts, unmarked.
+- An offer panel and a quest journal side panel, a marker on the anchor hex, and a lapse dialog.
+- Skill points with no ceiling on what is owned (a change to the main game, under "Changes to the main game").
+
+### Not in the first version [D]
+
+Hut offers, ruin finds, visions and mandatory quests, the Hunt and Explore templates, the
+opposed and constrained modifiers, Seal, Defend, re-opening a breach, reading offers away
+from the source. They are described in `MISSIONS.md`.
+
+---
+
+## §1 Entities
+
+### Quests (persistent class; `quests.js`, loaded before `index.js`)
+
+*Serves:* G-7 (one named home for quest state).
+
+| Field | Type | Notes |
+|---|---|---|
+| renown | int | Points. Starts at 0; never below RENOWN_FLOOR. |
+| slots | Map<poi id, Slot[]> | One entry per haven and village; length from SLOTS_BY_POI. |
+| active | Quest \| null | The one accepted quest. |
+
+`toJSON()` / static `fromJSON(data, questCtx)`; the save record carries `quests` as
+`{ renown, slots, active }`, `slots` written as a list of `[poi id, Slot[]]` pairs. Renown
+changes only through `addRenown(points)`, which holds it at RENOWN_FLOOR. Like actions and
+enemy AI, the class reaches the game through an injected `questCtx` built in index.js.
+
+### Slot
+
+| Field | Type | Notes |
+|---|---|---|
+| state | 'none' \| 'random' \| 'offer' | The two placeholders and a concrete offer. |
+| expiresTurn | int | Never shown to the player. |
+| offer | Offer \| absent | Present only in state 'offer'. |
+
+### Offer
+
+| Field | Type | Notes |
+|---|---|---|
+| questId | id in QUEST_DEFS | cleanse, relieve, cull, deliver, courier. |
+| level | 0..QUEST_LEVEL_MAX | Sets reach, difficulty and the abandon cost. |
+| rewardLevel | int ≥ level | level + windfall boost; may pass QUEST_LEVEL_MAX. |
+| wording | int 0..WORDING_RANGE-1 | Which variant of the brief the offer reads as; drawn once. |
+| magicItem | bool | Whether a magic item comes with the rewards; rolled once, at the reward level's chance. |
+| anchor | {q, r} | The point the goal is measured from, or the dropoff. |
+| anchorPoiId | poi id | The settlement at the anchor. |
+| needsSetup | bool | False when identify found a target already on the map. |
+
+### Quest (the active quest)
+
+An Offer plus:
+
+| Field | Type | Notes |
+|---|---|---|
+| sourcePoiId | poi id | Where it was accepted. |
+| timeoutTurn | int | |
+
+No `progress`: all five goals are conditions on the world or on where the warrior is.
+
+### QuestDef (template data, `QUEST_DEFS`)
+
+| Field | Notes |
+|---|---|
+| id | |
+| nameKey, briefKey, goalKey | Text keys in `text.js`. The brief takes `{anchor}` (the anchor settlement named: "this haven", "the village to the north-east") and carries 20 variants. The goal line takes `{base}` and what the template's `goalFacts` gives (Clear: `{n}` left; Haul: nothing). |
+| template | 'clear' \| 'haul'. Dispatches identify, setup and goal through `QUEST_TEMPLATES`. |
+| sources | POI types that may offer it. |
+| params | Clear: `filter` (an entry of `CLEAR_FILTERS`: `shattered`, `enemies`, `peakWildlife`), `radius`, `anchors` (POI types it may be anchored on). Haul: none. |
+| timeout | `{ travelFactor, base }`: the normal pair (TIMEOUT_TRAVEL_FACTOR, TIMEOUT_BASE), or Courier's tight pair (TIGHT_TRAVEL_FACTOR, TIGHT_BASE). |
+| goldFactor | Multiplies the reward gold. 1 for all but Courier (TIGHT_GOLD_FACTOR). |
+| tagKey | Text key of the tag beside the name, or null. Courier's reads "tight". |
+
+### Derived
+
+- `renownLevel()` = −1 if renown < 0, else the largest R in 0..QUEST_LEVEL_MAX with RENOWN_FOR_LEVEL(R) ≤ renown.
+- `isAt(poi)` = the warrior is on the POI's hex.
+
+---
+
+## §2 Invariants
+
+- At most one active quest. [D]
+- `renown ≥ RENOWN_FLOOR`. [D]
+- Every haven has SLOTS_BY_POI.haven slots and every village SLOTS_BY_POI.village, from new game on. [D]
+- An offer's level is within 1 of the renown level at the moment it was worked out, clamped to 0..QUEST_LEVEL_MAX. [D]
+- Working out an offer changes nothing on the map. Setup runs only on accept. [D]
+- A quest owns nothing on the map. Abandoning or timing out removes the quest and its marker and nothing else. [D]
+- A slot in state 'offer' never changes its offer; it only expires, is accepted or is withdrawn on accept. [D]
+- Haven and village hexes are never shattered and never damaged by a quest. [D]
+- Nothing shown to the player says an offer is a windfall. [D]
+
+---
+
+## §3 Domain structure
+
+### Levels [D]
+
+Quest level and renown level are one scale, 0 to QUEST_LEVEL_MAX. Renown level can also
+read −1.
+
+```
+offerLevels(R) = {R − 1, R, R + 1} clamped to 0..QUEST_LEVEL_MAX, duplicates dropped
+  R = −1 → {0}        R = 0 → {0, 1}        R = top → {top − 1, top}
+```
+
+An offer can be accepted when its level ≤ max(0, R), R being the renown level at the
+moment of accepting. The level above is shown but locked, and a warrior at −1 can still
+take level 0 quests. A locked offer still in its slot when renown rises becomes acceptable.
+
+### Quest catalogue [D]
+
+| Quest | Template | Offered by | Anchor | Filter and radius |
+|---|---|---|---|---|
+| Cleanse | clear | haven, village | a settlement in reach | shattered hexes within CLEANSE_RADIUS |
+| Relieve | clear | haven, village | a settlement in reach | any enemy within RELIEVE_RADIUS |
+| Cull | clear | village | a village in reach | wildlife of tier ≥ peak tier within CULL_RADIUS |
+| Deliver | haul | haven, village | another settlement in reach | (dropoff) |
+| Courier | haul, tight | haven, village | another settlement in reach | (dropoff) |
+
+"A settlement in reach" is a haven or village within `reach(level)` hexes of the source,
+the source included for the clear quests and excluded for the haul quests. Reach at levels
+0 and 1 is less than POI_MIN_DIST, so low-level clear quests are about the source itself
+and haul quests are not offered until level 2. [P]
+
+Cleanse counts shattered hexes only; distressed hexes are not a target. [P]
+
+### Slot lifecycle [D]
+
+```
+none   ──expires──▶ roll
+random ──expires──▶ roll
+random ──panel opened at its source──▶ offer, or none if nothing can be offered
+offer  ──expires──▶ roll
+offer  ──accepted──▶ roll
+offer  ──withdrawn on accept (no target left, no room for one)──▶ roll
+roll: state = chance(SLOT_RANDOM_CHANCE) ? random : none; new expiresTurn
+```
+
+### Quest lifecycle [D]
+
+```
+offer ──accept (at its source, no active quest)──▶ active
+active ──goal met──▶ completed (rewards, the reward dialog)
+active ──Abandon confirmed──▶ abandoned (renown loss)
+active ──turn ≥ timeoutTurn──▶ abandoned (the same, with the lapse dialog)
+```
+
+---
+
+## §4 Rules
+
+### New game [D]
+
+```
+renown = 0; active = null
+each haven and village: SLOTS_BY_POI[type] slots, each rolled
+```
+
+### Rolling and expiring slots [D]
+
+```
+roll(slot):
+  if chance(SLOT_RANDOM_CHANCE): state = random; expiresTurn = turn + rand(RANDOM_TURNS)
+  else:                          state = none;   expiresTurn = turn + rand(NONE_TURNS)
+  offer removed
+on turn advance, after the turn number rises: each slot with expiresTurn ≤ turn: roll(slot)
+```
+
+### Opening the offer panel [D]
+
+```
+legal: the warrior is at a haven or village
+each of its slots in state random:
+  offer = workOutOffer(poi)
+  if offer: state = offer; expiresTurn = turn + rand(OFFER_TURNS)
+  else:     state = none;  expiresTurn = turn + rand(NONE_TURNS)
+show every slot in state offer; none → "nothing on offer"
+```
+Opening the panel, Done and Accept cost no MP. [P]
+
+### Working out an offer [D]
+
+```
+workOutOffer(poi):
+  level = uniform draw from offerLevels(renownLevel())
+  for each def in shuffle(defs whose sources include poi.type):
+    found = identify(def, poi, level)                  # changes nothing
+    if found and no standing offer here has this quest on found's anchor:
+      rewardLevel = level + windfallBoost()
+      wording = rand(0 .. WORDING_RANGE − 1)
+      magicItem = chance(rewardItemChance(rewardLevel))
+      return { questId, level, rewardLevel, wording, magicItem, ...found }
+  return nothing
+```
+
+### Windfall [D]
+
+*Serves:* "Windfall".
+```
+windfallBoost(): one weighted draw from WINDFALL_BOOSTS, else 0
+```
+Only the rewards use rewardLevel. Reach, difficulty, timeout and the abandon cost use
+level. The amounts shown are the boosted ones.
+
+### Clear template [D]
+
+*Serves:* G-4, "Defiance against entropy".
+```
+matches(def, anchor) = the things within def.radius of the anchor that pass def.filter
+  cleanse: hexes whose terrain is a shattered one
+  relieve: enemies
+  cull:    wildlife whose tier ≥ peakTier(level)
+
+identify(def, poi, level):
+  bases = settlements within reach(level) of poi, poi included, of a type def allows as anchor
+  any base with matches present → that base (random among them), needsSetup false
+  else any base where setup has room → that base (random), needsSetup true
+  else nothing
+
+setup, cleanse:
+  shatter cleanseHexes(level) hexes within CLEANSE_RADIUS of the anchor that can shatter,
+    through the routine chaos enemies use
+  spawn chaos from CHAOS_SPAWN_POOL on free hexes within CLEANSE_RADIUS
+    until Σattack ≥ threatBudget(level) × CLEANSE_CHAOS_SHARE, at least one
+setup, relieve / cull:
+  spawn wildlife around peakTier(level) (spawnTierWeights) on free hexes within the radius
+    until Σattack ≥ threatBudget(level), at least one; cull spawns only tiers ≥ peakTier(level)
+
+goalMet(quest): matches(def, anchor) is empty
+```
+Relieve and Cull spawn at the full threat budget within the radius even when the anchor is
+the settlement the warrior is standing in, as at levels 0 and 1. To be watched in playtest. [D]
+
+"Setup has room" means at least one hex that can shatter (cleanse) or one free passable
+hex (relieve, cull) within the radius. Where free hexes run out before the budget is
+reached, setup stops there.
+
+The goal is live. It does not remember what setup made: later arrivals count against it,
+and anything that empties the area completes it, luring a Relieve's or Cull's enemies out
+past the radius included. [D]
+
+For the build: shattering today is inline in `ChaosAI.tryTerrainShatter`; setup needs it
+as a shared routine (a `canShatter` / `shatterHex` pair) so shatteredCount and distressed
+hexes stay right. Spawning to a threat sum is what `spawnRuinCreatures` does for a ruin's
+guard and can be shared the same way. WRAITH_CAP is not applied to Cleanse's chaos. [P]
+
+### Haul template [D]
+
+```
+identify(def, poi, level):
+  bases = settlements within reach(level) of poi, poi excluded
+  none → nothing; else a random one, needsSetup false
+setup: none (the parcel is implied by the active quest)
+goalMet(quest): the warrior is on the anchor hex
+```
+A settlement is never removed, so a haul offer is never withdrawn.
+
+### Accept [D]
+
+```
+legal: at the offer's source; no active quest; the slot is in state offer;
+       offer.level ≤ max(0, renownLevel())
+found = identify again for this quest, level and anchor
+  target gone and setup has no room → withdraw the offer (slot rolled), say so, stop
+  target gone, setup has room → needsSetup = true
+  a target has appeared → needsSetup = false
+if needsSetup: setup
+active = offer + { sourcePoiId, timeoutTurn = turn + timeout(quest) }
+roll(slot)
+```
+The legality checks come first, so a locked offer is never withdrawn by trying it. A
+refusal carries a text key for why (not at the source, a quest already active, locked,
+withdrawn).
+
+### Timeout [D]
+
+```
+travel  = ceil(pathCost(source → anchor) / PLAYER_MP)       # 0 at the source
+timeout = def.timeout.travelFactor × travel + def.timeout.base
+```
+`pathCost` is the warrior's own movement cost at the time, enemies ignored, over hexes the
+warrior can walk. A source and anchor with no walking route between them (water or
+mountains crossed only by a skill) are not paired by identify. [P]
+
+### Checking the goal [D]
+
+```
+checkQuest(): if active and goalMet(active): complete
+called after every player action and on turn advance, before the timeout check
+```
+
+### Complete [D]
+
+```
+L = active.rewardLevel
+gold   += round(rewardGold(L) × def.goldFactor)
+renown += rewardRenown(L)
+sp     += rewardSP(L)
+if active.magicItem: one magic item to the inventory        # which item is rolled here
+active = null
+reward dialog: what was gained, the new renown, and the new renown level if it rose
+```
+Rewards are paid where the goal is met. The settlement reward still fires for restoring
+terrain or killing a monster near a settlement, so a Cleanse, Relieve or Cull can pay
+twice; that is intended. Quest gold counts toward the score's gold. [P]
+
+### Abandon and timeout [D]
+
+```
+Abandon (journal button, confirmed once), or turn ≥ active.timeoutTurn on turn advance:
+  renown = max(RENOWN_FLOOR, renown − rewardRenown(active.level))
+  active = null
+  timeout only: the lapse dialog, saying the quest lapsed and what it cost
+```
+Whatever setup put on the map stays. Abandoning costs no MP. [P]
+
+### Curves [T]
+
+```
+n = level + 1
+reach(level)        = BASE_VISION at levels 0 and 1; level × POI_SPAN from 2; unlimited from MAP_REACH_LEVEL
+threatBudget(level) = round(THREAT_BASE × THREAT_GROWTH ^ level)
+peakTier(level)     = min(top wildlife tier, level + 1)
+cleanseHexes(level) = CLEANSE_HEX_BASE + level
+rewardGold(L)       = round(GOLD_BASE × n ^ GOLD_POWER)
+rewardRenown(L)     = n ^ 2
+rewardSP(L)         = round(sqrt(n))
+rewardItemChance(L) = ITEM_CHANCE_PER_LEVEL × n
+RENOWN_FOR_LEVEL(R) = QUESTS_PER_LEVEL × Σ rewardRenown(k) for k < R
+```
+The reward curves take a reward level, which may pass QUEST_LEVEL_MAX.
+
+### Changes to the main game [D, unbuilt]
+
+- `gainSP` no longer stops at a ceiling. MAX_SP is the limit on points applied to skills: `freeSP()` = min(sp, MAX_SP) − points applied.
+- The player's `maxSP` field goes; the constant is read directly.
+- `grantConsolation` always gives +1 SP.
+- Skill gem drop chance: t = sp / GEM_SP_SPAN, and no drop once sp ≥ GEM_SP_SPAN.
+- The Character panel and Train show points applied out of MAX_SP, and points owned.
+- Haven and village dialogs gain a Quests button; a fourth side panel (the journal, key J) joins `SIDE_PANELS`.
+- The main `ONTOLOGY.md` gets a pointer to this file and the skill point rules above.
+
+---
+
+## §5 Agents
+
+None. Quests add no actor: enemies a quest spawns are ordinary enemies under the ordinary
+AI, with their spawn hex as home.
+
+---
+
+## §6 Numbers [T]
+
+Star Warrior's first guesses, kept where Warrior's scales match (map size, POI spacing,
+sight, MP, tier attacks, the price of the best mundane weapon). Playtest, then halve or
+double.
+
+| Name | Value | Unit | Notes |
+|---|---|---|---|
+| QUEST_LEVEL_MAX | 10 | level | Lowest is 0. |
+| RENOWN_FLOOR | −1 | points | Reads as renown level −1. |
+| SLOTS_BY_POI | haven 3, village 2 | slots | |
+| SLOT_RANDOM_CHANCE | 0.5 | | A rolled slot is 'random', else 'none'. |
+| OFFER_TURNS / RANDOM_TURNS / NONE_TURNS | 45-75 / 45-75 / 15-25 | turns | Ranges, so slots drift apart. |
+| WORDING_RANGE | 1000 | | Wrapped to the brief's 20 variants. |
+| WINDFALL_BOOSTS | +1 20%, +2 10%, +3 5%, +4 2%, +5 1% | | Else +0. |
+| POI_SPAN | 11 | hexes | POI_MIN_DIST + 1. |
+| MAP_REACH_LEVEL | 9 | level | From here reach is unlimited. |
+| CLEANSE_RADIUS / RELIEVE_RADIUS / CULL_RADIUS | 3 / 3 / 5 | hexes | Cleanse's matches SHATTER_RADIUS and SETTLEMENT_REWARD_RADIUS. |
+| CLEANSE_HEX_BASE | 4 | hexes | |
+| CLEANSE_CHAOS_SHARE | 0.5 | of the threat budget | |
+| THREAT_BASE / THREAT_GROWTH | 6 / 1.4 | Σattack / per level | A ruin's guard is level × RUIN_MIGHT_PER_LEVEL. |
+| GOLD_BASE / GOLD_POWER | 10 / 1.5 | gold | |
+| ITEM_CHANCE_PER_LEVEL | 0.04 | per n | |
+| QUESTS_PER_LEVEL | 3 | quests | Sets RENOWN_FOR_LEVEL. |
+| TIMEOUT_TRAVEL_FACTOR / TIMEOUT_BASE | 10 / 50 | × travel / turns | |
+| TIGHT_TRAVEL_FACTOR / TIGHT_BASE | 2 / 5 | × travel / turns | Courier. |
+| TIGHT_GOLD_FACTOR | 1.5 | × gold | Courier. [P] |
+| GEM_SP_SPAN | 100 | SP | SP owned at which skill gems stop dropping. |
+
+The curves worked out:
+
+| Level | Reach | Threat budget | Peak tier | Cleanse hexes | Renown to reach this level | Gold | Renown | Skill points | Magic item chance |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 6 | 6 | 1 | 4 | 0 | 10 | 1 | 1 | 4% |
+| 1 | 6 | 8 | 2 | 5 | 3 | 28 | 4 | 1 | 8% |
+| 2 | 22 | 12 | 3 | 6 | 15 | 52 | 9 | 2 | 12% |
+| 3 | 33 | 16 | 4 | 7 | 42 | 80 | 16 | 2 | 16% |
+| 4 | 44 | 23 | 5 | 8 | 90 | 112 | 25 | 2 | 20% |
+| 5 | 55 | 32 | 6 | 9 | 165 | 147 | 36 | 2 | 24% |
+| 6 | 66 | 45 | 7 | 10 | 273 | 185 | 49 | 3 | 28% |
+| 7 | 77 | 63 | 8 | 11 | 420 | 226 | 64 | 3 | 32% |
+| 8 | 88 | 89 | 9 | 12 | 612 | 270 | 81 | 3 | 36% |
+| 9 | map | 124 | 10 | 13 | 855 | 316 | 100 | 3 | 40% |
+| 10 | map | 174 | 11 | 14 | 1155 | 365 | 121 | 3 | 44% |
+
+---
+
+## §7 Commands and events
+
+### Commands
+
+| Command (trigger) | Legal when | Effect |
+|---|---|---|
+| openQuests (Quests button in a haven or village dialog) | at that settlement | Works out 'random' slots; shows the offers. Done closes the panel |
+| acceptOffer (Accept on an offer card) | at its source, no active quest, level not above the warrior's | See Accept. Otherwise disabled, with the reason on the card. Accepted: the panel closes and a log line says so. Withdrawn: the panel stays, says so and draws its list again |
+| questJournal (J, HUD button) | not in a dialog, for the key | Opens the fourth slide-in panel |
+| abandonQuest (Abandon in the journal, then confirm) | a quest is active, player turn (`isPlayerTurn()`) | See Abandon |
+
+### What an offer card shows
+
+Name and level; the brief, with the anchor settlement named; distance and direction to the
+anchor ("At this haven", or the straight hex distance and one of eight compass points);
+the timeout in turns; the rewards at the reward level, ending "and a magic item" when the
+offer carries one; the renown an abandon would cost; "tight" beside a Courier's name; on a
+locked offer, the renown level it needs. Never the slot's expiration, never the item's
+odds, never a windfall mark. The card and `complete()` read the same reward function.
+
+### What the journal shows
+
+With a quest: name, level and source; the goal with a live count (shattered hexes left,
+enemies left) or "deliver to" and the settlement; distance and direction from the warrior;
+turns left; the rewards waiting; Abandon with its cost. Always: renown points, renown
+level and the points the next level needs. With no quest it says so.
+
+### Events
+
+| Event | Shown |
+|---|---|
+| Quest marker | A ring on the anchor hex on the map and the world map while the quest is active, drawn from quest data |
+| Reward dialog | On completion: the gains, the renown, a level rise if any |
+| Lapse dialog | When the timeout passes: a line of prose (20 variants), the quest and the renown lost |
+| Withdrawn offer | A line in the offer panel, and a log line |
+| Log lines | Accepted, completed, abandoned, lapsed |
+
+The reward and lapse dialogs are owed to the player: each opens as soon as it is the
+player phase with no dialog up, and comes back if another dialog opens over it. They are
+not saved. [P]
+
+Every player-facing line is a `TEXT` entry: briefs and the lapse prose are flavor with 20
+variants, labels and log lines carry one.
+
+---
+
+## §8 Checks
+
+Warrior has no CRITERIA.md; its checks are the Node scripts in `test/`. Tests are optional
+for this project, so this is what a `test/quests.js` would cover if written, not a
+requirement: slot dealing, rolling and expiry; offerLevels and which can be accepted;
+renownLevel against the thresholds and the floor; the curve table above; the windfall
+distribution; the save round trip; identify, setup and goalMet of each quest against a
+generated world, the map unchanged by identify; the accept rules; completion paying the
+reward level's row; abandon and timeout costing the real level's renown, never past the
+floor. `test/text.js` covers the new keys through its existing sweep.
+
+---
+
+## Open questions
+
+None open. Whether questing counts toward the score is an idea in the tracker, to be taken up separately.

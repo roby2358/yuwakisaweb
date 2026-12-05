@@ -281,6 +281,15 @@ Updated: 2026-11-28T00:03:39Z
 
 Loose ends in the player's replies to enemy melee (counter_mastery, riposte). (1) A reply fires even when the enemy's hit was dodged or absorbed by Warp Shield. (2) The reply subtracts enemy HP directly instead of going through dealDamageToEnemy, so it shows no damage float or hit flash, adds nothing to the damage-dealt score and cannot stun. (3) It rolls the weapon's raw damage, skipping the ranged-weapon-in-melee divisor. (4) Riposte ranks 2 and 3 cost 3 and 4, at or above counter_mastery's 3. (5) The riposte item text "Half-strength reply +N on enemy melee" is much longer than other effect labels and may not fit. (6) The item text does not say replies only answer attacks on the enemy's turn.
 ----
+Score:   50
+ID: questscore-pp2v
+Created: 2026-12-05T00:14:44Z
+Updated: 2026-12-05T00:14:44Z
+
+Incorporate questing into the final score.
+
+Victory tallies gold, breaches sealed and the rest, and the quest system (docs/ONTOLOGY.md) adds renown and completed quests that the score does not read. Open: what counts (quests completed, renown points, renown level, highest quest level finished), how much each is worth beside sealing a breach, whether abandoned or lapsed quests subtract, and whether quest gold already counted in gold collected is enough by itself. Claude's first suggestion was a quests-completed counter with renown left out.
+----
 Score:   40
 ID: text-static-7wcz
 Created: 2026-11-26T18:08:41Z

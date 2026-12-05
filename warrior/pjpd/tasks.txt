@@ -1,3 +1,189 @@
+Priority:   95
+Status: ToDo
+ID: spuncap-d6f6
+Created: 2026-12-05T00:14:43Z
+Updated: 2026-12-05T00:14:43Z
+
+Skill points owned have no ceiling; MAX_SP limits points applied.
+
+Goal: quests will pay skill points, which are worth nothing to a warrior at the cap. Today Player.gainSP stops at maxSP.
+
+Settled design (docs/ONTOLOGY.md, "Changes to the main game"): gainSP adds without a ceiling; freeSP() = min(sp, MAX_SP) minus points applied; the player's maxSP field is removed (constructor, toJSON, fromJSON) and MAX_SP is read directly; grantConsolation always gives +1 SP (remove the XP branch and CONSOLATION_XP if nothing else reads it); skill gem drop chance uses t = sp / GEM_SP_SPAN (new constant, 100) and is 0 once sp >= GEM_SP_SPAN; the Character panel and Train show points applied out of MAX_SP and points owned. Removing maxSP changes the save shape: bump SAVE_VERSION by 1. Update the main ONTOLOGY.md (Player fields, invariants, Skill gem drop, Skill Seek and consolation, Train, Numbers), DYNAMICS.md where it mentions the cap, and add a DECISIONS.md entry.
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); maxSP appears in no loaded .js file; a player with 60 SP has freeSP of 50 minus points applied.
+----
+Priority:   90
+Status: ToDo
+ID: sharedsetup-r4v7
+Created: 2026-12-05T00:14:43Z
+Updated: 2026-12-05T00:14:43Z
+
+Factor terrain shattering and spawn-to-a-threat-sum into shared routines.
+
+Goal: quest setup must shatter hexes exactly as chaos enemies do and spawn enemies to a threat sum as a ruin search does. Both are inline today: shattering in ChaosAI.tryTerrainShatter (enemy_ai.js), threat-sum spawning in spawnRuinCreatures (index.js).
+
+Settled design: GameWorld gains canShatter(hex) (has a shattered version and is not a haven or village hex) and shatterHex(hex) (the distressed-reverts-then-shatters step plus shatteredCount and distressed bookkeeping within SHATTER_RADIUS, settlements skipped); tryTerrainShatter calls them. EnemyManager gains freeHexesAround(world, q, r, radius, playerPos) (passable, no enemy, not under the player) and spawnToThreat(pickType, hexes, budget) which fills hexes until the summed attack reaches the budget, at least one, and returns what it spawned; the ruin search uses them. No behaviour change, no save change.
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); the shatter bookkeeping and the fill-until-threat loop each appear once.
+----
+Priority:   85
+Status: ToDo
+ID: questcore-edhb
+Created: 2026-12-05T00:14:43Z
+Updated: 2026-12-05T00:14:43Z
+
+Add quests.js: the Quests class, slots, levels, curves and windfall, saved with the game.
+
+Goal: the state and arithmetic of the quest system, with no templates or screen yet.
+
+Settled design (docs/ONTOLOGY.md sections 1, 2, 3 Levels and Slot lifecycle, 4 New game, Rolling and expiring slots, Windfall, Curves, and 6 Numbers): a new quests.js loaded before index.js, with a script tag in index.html; class Quests { renown, slots, active } with addRenown, renownLevel, slotsAt, offerLevels, canAccept, roll/expireSlots, toJSON and static fromJSON(data, questCtx); QUEST_CURVES (reach, threatBudget, peakTier, cleanseHexes, rewardGold, rewardRenown, rewardSP, rewardItemChance, RENOWN_FOR_LEVEL); windfallBoost; the constants of the Numbers table in config.js. index.js builds a questCtx (the ctx injection pattern), creates Quests at new game with every haven and village dealt its slots, adds quests to the save record and restores it on load, and calls expireSlots on turn advance right after the turn number rises. Bump SAVE_VERSION by 1. Add test/quests.js (Node, DOM-free): slot dealing, rolling and expiry; offerLevels at -1, 0, mid and top and which can be accepted; renownLevel against the thresholds and floor; the curve table in docs/ONTOLOGY.md; the windfall distribution over many draws; the save round trip. List it in CLAUDE.md, add quests.js to its module graph, and add a pointer to docs/ONTOLOGY.md in the main ONTOLOGY.md (GameState, Save record).
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done), test/quests.js included; a new game saves and loads with quests in the record.
+----
+Priority:   80
+Status: ToDo
+ID: questclear-werr
+Created: 2026-12-05T00:14:43Z
+Updated: 2026-12-05T00:14:43Z
+
+Add the Clear quest template and its three quests: Cleanse, Relieve, Cull.
+
+Goal: the rules that find or make a target around a settlement and tell when the area is clear.
+
+Settled design (docs/ONTOLOGY.md, QuestDef, Quest catalogue and Clear template): QUEST_DEFS entries cleanse, relieve and cull (template 'clear', sources, params filter/radius/anchors, the normal timeout pair, goldFactor 1, tagKey null) and QUEST_TEMPLATES.clear with identify(ctx, def, poi, level), identifyAt(ctx, def, base, level), setup(ctx, quest), goalMet(ctx, quest) and goalFacts(ctx, quest); CLEAR_FILTERS shattered, enemies and peakWildlife each give matches, hasRoom and setup. Cleanse counts shattered hexes only. Setup uses GameWorld.shatterHex/canShatter and EnemyManager.spawnToThreat/freeHexesAround; Cleanse's chaos is drawn from CHAOS_SPAWN_POOL without WRAITH_CAP; Cull spawns only tiers at or above the peak tier. Identify changes nothing on the map. Spawns happen at the full budget even at the settlement the warrior stands in. Nothing calls these from the screen yet. Extend test/quests.js against a generated world: identify (an existing target, a setup plan, nothing where there is no room, map unchanged), setup (hex count, threat sum, shatter bookkeeping) and goalMet (restored, killed, lured out past the radius).
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done).
+----
+Priority:   78
+Status: ToDo
+ID: questhaul-tdh4
+Created: 2026-12-05T00:14:43Z
+Updated: 2026-12-05T00:14:43Z
+
+Add the Haul quest template, Deliver and Courier, and the quest timeout.
+
+Goal: the two go-somewhere quests and the turn limit every quest carries.
+
+Settled design (docs/ONTOLOGY.md, Haul template and Timeout): QUEST_DEFS entries deliver and courier (template 'haul'; Courier has the tight timeout pair, TIGHT_GOLD_FACTOR and a tagKey whose text reads "tight") and QUEST_TEMPLATES.haul: identify picks a random haven or village within reach of the source, the source excluded, and only one the warrior can walk to; no setup; goalMet is the warrior standing on the anchor hex; goalFacts gives nothing. questTimeout(ctx, quest, source) = travelFactor x ceil(pathCost / PLAYER_MP) + base, where questCtx.pathCost(from, to) is the warrior's own movement cost over walkable hexes, enemies ignored, 0 at the source. Extend test/quests.js: a destination within reach and never the source, nothing at levels 0 and 1, goalMet only on the anchor hex, a normal and a tight timeout over a route of known cost.
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done).
+----
+Priority:   75
+Status: ToDo
+ID: questlife-3y25
+Created: 2026-12-05T00:14:44Z
+Updated: 2026-12-05T00:14:44Z
+
+Add the quest lifecycle: working out offers, accept, complete, abandon and lapse.
+
+Goal: a quest can be offered, taken, finished and lost through the Quests class, with rewards and renown applied, before any panel exists.
+
+Settled design (docs/ONTOLOGY.md, Opening the offer panel, Working out an offer, Accept, Checking the goal, Complete, Abandon and timeout): Quests.offersAt(poi) resolves the settlement's 'random' slots and returns its offers (throws when the warrior is not there); workOutOffer draws a level, tries the settlement's quests in random order, skips one whose anchor a standing offer of the same quest already has, and rolls rewardLevel, wording and magicItem once; whyNotAccept(poi, offer) and accept(poi, slot) return a text key for a refusal (not at the source, a quest active, locked, withdrawn), identify again at the anchor, run setup if needed, measure the timeout after setup and roll the slot; complete() pays gold (rounded, times goldFactor, counted in the score's gold), renown, SP and a magic item when the quest carries one, and returns what was paid; abandon() and checkTimeout() take rewardRenown(level) down to the floor and return the points actually lost; questRewards(offer) and questAbandonCost(offer) are the single source for what cards will show. index.js checks the goal after every player action and on turn advance (after slot expiry, before the timeout check) and writes log lines for accepted, completed, abandoned, lapsed and withdrawn. Extend test/quests.js with the cases docs/ONTOLOGY.md lists under Checks for the lifecycle.
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done).
+----
+Priority:   70
+Status: ToDo
+ID: questoffers-k9j5
+Created: 2026-12-05T00:14:44Z
+Updated: 2026-12-05T00:14:44Z
+
+Add the quest offer panel to havens and villages.
+
+Goal: the player can read a settlement's quest offers and accept one.
+
+Settled design (docs/ONTOLOGY.md, Commands and "What an offer card shows"): a Quests button in the haven dialog and the village dialog opens a dialog listing Quests.offersAt(poi), or "nothing on offer". Each card: name and level; the brief (20 text variants per quest, chosen by the offer's wording, with the anchor named as "this haven" or "the village to the north-east"); distance and one of eight compass directions, or "At this haven"; the timeout in turns; the rewards from questRewards, ending "and a magic item" when the offer carries one; the renown an abandon costs; "tight" beside a Courier's name; an Accept button, disabled with whyNotAccept's reason while a quest is active or the offer is above the warrior's renown level (the level needed is named). Accepting closes the panel; a withdrawn offer keeps it open, says so and redraws. Opening, Done and Accept cost no MP. Never show a slot's expiry, the item's odds or any windfall mark. Text avoids vampire imagery.
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done), test/text.js covering the new keys; at a haven the Quests button lists offers and Accept starts a quest.
+----
+Priority:   65
+Status: ToDo
+ID: questjournal-ttxs
+Created: 2026-12-05T00:14:44Z
+Updated: 2026-12-05T00:14:44Z
+
+Add the quest journal side panel and the quest marker.
+
+Goal: the player can see the active quest, their renown, and where to go, and can abandon.
+
+Settled design (docs/ONTOLOGY.md, "What the journal shows" and Events): a fourth slide-in panel with its own HUD button and the key J (ignored during a dialog), added to the side panels that refreshOpenPanels redraws. With a quest: name, level and source; the goal line from the def's goalKey and the template's goalFacts (a live count, or "deliver to" and the settlement); distance and direction from the warrior to the anchor; turns left; the rewards waiting; an Abandon button stating the renown cost, disabled unless isPlayerTurn(), which opens a confirm dialog (Keep it / Abandon) and costs no MP. Always: renown points, renown level, and the points the next level needs (none at the top; counting to level 0 at -1). With no quest it says so. A ring on the anchor hex is drawn under the tokens on the map and on the world map while a quest is active, seen or not.
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); J opens the journal with and without a quest, and abandoning clears the quest and the marker.
+----
+Priority:   60
+Status: ToDo
+ID: questnotices-6356
+Created: 2026-12-05T00:14:44Z
+Updated: 2026-12-05T00:14:44Z
+
+Add the reward and lapse dialogs for quests.
+
+Goal: completing a quest or letting it lapse is told to the player in a dialog, not only the log.
+
+Settled design (docs/ONTOLOGY.md, Events): index.js keeps a list of owed quest notices. Completing a quest owes a reward dialog (the gains, the renown, the new renown level if it rose); a timeout owes a lapse dialog (a line of prose with 20 variants, the quest and the renown lost). A notice opens through showDialog as soon as it is the player phase with no dialog up: at once after a player action, when the dialog over it closes (a delivery lands on the settlement's own menu), or as the next player phase starts for one owed from turn advance. It stays owed until closed while on display, so a dialog that opens over it brings it back. Notices are not saved. An abandon the player confirmed needs no dialog.
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); a delivery completed by walking onto a haven shows its reward after the haven menu closes.
+----
+Priority:   55
+Status: ToDo
+ID: deadturns-395r
+Created: 2026-11-27T19:35:00Z
+Updated: 2026-12-05T00:17:13Z
+
+Remove the enemy field turnsSinceSpawn, which nothing reads.
+
+Goal: turnsSinceSpawn on enemy instances is set in enemies.js and incremented in runEnemyAiPhase (enemy_ai.js), but its only reader was the Unraveler's own spawn roll, which is gone. It is dead state that is still saved.
+
+Settled design: remove the field, its increments, its toJSON/fromJSON handling and its row in ONTOLOGY.md's Enemy instance table. This changes the save shape, so bump SAVE_VERSION by 1 and tell the user old saves will show "New Version".
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); turnsSinceSpawn appears nowhere in the code or ONTOLOGY.md; SAVE_VERSION is one higher.
+----
+Priority:   55
+Status: ToDo
+ID: chaossprites-tkk2
+Created: 2026-11-27T23:01:55Z
+Updated: 2026-12-05T00:17:13Z
+
+Give the Drudge and the Brute their sprites the same way every other enemy type gets one. This breaks old saves.
+
+Goal: the Drudge and Brute chaos enemies were added with fixed sprite cells in a small table in index.js, and assignSprites skips them, so that the saved enemySprites map kept its shape and old saves kept loading. That was a stopgap. Every other enemy type is given a random sheet row per run by assignSprites and stored in enemySprites.
+
+Settled design: delete the fixed-cell table and its lookup in the token draw, and stop skipping the two types in assignSprites, so they are assigned and saved like the rest. An old save then has no sprite for them, so bump SAVE_VERSION by 1 and tell the user old saves will show "New Version". Update ONTOLOGY.md or CLAUDE.md if they mention the fixed cells.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); no enemy type has a hardcoded sprite cell in index.js; SAVE_VERSION is one higher.
+----
+Priority:   55
+Status: ToDo
+ID: nodisplace-h8ji
+Created: 2026-11-27T23:03:21Z
+Updated: 2026-12-05T00:17:13Z
+
+Remove the displacement_immune magic-item effect ("No displacement"). This breaks old saves.
+
+Goal: nothing in the game displaces the player (no knockback, pull or forced teleport), so an item with displacement_immune does nothing. The user has decided to drop it and not to add displacing enemies for its sake.
+
+Settled design: delete the displacement_immune row from the magic-effect pool in config.js, its row in the item name table in config.js, and spec_displacement_immune in text.js. No game logic reads the effect, so there is nothing else to remove in loaded code; leave origitems.js (an unloaded archive) alone. A saved item with this effect would throw when its text is looked up, so bump SAVE_VERSION by 1 and tell the user old saves will show "New Version". Update ONTOLOGY.md (the list of item effects, the note about inert effects and Q-1), DYNAMICS.md's effect list and md/MAGIC_ITEMS.md, and add a DECISIONS.md entry (alternatives: add an enemy that displaces the player, repurpose the effect).
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); displacement_immune appears in no loaded .js file and not in ONTOLOGY.md; SAVE_VERSION is one higher.
+----
 Priority:   50
 Status: ToDo
 ID: failfastai-ywjt
@@ -67,45 +253,3 @@ Goal: the brainstorm doc lists recoil rows where config has channel, and its pas
 Settled design: config.js wins. Rewrite the doc's effect tables from the pools (names, sizes, values, text); change no code.
 
 Done when: every effect row in the doc's tables matches a row in config.js's pools and no pool row is missing.
-----
-Priority:   30
-Status: ToDo
-ID: deadturns-395r
-Created: 2026-11-27T19:35:00Z
-Updated: 2026-11-27T19:42:27Z
-
-Remove the enemy field turnsSinceSpawn, which nothing reads.
-
-Goal: turnsSinceSpawn on enemy instances is set in enemies.js and incremented in runEnemyAiPhase (enemy_ai.js), but its only reader was the Unraveler's own spawn roll, which is gone. It is dead state that is still saved.
-
-Settled design: remove the field, its increments, its toJSON/fromJSON handling and its row in ONTOLOGY.md's Enemy instance table. This changes the save shape, so bump SAVE_VERSION by 1 and tell the user old saves will show "New Version".
-
-Done when: every test in test/ passes (for f in test/*.js; do node $f; done); turnsSinceSpawn appears nowhere in the code or ONTOLOGY.md; SAVE_VERSION is one higher.
-----
-Priority:   30
-Status: ToDo
-ID: chaossprites-tkk2
-Created: 2026-11-27T23:01:55Z
-Updated: 2026-11-27T23:01:55Z
-
-Give the Drudge and the Brute their sprites the same way every other enemy type gets one. This breaks old saves.
-
-Goal: the Drudge and Brute chaos enemies were added with fixed sprite cells in a small table in index.js, and assignSprites skips them, so that the saved enemySprites map kept its shape and old saves kept loading. That was a stopgap. Every other enemy type is given a random sheet row per run by assignSprites and stored in enemySprites.
-
-Settled design: delete the fixed-cell table and its lookup in the token draw, and stop skipping the two types in assignSprites, so they are assigned and saved like the rest. An old save then has no sprite for them, so bump SAVE_VERSION by 1 and tell the user old saves will show "New Version". Update ONTOLOGY.md or CLAUDE.md if they mention the fixed cells.
-
-Done when: every test in test/ passes (for f in test/*.js; do node $f; done); no enemy type has a hardcoded sprite cell in index.js; SAVE_VERSION is one higher.
-----
-Priority:   30
-Status: ToDo
-ID: nodisplace-h8ji
-Created: 2026-11-27T23:03:21Z
-Updated: 2026-11-27T23:03:21Z
-
-Remove the displacement_immune magic-item effect ("No displacement"). This breaks old saves.
-
-Goal: nothing in the game displaces the player (no knockback, pull or forced teleport), so an item with displacement_immune does nothing. The user has decided to drop it and not to add displacing enemies for its sake.
-
-Settled design: delete the displacement_immune row from the magic-effect pool in config.js, its row in the item name table in config.js, and spec_displacement_immune in text.js. No game logic reads the effect, so there is nothing else to remove in loaded code; leave origitems.js (an unloaded archive) alone. A saved item with this effect would throw when its text is looked up, so bump SAVE_VERSION by 1 and tell the user old saves will show "New Version". Update ONTOLOGY.md (the list of item effects, the note about inert effects and Q-1), DYNAMICS.md's effect list and md/MAGIC_ITEMS.md, and add a DECISIONS.md entry (alternatives: add an enemy that displaces the player, repurpose the effect).
-
-Done when: every test in test/ passes (for f in test/*.js; do node $f; done); displacement_immune appears in no loaded .js file and not in ONTOLOGY.md; SAVE_VERSION is one higher.
