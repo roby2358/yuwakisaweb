@@ -185,6 +185,16 @@ assert.ok(ren.canAccept(0) && !ren.canAccept(1), 'a warrior at -1 takes level 0 
 ren.addRenown(1 + 165);
 assert.equal(ren.renown, 165);
 assert.equal(ren.renownLevel(), 5);
+// The next level and the points it still needs: counting to level 0 at -1, nothing at the top.
+ren.renown = RENOWN_FLOOR;
+assert.deepEqual(plain(ren.renownNextLevel()), { level: 0, points: 1 });
+ren.renown = 0;
+assert.deepEqual(plain(ren.renownNextLevel()), { level: 1, points: QUEST_CURVES.RENOWN_FOR_LEVEL(1) });
+ren.renown = QUEST_CURVES.RENOWN_FOR_LEVEL(5) + 2;
+assert.deepEqual(plain(ren.renownNextLevel()), { level: 6, points: QUEST_CURVES.RENOWN_FOR_LEVEL(6) - QUEST_CURVES.RENOWN_FOR_LEVEL(5) - 2 });
+ren.renown = QUEST_CURVES.RENOWN_FOR_LEVEL(QUEST_LEVEL_MAX);
+assert.equal(ren.renownNextLevel(), null);
+ren.renown = QUEST_CURVES.RENOWN_FOR_LEVEL(5);
 assert.deepEqual(plain(ren.offerLevels()), [4, 5, 6]);
 assert.ok(ren.canAccept(4) && ren.canAccept(5) && !ren.canAccept(6), 'the level above is locked');
 

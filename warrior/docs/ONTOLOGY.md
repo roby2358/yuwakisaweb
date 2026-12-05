@@ -12,12 +12,12 @@ and the windfall draw, saved with the game, the Clear template with its three qu
 (Cleanse, Relieve, Cull: identify, setup and the goal), the Haul template with its two
 (Deliver, Courier: identify and the goal), the timeout (`questTimeout`, over `questCtx.pathCosts`) and the quest lifecycle
 (a settlement's offers worked out, accept, the goal check, complete, abandon and lapse, with their log lines), all checked by `node test/quests.js`, and the offer panel
-(the Quests button of the haven and village dialogs, the offer cards and Accept, in index.js; its text checked by `node test/text.js`). Those are
+(the Quests button of the haven and village dialogs, the offer cards and Accept, in index.js; its text checked by `node test/text.js`), the quest journal (the fourth side panel, key J, with Abandon and its confirm) and the quest marker. Those are
 marked **Built** where they are stated (§1 Quests, Slot and QuestDef, §3 Levels, Quest catalogue and Slot lifecycle,
 §4 New game, Rolling and expiring slots, Opening the offer panel, Working out an offer, Windfall, Clear template, Haul template,
 Accept, Timeout, Checking the goal, Complete, Abandon and timeout, Curves, the §6 constants in
-`config.js`, and §7 openQuests, acceptOffer and "What an offer card shows"). Every other rule here is [D, unbuilt] or [P]: the other screens (the journal, the marker, the reward
-and lapse dialogs) are not there yet, so nothing in the game abandons a quest or shows the active one. For the unbuilt parts the file and function names are where
+`config.js`, and §7 openQuests, acceptOffer, questJournal, abandonQuest, "What an offer card shows", "What the journal shows" and the quest marker). Every other rule here is [D, unbuilt] or [P]: the reward
+and lapse dialogs are not there yet, so a completed or lapsed quest is told by its log line alone. For the unbuilt parts the file and function names are where
 the build is expected to put things, taken from Star Warrior's `missions/missions.js`,
 which this system is a fantasy-themed copy of. Where code exists, the code wins where the
 two disagree.
@@ -42,8 +42,8 @@ G-3 (which offer to take, and whether the trip is worth the turns).
 
 ### In the first version [D]
 
-The rules behind every line here are built, and so is the offer panel; the other screens (the journal, the
-marker, the reward and lapse dialogs) are [D, unbuilt].
+The rules behind every line here are built, and so are the offer panel, the journal and the
+marker; the reward and lapse dialogs are [D, unbuilt].
 
 - Two templates, five quests: **Clear** (Cleanse, Relieve, Cull) and **Haul** (Deliver, Courier).
 - Standing offers at havens and villages, read only at the settlement.
@@ -210,7 +210,7 @@ roll: state = chance(SLOT_RANDOM_CHANCE) ? random : none; new expiresTurn
 
 ### Quest lifecycle [D]
 
-Built in the `Quests` class (`accept`, `checkQuest`, `abandon`, `checkTimeout`); the dialogs are not.
+Built in the `Quests` class (`accept`, `checkQuest`, `abandon`, `checkTimeout`), with the abandon confirm in index.js; the reward and lapse dialogs are not.
 
 ```
 offer ──accept (at its source, no active quest)──▶ active
@@ -448,11 +448,12 @@ Abandon (journal button, confirmed once), or turn ≥ active.timeoutTurn on turn
 ```
 Whatever setup put on the map stays. Abandoning costs no MP. [P]
 
-Built, but for the journal button and the lapse dialog: `Quests.abandon()` (throws with no
+Built, but for the lapse dialog: `Quests.abandon()` (throws with no
 active quest) and `Quests.checkTimeout()` (null unless the time has come) return
 `{ quest, renownLost }`, the points actually lost, which the floor may make fewer than
 `questAbandonCost(offer)`, the cost an offer card shows. `abandonQuest()` and
-`checkQuestTimeout()` in index.js call them and write the abandoned and lapsed log lines.
+`checkQuestTimeout()` in index.js call them and write the abandoned and lapsed log lines. The journal's
+Abandon button opens the confirm (`confirmAbandonQuest`: Keep it / Abandon), whose Abandon calls `abandonQuest()`.
 
 ### Curves [T]
 
@@ -500,9 +501,8 @@ the slots, `advanceTurn` expires them, and the main `ONTOLOGY.md` points to this
 
 Built (the offer panel): the haven and village dialogs have a Quests button, between their other services and Leave, which opens the offer panel.
 
-Unbuilt [D, unbuilt]:
-
-- A fourth side panel (the journal, key J) joins `SIDE_PANELS`.
+Built (the journal and the marker): a fourth side panel, `quest-panel` (HUD button and key J), joins `SIDE_PANELS`
+and the panels `refreshOpenPanels` redraws; `drawScene` and `renderWorldMap` draw the quest marker under the tokens.
 
 ---
 
@@ -569,8 +569,8 @@ The curves worked out:
 |---|---|---|
 | openQuests (Quests button in a haven or village dialog) | at that settlement | Works out 'random' slots; shows the offers. Done closes the panel. Built |
 | acceptOffer (Accept on an offer card) | at its source, no active quest, level not above the warrior's | See Accept. Otherwise disabled, with the reason on the card. Accepted: the panel closes and a log line says so. Withdrawn: the panel stays, says so and draws its list again. Built |
-| questJournal (J, HUD button) | not in a dialog, for the key | Opens the fourth slide-in panel |
-| abandonQuest (Abandon in the journal, then confirm) | a quest is active, player turn (`isPlayerTurn()`) | See Abandon |
+| questJournal (J, HUD button) | for the key: not in a dialog, the game not over, the world map not shown (as for C, S and I) | Opens the fourth slide-in panel. Built |
+| abandonQuest (Abandon in the journal, then confirm) | a quest is active, player turn (`isPlayerTurn()`) | See Abandon. The button is disabled otherwise; the confirm offers Keep it and Abandon, and neither costs MP. Built |
 
 ### What an offer card shows
 
@@ -595,11 +595,20 @@ enemies left) or "deliver to" and the settlement; distance and direction from th
 turns left; the rewards waiting; Abandon with its cost. Always: renown points, renown
 level and the points the next level needs. With no quest it says so.
 
+Built: `updateQuestPanel()` in index.js (`activeQuestHtml(quest)` and `renownHtml()`). The source and the anchor are
+named from where the warrior stands ("From the haven to the north", `settlementWhereText`); the goal line is the def's
+`goalKey` filled with the anchor's name and the template's `goalFacts`; turns left is `timeoutTurn − turn`; the rewards
+and the abandon cost are the offer card's lines (`questRewardsText`, `questAbandonCost`). The next level's line comes
+from `Quests.renownNextLevel()` (`{ level, points }`): at −1 it counts to level 0, and at the top level it is null and
+the line is left out. [P] The panel is redrawn with the others, so the count, the distance and the turns are live.
+The Abandon button is disabled unless `isPlayerTurn()`. The cost beside it and in the confirm is `questAbandonCost`, the
+level's full cost; the abandoned log line gives the points actually lost, which the floor may make fewer. [P]
+
 ### Events
 
 | Event | Shown |
 |---|---|
-| Quest marker | A ring on the anchor hex on the map and the world map while the quest is active, drawn from quest data |
+| Quest marker | A ring on the anchor hex on the map and the world map while the quest is active, drawn from quest data. Built: `drawQuestMarker` in index.js (two concentric rings; its colour and sizes are the `QUEST_MARKER_` drawing constants beside it), called by `drawScene` and `renderWorldMap` whenever `quests.active` is set, under the tokens, whether the hex has been seen or not. It is drawn from the active quest alone, so it goes when the quest completes, is abandoned or lapses |
 | Reward dialog | On completion: the gains, the renown, a level rise if any |
 | Lapse dialog | When the timeout passes: a line of prose (20 variants), the quest and the renown lost |
 | Withdrawn offer | A line in the offer panel, and a log line. Built |
@@ -623,9 +632,9 @@ renownLevel against the thresholds and the floor; the curve table above; the win
 distribution; the save round trip; identify, setup and goalMet of each quest against a
 generated world, the map unchanged by identify; the accept rules; completion paying the
 reward level's row; abandon and timeout costing the real level's renown, never past the
-floor. `test/text.js` sweeps `quests.js` with the other game files, so the text keys `QUEST_DEFS` holds must exist and the `quest_` entries must be reachable;
+floor; `renownNextLevel` at the floor, mid-scale and the top. `test/text.js` sweeps `quests.js` with the other game files, so the text keys `QUEST_DEFS` holds must exist and the `quest_` entries must be reachable;
 it also checks `sayVariant` (the variant asked for, the index wrapped, the same fail-fast as `say`), that each brief has 20 distinct variants
-none of which opens a sentence with the anchor, and the offer card's anchor, "At this haven", reward and locked lines. The panel itself (index.js) has no check.
+none of which opens a sentence with the anchor, and the offer card's anchor, "At this haven", reward and locked lines, and the journal's source, turns-left, next-level, goal and abandon-confirm lines. The screen code of the offer panel, the journal and the marker (index.js) has no check.
 
 ---
 

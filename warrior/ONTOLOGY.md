@@ -1324,6 +1324,7 @@ action is done (`docs/ONTOLOGY.md`, "Checking the goal").
 | cancelTargeting (right-click, Esc, click outside set) | targeting set | targeting = null | |
 | endTurn / hexAction (Space, E, End Turn button) | phase 'player', not over | on a POI hex: re-open its dialog; else end turn | save; enemy phase |
 | dismissOverlay (click, Space, Esc) | threat overlay or world map shown | hides it | |
+| questJournal (J, HUD button) / Abandon | key: as for the panels C / S / I; Abandon: a quest active, `isPlayerTurn()` | the quest journal side panel; Abandon asks once (docs/ONTOLOGY.md "What the journal shows") | free |
 | haven: Rest / Weaponsmith / Magicsmith / Train / Quests / Leave | on a haven | see Haven visit | Rest: mp = 0 |
 | village: Rest / Weaponsmith / Quests / Leave | on a village | see Village visit | Rest: mp = 0 |
 | hut: Learn / Rest / Train / Leave | on a hut; Learn only when a lesson is offered | see Hut visit | Learn, Rest: mp = 0; Leave: free |

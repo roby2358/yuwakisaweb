@@ -360,6 +360,14 @@ class Quests {
         return level;
     }
 
+    // The next renown level and the points still needed to reach it:
+    // { level, points }, or null at the top level. Below 0 points it counts to level 0.
+    renownNextLevel() {
+        const level = this.renownLevel();
+        if (level >= QUEST_LEVEL_MAX) return null;
+        return { level: level + 1, points: QUEST_CURVES.RENOWN_FOR_LEVEL(level + 1) - this.renown };
+    }
+
     // Adds (or, negative, takes) renown points; never below RENOWN_FLOOR.
     addRenown(points) {
         this.renown = Math.max(RENOWN_FLOOR, this.renown + points);

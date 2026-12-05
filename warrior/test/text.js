@@ -75,6 +75,12 @@ assert.equal(say('quest_anchor_away', { base: say('word_village', {}), direction
 assert.equal(say('quest_card_here', { base: say('word_haven', {}) }), 'At this haven');
 assert.ok(say('quest_card_rewards_item', { gold: 1, renown: 2, sp: 3 }).endsWith('and a magic item'));
 assert.equal(say('why_quest_locked', { level: 4 }), 'Needs renown level 4.');
+// The journal's lines: the next-level line takes what Quests.renownNextLevel() returns.
+assert.equal(say('journal_source', { source: 'the haven to the north' }), 'From the haven to the north');
+assert.equal(say('journal_turns_left', { turns: 12 }), 'Turns left: 12');
+assert.equal(say('journal_next_level', { level: 0, points: 1 }), '1 more to level 0');
+assert.equal(say('quest_goal_relieve', { base: 'this village', n: 3 }), 'Clear the enemies around this village: 3 left');
+assert.equal(say('quest_abandon_confirm', { quest: 'Cull', renown: 4 }), 'Abandon Cull? It costs 4 renown.');
 
 assert.throws(() => textVarsFrom('no_such_key', {}), /no entry/);
 assert.equal(JSON.stringify(textVarsFrom('spec_chain', { chainCount: 3, damage: 9 })), '{"chainCount":3}');

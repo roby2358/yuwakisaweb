@@ -1603,6 +1603,23 @@ function render() {
     refreshOpenPanels();
 }
 
+// The mark on the active quest's anchor hex: a ring with a thin one inside
+// it, the same on the map and on the world map.
+const QUEST_MARKER_COLOR = '#ffd54a';
+const QUEST_MARKER_HEXES = 0.9;            // ring radius on the map, in hex sizes
+const QUEST_MARKER_WORLD_MAP_HEXES = 1.8;  // and on the world map, where a hex is small
+const QUEST_MARKER_MIN_RADIUS = 5;         // px, so it shows on a small world map
+const QUEST_MARKER_RINGS = [[1, 2.5], [0.72, 1]];   // each ring: [share of the radius, line width in px]
+function drawQuestMarker(cx, cy, radius) {
+    ctx.strokeStyle = QUEST_MARKER_COLOR;
+    for (const [share, width] of QUEST_MARKER_RINGS) {
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * share, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+}
+
 // The canvas alone — what the motion loop redraws each frame.
 function drawScene() {
     ctx.fillStyle = '#111';
@@ -1748,6 +1765,12 @@ function drawScene() {
         }
     }
 
+    // The active quest's anchor, seen or not, under the tokens
+    if (quests.active) {
+        const { x, y } = hexToScreen(quests.active.anchor.q, quests.active.anchor.r);
+        drawQuestMarker(x, y, HEX_SIZE * QUEST_MARKER_HEXES);
+    }
+
     // Enemies (only visible ones)
     for (const enemy of em.enemies) {
         const ek = hexKey(enemy.q, enemy.r);
@@ -1884,6 +1907,12 @@ function renderWorldMap() {
         ctx.fillText(symbol, mx, my);
     }
 
+    // The active quest's anchor, seen or not, under the tokens
+    if (quests.active) {
+        const { x: ax, y: ay } = mini(quests.active.anchor.q, quests.active.anchor.r);
+        drawQuestMarker(ax, ay, Math.max(QUEST_MARKER_MIN_RADIUS, miniSize * QUEST_MARKER_WORLD_MAP_HEXES));
+    }
+
     // Draw enemies on visible hexes
     const enemySize = Math.max(2, miniSize * 0.5);
     for (const enemy of em.enemies) {
@@ -1946,9 +1975,9 @@ function enemyColor(type) {
 // ================================================================
 
 function refreshOpenPanels() {
-    if (!document.getElementById('char-panel').classList.contains('hidden')) updateCharPanel();
-    if (!document.getElementById('skills-panel').classList.contains('hidden')) updateSkillsPanel();
-    if (!document.getElementById('inv-panel').classList.contains('hidden')) updateInvPanel();
+    for (const [id, update] of Object.entries(SIDE_PANELS)) {
+        if (!document.getElementById(id).classList.contains('hidden')) update();
+    }
 }
 
 function updateHUD() {
@@ -2404,8 +2433,9 @@ const SIDE_PANELS = {
     'char-panel': updateCharPanel,
     'skills-panel': updateSkillsPanel,
     'inv-panel': updateInvPanel,
+    'quest-panel': updateQuestPanel,
 };
-let activePanel = 'char-panel';  // last panel selected via C/S/I — what the collapse button re-opens
+let activePanel = 'char-panel';  // last panel selected via C/S/I/J — what the collapse button re-opens
 
 function closeAllPanels() {
     Object.keys(SIDE_PANELS).forEach(id => document.getElementById(id).classList.add('hidden'));
@@ -2695,6 +2725,52 @@ function showQuestsDialog(poi, notice) {
             checkEndTurn();
         });
     });
+}
+
+// ---- The quest journal (docs/ONTOLOGY.md §7 "What the journal shows") ----
+
+// The active quest as the journal shows it: where things lie is told from the
+// warrior, and the goal's count is live.
+function activeQuestHtml(quest) {
+    const def = QUEST_DEFS[quest.questId];
+    const anchor = settlementWhereText(player, world.poiById(quest.anchorPoiId));
+    const source = settlementWhereText(player, world.poiById(quest.sourcePoiId));
+    const goalFacts = questTemplate(quest.questId).goalFacts(questCtx, quest);
+    return `<div class="quest-card">
+        <div>${questTitleHtml(quest)}</div>
+        <div class="qc-facts">${say('journal_source', { source: source.name })}</div>
+        <div class="qc-goal">${say(def.goalKey, { ...goalFacts, base: anchor.name })}</div>
+        <div class="qc-facts">${anchor.where}</div>
+        <div class="qc-turns">${say('journal_turns_left', { turns: quest.timeoutTurn - turn })}</div>
+        <div class="qc-rewards">${questRewardsText(quest)}</div>
+        <div class="qc-foot"><span class="qc-abandon">${say('quest_card_abandon', { renown: questAbandonCost(quest) })}</span><button${isPlayerTurn() ? '' : ' disabled'}>${say('btn_abandon', {})}</button></div>
+    </div>`;
+}
+
+// Renown points, the level they make, and the points the next level needs
+// (nothing at the top level).
+function renownHtml() {
+    const next = quests.renownNextLevel();
+    const nextHtml = next ? `<div class="qr-next">${say('journal_next_level', next)}</div>` : '';
+    return `<div>${say('journal_renown', { points: quests.renown })}</div>
+        <div>${say('journal_renown_level', { level: quests.renownLevel() })}</div>${nextHtml}`;
+}
+
+function updateQuestPanel() {
+    const active = document.getElementById('quest-active');
+    active.innerHTML = quests.active ? activeQuestHtml(quests.active) : `<div class="quest-none">${say('journal_none', {})}</div>`;
+    document.getElementById('quest-renown').innerHTML = renownHtml();
+    active.querySelectorAll('button').forEach(btn => btn.addEventListener('click', confirmAbandonQuest));
+}
+
+// Abandon in the journal: asks once, stating the cost. Abandoning costs no MP.
+function confirmAbandonQuest() {
+    if (!isPlayerTurn()) return;
+    const quest = quests.active;
+    showDialog(say('title_abandon_quest', {}),
+        say('quest_abandon_confirm', { quest: questName(quest), renown: questAbandonCost(quest) }),
+        [{ label: say('btn_keep_quest', {}) },
+         { label: say('btn_abandon', {}), cls: 'btn-primary', action: abandonQuest }]);
 }
 
 // Sanctuary skill: rest in place in one cast — heal half HP/AE, roll the usual
@@ -3574,6 +3650,7 @@ document.getElementById('endgame-newgame').addEventListener('click', initGame);
 document.getElementById('btn-char').addEventListener('click', () => showPanel('char-panel'));
 document.getElementById('btn-skills').addEventListener('click', () => showPanel('skills-panel'));
 document.getElementById('btn-inv').addEventListener('click', () => showPanel('inv-panel'));
+document.getElementById('btn-quest').addEventListener('click', () => showPanel('quest-panel'));
 document.getElementById('btn-map').addEventListener('click', toggleWorldMap);
 document.getElementById('btn-collapse').addEventListener('click', toggleCollapse);
 
@@ -3623,6 +3700,8 @@ window.addEventListener('keydown', e => {
         showPanel('skills-panel');
     } else if (e.key === 'i' || e.key === 'I') {
         showPanel('inv-panel');
+    } else if (e.key === 'j' || e.key === 'J') {
+        showPanel('quest-panel');
     } else if (e.key >= '1' && e.key <= String(SKILL_SLOTS)) {
         activateSkillSlot(parseInt(e.key) - 1);
     } else if (e.key === 'r' || e.key === 'R') {

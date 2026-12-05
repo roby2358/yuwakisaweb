@@ -641,6 +641,34 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — The quest journal and the quest marker were built: the fourth side panel, Abandon and the ring on the anchor
+
+The sixth piece of the quest system (docs/ONTOLOGY.md, the questJournal and abandonQuest
+commands, "What the journal shows" and the Quest marker event). index.html gained a HUD
+button (J) and the `quest-panel` side panel; index.js added it to `SIDE_PANELS`, bound the
+key J beside C, S and I, and made `refreshOpenPanels` walk `SIDE_PANELS` instead of naming
+each panel, so a panel added there is redrawn with the rest. `updateQuestPanel` draws the
+active quest as a card (`activeQuestHtml`: name, level and tag, the source, the goal line
+from the def's `goalKey` and the template's `goalFacts`, distance and direction to the
+anchor, turns left, the rewards, and Abandon with its cost) or the "no active quest" line,
+and always the renown lines (`renownHtml`). `Quests.renownNextLevel()` was added for the
+last of them: `{ level, points }`, or null at the top level. Abandon is disabled unless
+`isPlayerTurn()` and opens a confirm (`confirmAbandonQuest`: Keep it / Abandon) whose
+Abandon calls `abandonQuest`, which until now nothing called. `drawQuestMarker` draws two
+concentric rings on the anchor hex in `drawScene` and `renderWorldMap`, under the tokens,
+whenever a quest is active. text.js gained the journal's labels (`journal_`), the confirm's
+title and line and the two buttons. Calls the design left unsaid, all proposed: the source
+and the anchor are named from where the warrior stands, as on an offer card; the cost on
+the button and in the confirm is the level's full cost, while the log line gives the points
+actually lost after the floor; the marker's colour and sizes are drawing constants in
+index.js (`QUEST_MARKER_`) beside the other canvas constants, not quest numbers in
+config.js; the key J is also ignored when the game is over or the world map is shown, as
+C, S and I are. `node test/quests.js` checks `renownNextLevel` at the floor, mid-scale and
+the top, and `node test/text.js` the journal's lines; the screen code has no check. The
+active quest can now be seen and abandoned in play; a completed or lapsed quest is still
+told by its log line alone, until the reward and lapse dialogs are built. The save shape
+did not change, and SAVE_VERSION stays at 10.
+
 ### 2026-12-05 — The quest offer panel was built: the Quests button, the offer cards and Accept
 
 The fifth piece of the quest system and its first screen (docs/ONTOLOGY.md, Opening the

@@ -210,6 +210,22 @@ Scale Ruin monster spawns linearly instead of quadratically. In index.js spawnRu
 ----
 Priority:   65
 Status: Done
+ID: questjournal-ttxs
+Created: 2026-12-05T00:14:44Z
+Updated: 2026-12-05T01:13:36Z
+
+Add the quest journal side panel and the quest marker.
+
+Goal: the player can see the active quest, their renown, and where to go, and can abandon.
+
+Settled design (docs/ONTOLOGY.md, "What the journal shows" and Events): a fourth slide-in panel with its own HUD button and the key J (ignored during a dialog), added to the side panels that refreshOpenPanels redraws. With a quest: name, level and source; the goal line from the def's goalKey and the template's goalFacts (a live count, or "deliver to" and the settlement); distance and direction from the warrior to the anchor; turns left; the rewards waiting; an Abandon button stating the renown cost, disabled unless isPlayerTurn(), which opens a confirm dialog (Keep it / Abandon) and costs no MP. Always: renown points, renown level, and the points the next level needs (none at the top; counting to level 0 at -1). With no quest it says so. A ring on the anchor hex is drawn under the tokens on the map and on the world map while a quest is active, seen or not.
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); J opens the journal with and without a quest, and abandoning clears the quest and the marker.
+----
+Priority:   65
+Status: Done
 ID: hutleave-yysd
 Created: 2026-11-26T22:05:38Z
 Updated: 2026-11-26T22:35:38Z
