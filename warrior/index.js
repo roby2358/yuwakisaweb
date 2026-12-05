@@ -175,7 +175,7 @@ let reachable = null;       // Map<string, cost>
 let attackable = null;      // Set<string> — enemy hexes within melee reach
 let turn = 1;
 let phase = 'player';       // 'player' | 'enemy' | 'animating' | 'dialog'
-function changePhase(p) { phase = p; refreshOpenPanels(); }
+function changePhase(p) { phase = p; hud.refreshOpenPanels(); }
 let gameOver = false;
 function isPlayerTurn() { return phase === 'player' && !gameOver; }
 let gameWon = false;
@@ -1389,7 +1389,7 @@ function checkHexEntry() {
         hex.skillGem = false;
         grantConsolation();
         hud.log(say('log_gem_sp', {}), 'log-info');
-        refreshOpenPanels();
+        hud.refreshOpenPanels();
     }
 
     // Magic-item prize pickup: a random-category magic item, rolled now.
@@ -1398,7 +1398,7 @@ function checkHexEntry() {
         const item = MagicItems.roll();
         player.inventory.push(item.id);
         hud.log(say('found_magic_item', { item: item.name }), 'log-gold');
-        refreshOpenPanels();
+        hud.refreshOpenPanels();
     }
 
     const enteredPoi = world.poiAt(player.q, player.r);
@@ -1584,7 +1584,7 @@ function loadGame() {
 
     computeMawDistances(world);
     refreshVision();
-    closeAllPanels();
+    hud.closeAllPanels();
     document.getElementById('dialog-overlay').classList.add('hidden');
     document.getElementById('endgame-overlay').classList.add('hidden');
     document.getElementById('intro-overlay').classList.add('hidden');
@@ -1677,7 +1677,7 @@ function initGame() {
     sprites.assign([...Object.values(ENEMY_TYPE), ...Object.keys(em.creatureDefs)]);
 
     // Close panels and overlays
-    closeAllPanels();
+    hud.closeAllPanels();
     document.getElementById('dialog-overlay').classList.add('hidden');
     document.getElementById('endgame-overlay').classList.add('hidden');
     document.getElementById('intro-overlay').classList.add('hidden');
@@ -1707,7 +1707,7 @@ function render() {
     drawScene();
     if (!em || !world || !player) return;
     hud.update();
-    refreshOpenPanels();
+    hud.refreshOpenPanels();
 }
 
 // The canvas alone — what the motion loop redraws each frame.
@@ -2075,12 +2075,6 @@ function enemyColor(type) {
 // HUD & PANELS
 // ================================================================
 
-function refreshOpenPanels() {
-    for (const [id, update] of Object.entries(SIDE_PANELS)) {
-        if (!document.getElementById(id).classList.contains('hidden')) update();
-    }
-}
-
 function updateCharPanel() {
     const panel = document.getElementById('char-stats');
     const stats = ['might', 'reflex', 'warding', 'vigor'];
@@ -2094,7 +2088,6 @@ function updateCharPanel() {
         html += '</div>';
     }
     html += `<div class="stat-row"><span>${say('char_sp', { sp: player.sp, applied: player.appliedSP(), max: MAX_SP })}</span></div>`;
-    panel.innerHTML = html;
 
     // Derived
     const derived = document.getElementById('char-derived');
@@ -2113,7 +2106,7 @@ function updateCharPanel() {
     for (const slot of [EQUIP_SLOT.WEAPON, EQUIP_SLOT.ARMOR, EQUIP_SLOT.ARTIFACT]) {
         const id = player.equipment[slot];
         const item = id ? ALL_EQUIPMENT[id] : null;
-        ehtml += `<div class="equip-item"><span style="color:#888">${slot}:</span> <span class="${item ? itemRarityClass(item) : 'rar-poor'}">${item ? item.name : say('char_empty_slot', {})}</span></div>`;
+        ehtml += `<div class="equip-item"><span style="color:#888">${slot}:</span> <span class="${item ? hud.itemRarityClass(item) : 'rar-poor'}">${item ? item.name : say('char_empty_slot', {})}</span></div>`;
     }
     ehtml += '</div>';
     equip.innerHTML = ehtml;
@@ -2128,19 +2121,16 @@ function updateCharPanel() {
     metrics.innerHTML = `<div class="derived-section" style="margin-top:10px"><div style="color:#888;font-size:11px;margin-bottom:2px">${say('metric_title', {})}</div>${row(say('metric_all_turns', {}), turnTimeStats(turnTimesAll))}${row(say('metric_outside_poi', {}), turnTimeStats(turnTimesNonPoi))}</div>`;
 
     // Stat point buttons
-    panel.querySelectorAll('.plus-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const stat = btn.dataset.stat;
-            player.stats[stat]++;
-            player.statPoints--;
-            player.hp = Math.min(player.hp, player.maxHP());
-            player.aether = Math.min(player.aether, player.maxAether());
-            updateCharPanel();
-            hud.update();
-            hud.updateSkillBar();
-            render();
-        });
-    });
+    Hud.fill(panel, html, [['.plus-btn', btn => {
+        player.stats[btn.dataset.stat]++;
+        player.statPoints--;
+        player.hp = Math.min(player.hp, player.maxHP());
+        player.aether = Math.min(player.aether, player.maxAether());
+        updateCharPanel();
+        hud.update();
+        hud.updateSkillBar();
+        render();
+    }]]);
 }
 
 // The single path every discovery channel uses to grant a skill. Returns false
@@ -2243,39 +2233,26 @@ function updateSkillsPanel() {
             </div>`;
         }
     }
-    list.innerHTML = html;
-
-    // Wire up equip/unequip
-    list.querySelectorAll('[data-unequip]').forEach(el => {
-        el.addEventListener('click', () => {
-            const slot = parseInt(el.dataset.unequip);
-            player.skills[slot] = null;
+    Hud.fill(list, html, [
+        ['[data-unequip]', el => {
+            player.skills[parseInt(el.dataset.unequip)] = null;
             updateSkillsPanel();
             hud.updateSkillBar();
-        });
-    });
-    list.querySelectorAll('[data-equip]').forEach(el => {
-        el.addEventListener('click', (e) => {
+        }],
+        ['[data-equip]', (el, e) => {
             if (e.target.closest('[data-use]')) return; // don't equip when clicking Use
-            const skillId = el.dataset.equip;
             const emptySlot = player.skills.indexOf(null);
-            if (emptySlot >= 0) {
-                player.skills[emptySlot] = skillId;
-            } else {
-                // No opening — swap into the last slot
-                player.skills[SKILL_SLOTS - 1] = skillId;
-            }
+            // No opening: swap into the last slot
+            player.skills[emptySlot >= 0 ? emptySlot : SKILL_SLOTS - 1] = el.dataset.equip;
             updateSkillsPanel();
             hud.updateSkillBar();
-        });
-    });
-    // Wire up direct invoke from panel
-    list.querySelectorAll('[data-use]').forEach(el => {
-        el.addEventListener('click', (e) => {
+        }],
+        // direct invoke from the panel
+        ['[data-use]', (el, e) => {
             e.stopPropagation();
             activateSkill(el.dataset.use);
-        });
-    });
+        }],
+    ]);
 }
 
 function updateInvPanel() {
@@ -2291,8 +2268,7 @@ function updateInvPanel() {
         const item = ALL_EQUIPMENT[id];
         if (!item) continue;
         html += `<div class="inv-item equipped">
-            <div><span class="${itemRarityClass(item)}">${item.name}</span> <span style="color:#888">(${slot})</span><br>
-            <span style="color:#aaa;font-size:11px">${itemStatLine(item)}</span></div>
+            ${hud.itemSummaryHtml(item, false)}
             <button data-action="unequip" data-id="${id}" data-slot="${slot}"${disabled}>${say('btn_unequip', {})}</button>
         </div>`;
     }
@@ -2303,81 +2279,30 @@ function updateInvPanel() {
         if (!item) continue;
         const slot = item.slot;
         html += `<div class="inv-item">
-            <div><span class="${itemRarityClass(item)}">${item.name}</span> <span style="color:#888">(${slot})</span> ${compareToEquippedHtml(item)}<br>
-            <span style="color:#aaa;font-size:11px">${itemStatLine(item)}</span></div>
+            ${hud.itemSummaryHtml(item, true)}
             <button data-action="equip" data-id="${id}" data-slot="${slot}"${disabled}>${say('btn_equip', {})}</button>
         </div>`;
     }
 
     if (!html) html = `<div style="color:#555">${say('inv_no_items', {})}</div>`;
-    list.innerHTML = html;
-
-    list.querySelectorAll('button').forEach(btn => {
-        btn.addEventListener('click', () => {
-            if (!isPlayerTurn()) return;
-            const action = btn.dataset.action;
-            const id = btn.dataset.id;
-            const slot = btn.dataset.slot;
-            if (action === 'equip') {
-                equipFromInventory(id);
-            } else if (action === 'unequip') {
-                player.equipment[slot] = null;
-                player.inventory.unshift(id);
-            }
-            clampPlayerVitals();
-            updateInvPanel();
-            updateCharPanel();
-            hud.update();
-            hud.updateSkillBar();
-            render();
-        });
-    });
+    Hud.fill(list, html, [['button', btn => {
+        if (!isPlayerTurn()) return;
+        const { action, id, slot } = btn.dataset;
+        if (action === 'equip') {
+            equipFromInventory(id);
+        } else if (action === 'unequip') {
+            player.equipment[slot] = null;
+            player.inventory.unshift(id);
+        }
+        clampPlayerVitals();
+        updateInvPanel();
+        updateCharPanel();
+        hud.update();
+        hud.updateSkillBar();
+        render();
+    }]]);
 }
 
-// Rarity class for an item's name: magical gear stands apart; mundane gear
-// steps up by smith tier.
-function itemRarityClass(item) {
-    if (item.magical) return 'rar-magic';
-    if (item.tier >= 3) return 'rar-fine';
-    if (item.tier === 0) return 'rar-poor';
-    return 'rar-common';
-}
-
-// The numeric stats worth comparing between two pieces of gear in the same slot.
-const COMPARE_STATS = [
-    { key: 'damage', label: 'stat_short_damage' },
-    { key: 'range', label: 'stat_short_range' },
-    { key: 'defense', label: 'stat_short_defense' },
-];
-
-// How an item's numbers differ from what's equipped in its slot, as HTML
-// ("Dmg +2 Range −1"). Empty when the slot is empty or the numbers match.
-function compareToEquippedHtml(item) {
-    const equippedId = player.equipment[item.slot];
-    if (!equippedId || equippedId === item.id) return '';
-    const equipped = ALL_EQUIPMENT[equippedId];
-    return COMPARE_STATS
-        .filter(st => item[st.key] !== undefined && equipped[st.key] !== undefined)
-        .map(st => ({ label: say(st.label, {}), diff: item[st.key] - equipped[st.key] }))
-        .filter(d => d.diff !== 0)
-        .map(d => `<span class="delta ${d.diff > 0 ? 'up' : 'down'}">${d.label} ${d.diff > 0 ? '+' : '−'}${Math.abs(d.diff)}</span>`)
-        .join(' ');
-}
-
-function itemStatLine(item) {
-    const parts = [];
-    if (item.damage !== undefined) parts.push(say('stat_damage', { n: item.damage }));
-    if (item.range) parts.push(say('stat_range', { n: item.range }));
-    if (item.type === 'melee' || item.type === 'ranged') parts.push(say('mp_n', { n: weaponMpCost(item) }));
-    if (item.defense !== undefined) parts.push(say('stat_defense', { n: item.defense }));
-    if (item.special) {
-        parts.push(itemSpecialText(item));
-    }
-    return parts.join(' | ');
-}
-
-// The shop's inspect pane: a fuller readout of one item than its terse row —
-// name, slot, and full effect list — shown when a shop row is clicked.
 // Puts a carried item on; whatever was in its slot goes to the front of the inventory.
 // Shared by the Inventory panel and the smiths' sell lists.
 function equipFromInventory(id) {
@@ -2394,52 +2319,11 @@ function clampPlayerVitals() {
     player.aether = Math.min(player.aether, player.maxAether());
 }
 
-function shopItemDetailHtml(item) {
-    return `<span class="si-name ${itemRarityClass(item)}">${item.name}</span>`
-        + ` <span style="color:#888">(${item.slot})</span> ${compareToEquippedHtml(item)}`
-        + `<div class="si-stats">${itemStatLine(item)}</div>`;
-}
-
-// Side panels keyed by id → the function that refreshes their contents.
-const SIDE_PANELS = {
-    'char-panel': updateCharPanel,
-    'skills-panel': updateSkillsPanel,
-    'inv-panel': updateInvPanel,
-    'quest-panel': () => questViews.updatePanel(),
-};
-let activePanel = 'char-panel';  // last panel selected via C/S/I/J — what the collapse button re-opens
-
-function closeAllPanels() {
-    Object.keys(SIDE_PANELS).forEach(id => document.getElementById(id).classList.add('hidden'));
-    updateCollapseBtn();
-}
-
-function anyPanelOpen() {
-    return Object.keys(SIDE_PANELS).some(id => !document.getElementById(id).classList.contains('hidden'));
-}
-
-function updateCollapseBtn() {
-    const btn = document.getElementById('btn-collapse');
-    if (!btn) return;
-    const open = anyPanelOpen();
-    btn.textContent = open ? '' : '☰';   // open: an up chevron, drawn in CSS
-    btn.classList.toggle('open', open);
-}
-
-// Select a panel: always show it (never toggles off) — pressing S then S stays on Skills.
-function showPanel(id) {
-    activePanel = id;
-    closeAllPanels();
-    document.getElementById(id).classList.remove('hidden');
-    SIDE_PANELS[id]();
-    updateCollapseBtn();
-}
-
-// The ☰ / chevron button is the only hide/show control.
-function toggleCollapse() {
-    if (anyPanelOpen()) closeAllPanels();
-    else showPanel(activePanel);
-}
+// Side panels: each registers the function that refreshes its contents.
+hud.addPanel('char-panel', updateCharPanel);
+hud.addPanel('skills-panel', updateSkillsPanel);
+hud.addPanel('inv-panel', updateInvPanel);
+hud.addPanel('quest-panel', () => questViews.updatePanel());
 
 // ================================================================
 // DIALOGS
@@ -2527,7 +2411,7 @@ function grantVisitSP(poi) {
     player.seenDialogs.add(key);
     player.gainSP(1);
     hud.log(say('log_one_sp', {}), 'log-info');
-    refreshOpenPanels();
+    hud.refreshOpenPanels();
 }
 
 function showHavenDialog(poi) {
@@ -2749,7 +2633,7 @@ function renderShopDialog(poi, kind) {
         if (!smith.itemFilter(equip)) continue;
         const shopPrice = item.price;
         bodyHtml += `<div class="shop-item" data-detail="${item.id}">
-            <div><span class="${itemRarityClass(equip)}">${item.name}</span> ${compareToEquippedHtml(equip)}<br><span style="color:#aaa;font-size:11px">${itemStatLine(equip)}</span></div>
+            <div><span class="${hud.itemRarityClass(equip)}">${item.name}</span> ${hud.compareToEquippedHtml(equip)}<br><span style="color:#aaa;font-size:11px">${hud.itemStatLine(equip)}</span></div>
             <button data-id="${item.id}" data-price="${shopPrice}" ${player.gold < shopPrice ? 'disabled' : ''}>${say('btn_buy', { gold: shopPrice })}</button>
         </div>`;
     }
@@ -2786,7 +2670,7 @@ function renderShopDialog(poi, kind) {
             if (!smith.itemFilter(item)) continue;
             const sp = sellPrice(item);
             bodyHtml += `<div class="shop-item" data-detail="${id}">
-                <div class="${itemRarityClass(item)}">${item.name}</div>
+                <div class="${hud.itemRarityClass(item)}">${item.name}</div>
                 <span class="shop-actions">
                     <button data-shop-equip="${id}">${say('btn_equip', {})}</button>
                     <button data-sell="${id}" data-sell-idx="${i}" data-price="${sp}">${say('btn_sell', { gold: sp })}</button>
@@ -2809,7 +2693,7 @@ function renderShopDialog(poi, kind) {
         row.addEventListener('click', (e) => {
             if (e.target.closest('button')) return;
             const item = ALL_EQUIPMENT[row.dataset.detail];
-            if (item && infoPane) infoPane.innerHTML = shopItemDetailHtml(item);
+            if (item && infoPane) infoPane.innerHTML = hud.shopItemDetailHtml(item);
         });
     });
     body.querySelectorAll('button[data-buy-skill]').forEach(btn => {
@@ -2820,7 +2704,7 @@ function renderShopDialog(poi, kind) {
             player.gold -= price;
             learnSkill(skillId);
             hud.log(say('log_bought_skill', { skill: SKILLS[skillId].name }), 'log-gold');
-            refreshOpenPanels();
+            hud.refreshOpenPanels();
             showShopDialog(poi, kind);
         });
     });
@@ -2832,7 +2716,7 @@ function renderShopDialog(poi, kind) {
                 player.gold -= price;
                 player.inventory.push(id);
                 hud.log(say('log_bought', { item: ALL_EQUIPMENT[id].name }), 'log-gold');
-                refreshOpenPanels();
+                hud.refreshOpenPanels();
                 showShopDialog(poi, kind); // refresh
             }
         });
@@ -2864,7 +2748,7 @@ function renderShopDialog(poi, kind) {
             body.querySelectorAll('button[data-id]').forEach(b => {
                 b.disabled = player.gold < parseInt(b.dataset.price);
             });
-            refreshOpenPanels();
+            hud.refreshOpenPanels();
         });
     }
     body.querySelectorAll('button[data-shop-equip]').forEach(btn => {
@@ -2872,7 +2756,7 @@ function renderShopDialog(poi, kind) {
             equipFromInventory(btn.dataset.shopEquip);
             clampPlayerVitals();
             hud.updateSkillBar();
-            refreshOpenPanels();
+            hud.refreshOpenPanels();
             renderShopDialog(poi, kind);
         });
     });
@@ -2897,7 +2781,7 @@ function renderShopDialog(poi, kind) {
             body.querySelectorAll('button[data-id]').forEach(b => {
                 b.disabled = player.gold < parseInt(b.dataset.price);
             });
-            refreshOpenPanels();
+            hud.refreshOpenPanels();
         });
     });
 }
@@ -3087,7 +2971,7 @@ function showTrainDialog() {
     const rerender = () => {
         const prev = root.querySelector('.train-scroll');
         const top = prev ? prev.scrollTop : 0;
-        refreshOpenPanels();
+        hud.refreshOpenPanels();
         hud.updateSkillBar();
         showTrainDialog();
         const next = root.querySelector('.train-scroll');
@@ -3421,12 +3305,12 @@ document.getElementById('new-game').addEventListener('click', () => {
 
 document.getElementById('endgame-newgame').addEventListener('click', initGame);
 
-document.getElementById('btn-char').addEventListener('click', () => showPanel('char-panel'));
-document.getElementById('btn-skills').addEventListener('click', () => showPanel('skills-panel'));
-document.getElementById('btn-inv').addEventListener('click', () => showPanel('inv-panel'));
-document.getElementById('btn-quest').addEventListener('click', () => showPanel('quest-panel'));
+document.getElementById('btn-char').addEventListener('click', () => hud.showPanel('char-panel'));
+document.getElementById('btn-skills').addEventListener('click', () => hud.showPanel('skills-panel'));
+document.getElementById('btn-inv').addEventListener('click', () => hud.showPanel('inv-panel'));
+document.getElementById('btn-quest').addEventListener('click', () => hud.showPanel('quest-panel'));
 document.getElementById('btn-map').addEventListener('click', toggleWorldMap);
-document.getElementById('btn-collapse').addEventListener('click', toggleCollapse);
+document.getElementById('btn-collapse').addEventListener('click', () => hud.toggleCollapse());
 
 // Skill bar clicks
 document.querySelectorAll('.skill-slot[data-slot]').forEach(slot => {
@@ -3467,15 +3351,15 @@ window.addEventListener('keydown', e => {
         hexAction();
     } else if (e.key === 'Escape') {
         if (targeting) { targeting = null; render(); hud.updateSkillBar(); }
-        else { deselectPlayer(); closeAllPanels(); render(); }
+        else { deselectPlayer(); hud.closeAllPanels(); render(); }
     } else if (e.key === 'c' || e.key === 'C') {
-        showPanel('char-panel');
+        hud.showPanel('char-panel');
     } else if (e.key === 's' || e.key === 'S') {
-        showPanel('skills-panel');
+        hud.showPanel('skills-panel');
     } else if (e.key === 'i' || e.key === 'I') {
-        showPanel('inv-panel');
+        hud.showPanel('inv-panel');
     } else if (e.key === 'j' || e.key === 'J') {
-        showPanel('quest-panel');
+        hud.showPanel('quest-panel');
     } else if (e.key >= '1' && e.key <= String(SKILL_SLOTS)) {
         activateSkillSlot(parseInt(e.key) - 1);
     } else if (e.key === 'r' || e.key === 'R') {

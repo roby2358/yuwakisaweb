@@ -4,7 +4,9 @@
 // index.js passes it everything else through `hudCtx`: the live `player`,
 // `world`, `em`, `turn`, `hoveredHex` and `targeting`, and `isPlayerTurn`,
 // `checkSkillUsage`, `enemyEffectiveMaxHp`, `enemyRangedAttack`, `terrainName`,
-// `xpForLevel` and `levelCap`.
+// `xpForLevel` and `levelCap`. It also runs the side panels (Character, Skills,
+// Inventory, Quest journal): each registers its refresh function with `addPanel`,
+// and the Hud shows one at a time, closes them, and refreshes the open ones.
 
 class Hud {
     // One glyph per targeting kind: the skill bar's icon says how a skill is aimed.
@@ -26,6 +28,65 @@ class Hud {
     constructor(hctx) {
         this.hctx = hctx;
         this.logPinned = false;
+        this.panels = new Map();   // panel element id -> the function that refreshes its contents
+        this.activePanel = null;   // last panel shown: what the collapse button re-opens
+    }
+
+    // ---- The side panels ----
+
+    // Fill a panel's container with html, then wire a click handler to every element
+    // the selector finds: bindings are [selector, (element, event) => ...] pairs.
+    static fill(container, html, bindings) {
+        container.innerHTML = html;
+        for (const [selector, onClick] of bindings) {
+            container.querySelectorAll(selector).forEach(el => el.addEventListener('click', e => onClick(el, e)));
+        }
+    }
+
+    addPanel(id, update) {
+        this.panels.set(id, update);
+        if (!this.activePanel) this.activePanel = id;
+    }
+
+    panelIsOpen(id) {
+        return !document.getElementById(id).classList.contains('hidden');
+    }
+
+    anyPanelOpen() {
+        return [...this.panels.keys()].some(id => this.panelIsOpen(id));
+    }
+
+    refreshOpenPanels() {
+        for (const [id, update] of this.panels) {
+            if (this.panelIsOpen(id)) update();
+        }
+    }
+
+    closeAllPanels() {
+        for (const id of this.panels.keys()) document.getElementById(id).classList.add('hidden');
+        this.updateCollapseBtn();
+    }
+
+    updateCollapseBtn() {
+        const btn = document.getElementById('btn-collapse');
+        const open = this.anyPanelOpen();
+        btn.textContent = open ? '' : '☰';   // open: an up chevron, drawn in CSS
+        btn.classList.toggle('open', open);
+    }
+
+    // Select a panel: always show it (never toggles off), so pressing S then S stays on Skills.
+    showPanel(id) {
+        this.activePanel = id;
+        this.closeAllPanels();
+        document.getElementById(id).classList.remove('hidden');
+        this.panels.get(id)();
+        this.updateCollapseBtn();
+    }
+
+    // The ☰ / chevron button is the only hide/show control.
+    toggleCollapse() {
+        if (this.anyPanelOpen()) this.closeAllPanels();
+        else this.showPanel(this.activePanel);
     }
 
     // ---- The bars and the context bar ----
@@ -150,6 +211,63 @@ class Hud {
                 active: !!targeting && targeting.skill === skillId,
             });
         }
+    }
+
+    // ---- Item readouts (the Inventory panel, the Character panel and the shops) ----
+
+    // The numeric stats worth comparing between two pieces of gear in the same slot.
+    static COMPARE_STATS = [
+        { key: 'damage', label: 'stat_short_damage' },
+        { key: 'range', label: 'stat_short_range' },
+        { key: 'defense', label: 'stat_short_defense' },
+    ];
+
+    // Rarity class for an item's name: magical gear stands apart; mundane gear
+    // steps up by smith tier.
+    itemRarityClass(item) {
+        if (item.magical) return 'rar-magic';
+        if (item.tier >= 3) return 'rar-fine';
+        if (item.tier === 0) return 'rar-poor';
+        return 'rar-common';
+    }
+
+    // How an item's numbers differ from what's equipped in its slot, as HTML
+    // ("Dmg +2 Range −1"). Empty when the slot is empty or the numbers match.
+    compareToEquippedHtml(item) {
+        const equippedId = this.hctx.player.equipment[item.slot];
+        if (!equippedId || equippedId === item.id) return '';
+        const equipped = ALL_EQUIPMENT[equippedId];
+        return Hud.COMPARE_STATS
+            .filter(st => item[st.key] !== undefined && equipped[st.key] !== undefined)
+            .map(st => ({ label: say(st.label, {}), diff: item[st.key] - equipped[st.key] }))
+            .filter(d => d.diff !== 0)
+            .map(d => `<span class="delta ${d.diff > 0 ? 'up' : 'down'}">${d.label} ${d.diff > 0 ? '+' : '−'}${Math.abs(d.diff)}</span>`)
+            .join(' ');
+    }
+
+    itemStatLine(item) {
+        const parts = [];
+        if (item.damage !== undefined) parts.push(say('stat_damage', { n: item.damage }));
+        if (item.range) parts.push(say('stat_range', { n: item.range }));
+        if (item.type === 'melee' || item.type === 'ranged') parts.push(say('mp_n', { n: weaponMpCost(item) }));
+        if (item.defense !== undefined) parts.push(say('stat_defense', { n: item.defense }));
+        if (item.special) parts.push(itemSpecialText(item));
+        return parts.join(' | ');
+    }
+
+    // An inventory row's text: name, slot, (the comparison with what is worn when
+    // `compare`), then the stat line.
+    itemSummaryHtml(item, compare) {
+        return `<div><span class="${this.itemRarityClass(item)}">${item.name}</span> <span style="color:#888">(${item.slot})</span>${compare ? ' ' + this.compareToEquippedHtml(item) : ''}<br>
+            <span style="color:#aaa;font-size:11px">${this.itemStatLine(item)}</span></div>`;
+    }
+
+    // The shop's inspect pane: a fuller readout of one item than its terse row,
+    // shown when a shop row is clicked.
+    shopItemDetailHtml(item) {
+        return `<span class="si-name ${this.itemRarityClass(item)}">${item.name}</span>`
+            + ` <span style="color:#888">(${item.slot})</span> ${this.compareToEquippedHtml(item)}`
+            + `<div class="si-stats">${this.itemStatLine(item)}</div>`;
     }
 
     // ---- The combat log ----

@@ -16,7 +16,10 @@ function el() {
     return {
         textContent: '', innerHTML: '', title: '', style: {}, dataset: {}, children: [], parentNode: null,
         scrollTop: 0, scrollHeight: 0,
-        classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)), contains: c => classes.has(c) },
+        classList: {
+            toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)),
+            add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
+        },
         appendChild(c) { c.parentNode = this; this.children.push(c); },
         remove() { this.parentNode.children.splice(this.parentNode.children.indexOf(this), 1); this.parentNode = null; },
         querySelectorAll() { return this.children.slice(); },
@@ -33,7 +36,7 @@ const timers = [];
 const setTimeout = fn => { timers.push(fn); return timers.length; };
 const clearTimeout = () => {};
 
-const g = loadWith(scripts.slice(0, scripts.indexOf('hud.js') + 1), ['Hud', 'Player'], { document, setTimeout, clearTimeout });
+const g = loadWith(scripts.slice(0, scripts.indexOf('hud.js') + 1), ['Hud', 'Player', 'ALL_EQUIPMENT'], { document, setTimeout, clearTimeout });
 const { Hud } = g;
 
 // ---- the bars ----
@@ -92,5 +95,62 @@ assert.equal(log.children.length, 1);
 assert.equal(timers.length, before, 'a pinned entry is not set to fade');
 hud.toggleLogPin();
 assert.equal(timers.length, before + 1, 'unpinning sets the kept entries to fade');
+
+// ---- the side panels: one shown at a time, the collapse button re-opens the last ----
+const refreshed = [];
+hud.addPanel('a-panel', () => refreshed.push('a'));
+hud.addPanel('b-panel', () => refreshed.push('b'));
+nodes['a-panel'] = el(); nodes['b-panel'] = el();
+nodes['a-panel'].classList.add('hidden'); nodes['b-panel'].classList.add('hidden');
+assert.equal(hud.anyPanelOpen(), false);
+
+hud.showPanel('b-panel');
+assert.deepEqual(refreshed, ['b']);
+assert.equal(hud.panelIsOpen('b-panel'), true);
+assert.equal(hud.panelIsOpen('a-panel'), false);
+assert.equal(nodes['btn-collapse'].classList.contains('open'), true);
+
+hud.showPanel('b-panel');               // showing again never toggles off
+assert.equal(hud.panelIsOpen('b-panel'), true);
+
+hud.refreshOpenPanels();                // only the open one refreshes
+assert.deepEqual(refreshed.slice(2), ['b']);
+
+hud.toggleCollapse();                   // collapse: everything closed
+assert.equal(hud.anyPanelOpen(), false);
+assert.equal(nodes['btn-collapse'].textContent, '☰');
+hud.toggleCollapse();                   // expand: the last panel shown
+assert.equal(hud.panelIsOpen('b-panel'), true);
+hud.showPanel('a-panel');
+assert.equal(hud.panelIsOpen('b-panel'), false);
+
+// ---- item readouts: rarity, comparison with what is worn, the summary row ----
+const weapons = Object.values(g.ALL_EQUIPMENT).filter(i => i.slot === 'weapon' && !i.magical && i.damage !== undefined);
+const [worn, other] = weapons;
+assert.ok(worn && other, 'two mundane weapons exist');
+player.equipment.weapon = worn.id;
+assert.equal(hud.compareToEquippedHtml(worn), '', 'an item compared with itself shows nothing');
+const gap = other.damage - worn.damage;
+assert.equal(hud.compareToEquippedHtml(other).includes('delta'), gap !== 0 || other.range !== worn.range);
+assert.equal(hud.itemRarityClass({ magical: true }), 'rar-magic');
+assert.equal(hud.itemRarityClass({ tier: 0 }), 'rar-poor');
+assert.equal(hud.itemRarityClass({ tier: 3 }), 'rar-fine');
+assert.equal(hud.itemRarityClass({ tier: 1 }), 'rar-common');
+const plain = hud.itemSummaryHtml(worn, false);
+assert.ok(plain.includes(worn.name) && plain.includes('(' + worn.slot + ')'));
+assert.ok(hud.itemStatLine(worn).length > 0);
+assert.ok(hud.shopItemDetailHtml(worn).includes('si-stats'));
+
+// ---- Hud.fill: html set, then a click handler per matching element ----
+const box = el();
+const hits = [];
+const found = { '.a': [el(), el()], '.b': [el()] };
+for (const [sel, els] of Object.entries(found)) els.forEach((x, i) => { x.listeners = []; x.addEventListener = (ev, fn) => x.listeners.push(fn); });
+box.querySelectorAll = sel => found[sel];
+Hud.fill(box, '<i>x</i>', [['.a', (e, ev) => hits.push(['a', ev])], ['.b', e => hits.push(['b'])]]);
+assert.equal(box.innerHTML, '<i>x</i>');
+found['.a'][1].listeners[0]('evt');
+found['.b'][0].listeners[0]('evt');
+assert.deepEqual(hits, [['a', 'evt'], ['b']]);
 
 console.log('hud ok');

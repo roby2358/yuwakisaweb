@@ -199,9 +199,9 @@ class QuestViews {
     updatePanel() {
         const { quests } = this.vctx;
         const active = document.getElementById('quest-active');
-        active.innerHTML = quests.active ? this.activeQuestHtml(quests.active) : `<div class="quest-none">${say('journal_none', {})}</div>`;
+        const html = quests.active ? this.activeQuestHtml(quests.active) : `<div class="quest-none">${say('journal_none', {})}</div>`;
+        Hud.fill(active, html, [['button', () => this.confirmAbandon()]]);
         document.getElementById('quest-renown').innerHTML = this.renownHtml();
-        active.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => this.confirmAbandon()));
     }
 
     // Abandon in the journal: asks once, stating the cost. Abandoning costs no MP.
