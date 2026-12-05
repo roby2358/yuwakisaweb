@@ -11,7 +11,12 @@
 // enemies being lured out past the radius. Then the Haul template (Deliver,
 // Courier): identify picking another settlement within reach that can be walked
 // to and nothing at levels 0 and 1, goalMet on the dropoff hex alone, and the
-// timeout of a normal and a tight quest over routes of known cost.
+// timeout of a normal and a tight quest over routes of known cost. Then the
+// lifecycle through the Quests class: a settlement's random slots resolved into
+// offers with the map unchanged, the accept rules (refusals, the target
+// identified again, setup, the timeout, a withdrawn offer), completion paying
+// the reward level's row, and abandon and timeout costing the real level's
+// renown, never past the floor.
 // Run: node test/quests.js
 'use strict';
 
@@ -31,14 +36,16 @@ const { Quests, QUEST_CURVES, offerLevels, offerAcceptable, windfallBoost, WINDF
     QUEST_DEFS, QUEST_TEMPLATES, CLEAR_FILTERS, questTemplate, EnemyManager, SkillAction, TERRAIN, ENEMY_TYPE, TEXT, say,
     CHAOS_SPAWN_POOL, SHATTER_RADIUS, UNSHATTERED_VERSION, UNDISTRESSED_VERSION, DISTRESSED_VERSION,
     CLEANSE_RADIUS, RELIEVE_RADIUS, CULL_RADIUS, CLEANSE_CHAOS_SHARE, WRAITH_CAP, TIMEOUT_TRAVEL_FACTOR, TIMEOUT_BASE, hexesInRange, hexDistance, hexKey,
-    questTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors, TIGHT_TRAVEL_FACTOR, TIGHT_BASE, TIGHT_GOLD_FACTOR } =
+    questTimeout, bfsHexes, MOVEMENT_COST, PLAYER_MP, hexNeighbors, TIGHT_TRAVEL_FACTOR, TIGHT_BASE, TIGHT_GOLD_FACTOR,
+    questRewards, questAbandonCost, Player, ALL_EQUIPMENT, WORDING_RANGE } =
     load(scripts.slice(0, at + 1), ['Quests', 'QUEST_CURVES', 'offerLevels', 'offerAcceptable', 'windfallBoost', 'WINDFALL_BOOSTS',
         'QUEST_LEVEL_MAX', 'RENOWN_FLOOR', 'SLOTS_BY_POI', 'SLOT_STATE', 'SLOT_RANDOM_CHANCE', 'OFFER_TURNS', 'RANDOM_TURNS', 'NONE_TURNS',
         'GameWorld', 'POI', 'NUM_CREATURE_TIERS',
         'QUEST_DEFS', 'QUEST_TEMPLATES', 'CLEAR_FILTERS', 'questTemplate', 'EnemyManager', 'SkillAction', 'TERRAIN', 'ENEMY_TYPE', 'TEXT', 'say',
         'CHAOS_SPAWN_POOL', 'SHATTER_RADIUS', 'UNSHATTERED_VERSION', 'UNDISTRESSED_VERSION', 'DISTRESSED_VERSION',
         'CLEANSE_RADIUS', 'RELIEVE_RADIUS', 'CULL_RADIUS', 'CLEANSE_CHAOS_SHARE', 'WRAITH_CAP', 'TIMEOUT_TRAVEL_FACTOR', 'TIMEOUT_BASE', 'hexesInRange', 'hexDistance', 'hexKey',
-        'questTimeout', 'bfsHexes', 'MOVEMENT_COST', 'PLAYER_MP', 'hexNeighbors', 'TIGHT_TRAVEL_FACTOR', 'TIGHT_BASE', 'TIGHT_GOLD_FACTOR']);
+        'questTimeout', 'bfsHexes', 'MOVEMENT_COST', 'PLAYER_MP', 'hexNeighbors', 'TIGHT_TRAVEL_FACTOR', 'TIGHT_BASE', 'TIGHT_GOLD_FACTOR',
+        'questRewards', 'questAbandonCost', 'Player', 'ALL_EQUIPMENT', 'WORDING_RANGE']);
 
 // Arrays made inside the vm context have another realm's prototype; copy them
 // before a strict deepEqual.
@@ -713,6 +720,380 @@ walledOff(village, 1, () => {
 assert.equal(em.enemies.length, 0);
 assertShatterBookkeeping('after the haul checks');
 
+// ================================================================
+// The lifecycle: offers, accept, complete, abandon, timeout
+// ================================================================
+assert.equal(em.enemies.length, 0);
+const warrior = new Player(haven.q, haven.r);
+const life = { world, em, player: warrior, victory: { goldCollected: 0 }, turn: 100, pathCosts };
+// The warrior stands on a hex (the helpers above read `player` for where that is).
+const stand = at => { Object.assign(warrior, { q: at.q, r: at.r }); Object.assign(player, { q: at.q, r: at.r }); };
+const settlementById = id => settlements.find(p => p.id === id);
+const offerKey = offer => offer.questId + '@' + offer.anchorPoiId;
+function assertExpiryInRange(slot, turn, what) {
+    const [min, max] = TURN_RANGE[slot.state];
+    const left = slot.expiresTurn - turn;
+    assert.ok(left >= min && left <= max, what + ': a ' + slot.state + ' slot expires in ' + left + ' turns');
+}
+// A Quests with every slot empty, so each check puts in the offers it means to.
+function freshQuests() {
+    const fresh = new Quests(life);
+    fresh.dealSlots();
+    for (const slot of fresh.allSlots()) Object.assign(slot, { state: SLOT_STATE.NONE, expiresTurn: life.turn + 1000 });
+    return fresh;
+}
+// Puts a hand-made offer in a slot of the settlement and returns the slot.
+function standingOffer(q, base, slotIndex, def, anchorBase, level, rewardLevel, needsSetup) {
+    const slot = q.slotsAt(base)[slotIndex];
+    return Object.assign(slot, { state: SLOT_STATE.OFFER, expiresTurn: life.turn + 50,
+        offer: { ...questAt(def, anchorBase, level), rewardLevel, wording: 0, magicItem: false, needsSetup } });
+}
+const makeRandom = slots => slots.forEach(slot => { slot.state = SLOT_STATE.RANDOM; delete slot.offer; });
+
+// ---- Resolving a settlement's slots ----
+// A new warrior (renown level 0) is offered levels 0 and 1, which reach no
+// further than the settlement itself: each quest it may offer, once.
+const OFFERED_AT_START = { [POI.HAVEN]: ['cleanse', 'relieve'], [POI.VILLAGE]: ['cleanse', 'cull', 'relieve'] };
+for (const base of [haven, village]) {
+    const q = freshQuests();
+    stand(base);
+    const slots = q.slotsAt(base);
+    const drawn = new Set();
+    const wordings = new Set();
+    for (let i = 0; i < TRIES; i++) {
+        makeRandom(slots);
+        const before = mapState();
+        const offers = q.offersAt(base);
+        assert.equal(mapState(), before, 'working out offers changed the map');
+        assert.equal(q.active, null);
+        assert.ok(slots.every(s => s.state !== SLOT_STATE.RANDOM), 'a random slot was left unresolved');
+        assert.deepEqual(offers, slots.filter(s => s.state === SLOT_STATE.OFFER));
+        const possible = OFFERED_AT_START[base.type];
+        assert.equal(offers.length, Math.min(slots.length, possible.length), base.type + ' offer count');
+        assert.equal(new Set(offers.map(s => offerKey(s.offer))).size, offers.length, 'two offers share a quest and an anchor');
+        for (const slot of slots) {
+            assertExpiryInRange(slot, life.turn, 'resolved');
+            assert.equal('offer' in slot, slot.state === SLOT_STATE.OFFER, 'only an offer slot holds an offer');
+        }
+        for (const { offer } of offers) {
+            assert.ok(possible.includes(offer.questId), base.type + ' offered ' + offer.questId);
+            assert.ok(offer.level === 0 || offer.level === 1, 'level ' + offer.level + ' offered at renown level 0');
+            assert.ok(offer.rewardLevel >= offer.level && offer.rewardLevel <= offer.level + 5, 'reward level ' + offer.rewardLevel);
+            assert.ok(Number.isInteger(offer.wording) && offer.wording >= 0 && offer.wording < WORDING_RANGE, 'wording ' + offer.wording);
+            assert.equal(typeof offer.magicItem, 'boolean', 'magicItem ' + offer.magicItem);
+            assert.deepEqual(plain(offer), { questId: offer.questId, level: offer.level, rewardLevel: offer.rewardLevel, wording: offer.wording, magicItem: offer.magicItem,
+                anchor: { q: base.q, r: base.r }, anchorPoiId: base.id, needsSetup: true });
+            drawn.add(offer.questId);
+            wordings.add(offer.wording);
+        }
+        // A slot in state offer keeps its offer when the offers are asked for again.
+        const kept = JSON.stringify(slots);
+        q.offersAt(base);
+        assert.equal(JSON.stringify(slots), kept, 'asking again changed a standing offer');
+    }
+    assert.deepEqual([...drawn].sort(), OFFERED_AT_START[base.type], 'quests drawn at a ' + base.type);
+    assert.ok(wordings.size > 1, 'every offer drew the same wording');
+    // Slots that are not random are left alone; other settlements' slots too.
+    const elsewhere = settlements.find(p => p !== base);
+    makeRandom(q.slotsAt(elsewhere));
+    slots.forEach(slot => { slot.state = SLOT_STATE.NONE; delete slot.offer; });
+    assert.equal(q.offersAt(base).length, 0, 'a none slot produced an offer');
+    assert.ok(q.slotsAt(elsewhere).every(s => s.state === SLOT_STATE.RANDOM), 'another settlement had its slots resolved');
+    assert.throws(() => q.offersAt(elsewhere), /only at the settlement/);
+}
+// At renown level -1 only level 0 is offered.
+{
+    const q = freshQuests();
+    q.renown = RENOWN_FLOOR;
+    stand(haven);
+    for (let i = 0; i < TRIES; i++) {
+        makeRandom(q.slotsAt(haven));
+        for (const { offer } of q.offersAt(haven)) assert.equal(offer.level, 0, 'level ' + offer.level + ' offered at renown level -1');
+    }
+}
+// Where nothing can be offered, a random slot turns to none.
+{
+    const q = freshQuests();
+    stand(haven);
+    walledOff(haven, CLEANSE_RADIUS, () => {
+        makeRandom(q.slotsAt(haven));
+        assert.equal(q.offersAt(haven).length, 0, 'an offer with no target and no room for one');
+        for (const slot of q.slotsAt(haven)) {
+            assert.equal(slot.state, SLOT_STATE.NONE);
+            assertExpiryInRange(slot, life.turn, 'nothing to offer');
+        }
+    });
+}
+// Further up, the level is drawn from the three on offer, hauls appear, anchors
+// spread to other settlements and a windfall lifts some reward levels.
+{
+    const q = freshQuests();
+    q.renown = QUEST_CURVES.RENOWN_FOR_LEVEL(5);
+    stand(haven);
+    const seen = { levels: new Set(), quests: new Set(), anchors: new Set(), boosts: new Set() };
+    const items = { count: 0, expected: 0, variance: 0 };   // offers with an item, against each offer's own chance
+    for (let i = 0; i < TRIES * 5; i++) {
+        makeRandom(q.slotsAt(haven));
+        const offers = q.offersAt(haven).map(s => s.offer);
+        assert.equal(new Set(offers.map(offerKey)).size, offers.length, 'two offers share a quest and an anchor');
+        for (const offer of offers) {
+            const anchorBase = settlementById(offer.anchorPoiId);
+            assert.ok(hexDistance(anchorBase.q, anchorBase.r, haven.q, haven.r) <= QUEST_CURVES.reach(offer.level), 'an anchor out of reach');
+            assert.ok(QUEST_DEFS[offer.questId].sources.includes(POI.HAVEN), 'a haven offered ' + offer.questId);
+            seen.levels.add(offer.level);
+            seen.quests.add(offer.questId);
+            seen.anchors.add(offer.anchorPoiId);
+            seen.boosts.add(offer.rewardLevel - offer.level);
+            const chance = Math.min(1, QUEST_CURVES.rewardItemChance(offer.rewardLevel));
+            items.count += offer.magicItem ? 1 : 0;
+            items.expected += chance;
+            items.variance += chance * (1 - chance);
+        }
+    }
+    assert.deepEqual([...seen.levels].sort(), [4, 5, 6], 'levels offered at renown level 5');
+    assert.deepEqual([...seen.quests].sort(), ['cleanse', 'courier', 'deliver', 'relieve'], 'quests a haven offers');
+    assert.ok(seen.anchors.size > 1, 'every offer is anchored on the same settlement');
+    assert.ok(seen.boosts.has(0) && seen.boosts.size > 1, 'no windfall in ' + TRIES * 15 + ' offers');
+    // The magic item is rolled with the offer, at its reward level's chance.
+    assert.ok(items.count > 0 && Math.abs(items.count - items.expected) < 6 * Math.sqrt(items.variance), items.count + ' offers carry an item against ' + items.expected + ' expected');
+    assert.equal(em.enemies.length, 0);
+}
+
+// ---- Accept: the rules ----
+{
+    const q = freshQuests();
+    stand(haven);
+    const slot = standingOffer(q, haven, 0, cleanse, haven, 0, 0, true);
+    const locked = standingOffer(q, haven, 1, relieve, haven, 1, 1, true);
+    const refused = (s, why, what) => {
+        const before = mapState() + JSON.stringify(q.toJSON());
+        assert.equal(q.whyNotAccept(haven, s.offer), why, what + ': whyNotAccept');
+        const result = q.accept(haven, s);
+        assert.deepEqual([result.accepted, result.why, result.offer], [false, why, s.offer], what);
+        assert.equal(mapState() + JSON.stringify(q.toJSON()), before, what + ': a refused accept changed something');
+    };
+    assert.equal(q.whyNotAccept(haven, slot.offer), null);
+    // Not at the source.
+    stand(hexNeighbors(haven.q, haven.r)[0]);
+    refused(slot, 'why_quest_not_here', 'beside the source');
+    stand(village);
+    refused(slot, 'why_quest_not_here', 'at another settlement');
+    stand(haven);
+    // A quest is already active.
+    q.active = { ...questAt(deliver, village, 2), needsSetup: false, sourcePoiId: haven.id, timeoutTurn: 100000 };
+    refused(slot, 'why_quest_active', 'already active');
+    q.active = null;
+    // A level above the warrior's: locked until renown rises, and never withdrawn by trying it.
+    refused(locked, 'why_quest_locked', 'level 1 at renown level 0');
+    q.renown = QUEST_CURVES.RENOWN_FOR_LEVEL(1) - 1;
+    refused(locked, 'why_quest_locked', 'a point short of level 1');
+    walledOff(haven, RELIEVE_RADIUS, () => refused(locked, 'why_quest_locked', 'locked, with no target and no room'));
+    assert.throws(() => q.accept(village, slot), /not one of settlement/);
+    assert.throws(() => q.accept(haven, q.slotsAt(haven)[2]), /state none/);
+
+    // Accepted: setup runs, the quest is active with its timeout, the slot is rolled.
+    const offer = { ...slot.offer };
+    const accepted = q.accept(haven, slot);
+    assert.equal(accepted.accepted, true);
+    assert.equal(accepted.turns, 50);
+    assert.equal(q.active, accepted.quest);
+    assert.deepEqual(plain(q.active), plain({ ...offer, sourcePoiId: haven.id, timeoutTurn: life.turn + 50 }));
+    assert.equal(around(haven, CLEANSE_RADIUS).filter(isShattered).length, QUEST_CURVES.cleanseHexes(0), 'cleanse setup on accept');
+    assert.ok(em.enemies.length >= 1, 'cleanse setup left no chaos');
+    assertFreshlyRolled(slot, life.turn, 'an accepted slot');
+    // With the renown, the locked offer opens.
+    q.active = null;
+    q.renown = QUEST_CURVES.RENOWN_FOR_LEVEL(1);
+    // The target is identified again: enemies are there now, so relieve needs no setup.
+    const enemiesBefore = em.enemies.length;
+    const relieved = q.accept(haven, locked).quest;
+    assert.equal(relieved.needsSetup, false, 'accept kept a setup plan with the target already there');
+    assert.equal(em.enemies.length, enemiesBefore, 'setup ran with the target already there');
+    assert.equal(relieved.level, 1);
+    // The other way: the offer found a target that has since gone, so accept sets one up.
+    q.active = null;
+    em.enemies.length = 0;
+    const gone = standingOffer(q, haven, 0, relieve, haven, 0, 0, false);
+    const setUp = q.accept(haven, gone).quest;
+    assert.equal(setUp.needsSetup, true);
+    assert.ok(attackSum(em.enemies) >= QUEST_CURVES.threatBudget(0), 'accept did not set the gone target up again');
+    assert.ok(em.enemies.every(e => !settlements.some(p => p.q === e.q && p.r === e.r)), 'setup put an enemy on a settlement hex');
+    // A haul's timeout is from the source to the dropoff.
+    q.active = null;
+    q.renown = QUEST_CURVES.RENOWN_FOR_LEVEL(9);
+    const travel = Math.ceil(pathCost(haven, village) / PLAYER_MP);
+    for (const [def, expected] of [[deliver, TIMEOUT_TRAVEL_FACTOR * travel + TIMEOUT_BASE], [courier, TIGHT_TRAVEL_FACTOR * travel + TIGHT_BASE]]) {
+        const hauled = q.accept(haven, standingOffer(q, haven, 0, def, village, 9, 9, false));
+        assert.equal(hauled.turns, expected, def.id + ' timeout on accept');
+        assert.equal(hauled.quest.timeoutTurn - life.turn, expected);
+        assert.equal(hauled.quest.sourcePoiId, haven.id);
+        q.active = null;
+    }
+
+    // Withdrawn: the target is gone and setup has no room. The slot is rolled, nothing else changes.
+    restore(around(haven, CLEANSE_RADIUS).filter(isShattered));
+    em.enemies.length = 0;
+    q.renown = 0;
+    for (const [def, needsSetup] of [[relieve, false], [cleanse, false], [relieve, true]]) {
+        const withdrawn = standingOffer(q, haven, 0, def, haven, 0, 0, needsSetup);
+        const offered = withdrawn.offer;
+        walledOff(haven, CLEANSE_RADIUS, () => {
+            const before = mapState();
+            const result = q.accept(haven, withdrawn);
+            assert.deepEqual([result.accepted, result.why, result.offer], [false, 'why_quest_withdrawn', offered]);
+            assert.equal(mapState(), before, 'a withdrawn offer changed the map');
+        });
+        assert.equal(q.active, null);
+        assertFreshlyRolled(withdrawn, life.turn, 'a withdrawn slot');
+    }
+    assert.equal(q.renown, 0, 'a withdrawn offer cost renown');
+    assertShatterBookkeeping('after the accept rules');
+}
+
+// ---- Complete: the table's rewards at the quest's reward level ----
+{
+    const q = freshQuests();
+    stand(haven);
+    const paid = fn => {
+        const before = { gold: warrior.gold, sp: warrior.sp, renown: q.renown, collected: life.victory.goldCollected, items: warrior.inventory.length };
+        const reward = fn();
+        return { reward, gold: warrior.gold - before.gold, sp: warrior.sp - before.sp, renown: q.renown - before.renown,
+            collected: life.victory.goldCollected - before.collected, items: warrior.inventory.length - before.items };
+    };
+    const activeHaul = (def, level, rewardLevel, magicItem) => {
+        q.active = { ...questAt(def, village, level), rewardLevel, magicItem, needsSetup: false, sourcePoiId: haven.id, timeoutTurn: life.turn + 1000 };
+        return q.active;
+    };
+    assert.throws(() => q.complete(), /no active quest/);
+    // Every row of the table, a real level of 2 throughout: the reward level alone sets the pay.
+    for (const [rewardLevel, , , , , , gold, renown, sp] of CURVE_TABLE) {
+        for (const [def, factor] of [[deliver, 1], [courier, TIGHT_GOLD_FACTOR]]) {
+            const quest = activeHaul(def, 2, rewardLevel, false);
+            const what = def.id + ' at reward level ' + rewardLevel;
+            // What a card shows is what complete pays.
+            assert.deepEqual(plain(questRewards(quest)), { gold: Math.round(gold * factor), renown, sp, magicItem: false }, what + ': questRewards');
+            assert.equal(questAbandonCost(quest), 9, what + ': the abandon cost is the real level\'s');
+            stand(haven);
+            const unmet = paid(() => q.checkQuest());
+            assert.deepEqual([unmet.reward, unmet.gold, unmet.sp, unmet.renown, q.active], [null, 0, 0, 0, quest], 'paid with the goal unmet');
+            stand(village);   // paid where the goal is met: no trip back
+            const got = paid(() => q.checkQuest());
+            assert.equal(got.gold, Math.round(gold * factor), what + ': gold');
+            assert.equal(got.collected, got.gold, what + ': gold counted in the score');
+            assert.equal(got.renown, renown, what + ': renown');
+            assert.equal(got.sp, sp, what + ': skill points');
+            assert.equal(q.active, null, what + ': still active');
+            assert.deepEqual(plain(got.reward), plain({ quest, gold: got.gold, renown: got.renown, sp: got.sp, item: null }), what + ': what complete returns');
+            assert.equal(got.reward.quest, quest);
+            assert.equal(got.items, 0, what + ': inventory');
+            assert.equal(q.checkQuest(), null, 'a completed quest paid twice');
+        }
+    }
+    assert.equal(TIGHT_GOLD_FACTOR, 1.5);
+    // A windfall may carry the reward level past the top: the curves go on.
+    activeHaul(deliver, QUEST_LEVEL_MAX, QUEST_LEVEL_MAX + 5, false);
+    const windfall = paid(() => q.checkQuest());
+    assert.deepEqual([windfall.gold, windfall.renown, windfall.sp], [640, 256, 4]);
+    // The magic item: one, straight into the inventory, exactly when the quest carries one.
+    assert.equal(questRewards(activeHaul(deliver, 0, 0, true)).magicItem, true);
+    const sure = paid(() => q.checkQuest());
+    assert.equal(sure.items, 1);
+    assert.equal(warrior.inventory.at(-1), sure.reward.item.id);
+    assert.equal(ALL_EQUIPMENT[sure.reward.item.id], sure.reward.item);
+    assert.equal(sure.reward.item.magical, true);
+    activeHaul(deliver, 0, 30, false);   // however high the reward level, no item without the offer's roll
+    const none = paid(() => q.checkQuest());
+    assert.deepEqual([none.items, none.reward.item], [0, null]);
+
+    // A clear quest through accept: paid on the action that empties the area.
+    q.renown = 0;
+    stand(haven);
+    q.accept(haven, standingOffer(q, haven, 0, cleanse, haven, 0, 3, true));
+    assert.equal(q.checkQuest(), null, 'cleanse paid with the hexes still shattered');
+    restore(around(haven, CLEANSE_RADIUS).filter(isShattered));
+    const cleansed = paid(() => q.checkQuest());
+    assert.deepEqual([cleansed.gold, cleansed.renown, cleansed.sp], [80, 16, 2], 'a level 0 cleanse with a +3 windfall pays as level 3');
+    assert.equal(q.active, null);
+    em.enemies.length = 0;
+}
+
+// ---- Abandon and timeout: the renown of the real level, the map as it was ----
+{
+    const q = freshQuests();
+    stand(haven);
+    q.renown = 10;
+    // Accepts a level 1 relieve with a +3 windfall at the haven: enemies on the map.
+    const acceptRelieve = () => {
+        const { quest } = q.accept(haven, standingOffer(q, haven, 0, relieve, haven, 1, 4, true));
+        assert.ok(em.enemies.length > 0);
+        return quest;
+    };
+    const paidNothing = fn => {
+        const state = () => JSON.stringify([warrior.gold, warrior.sp, warrior.inventory, life.victory.goldCollected, [...q.slots]]);
+        const before = state();
+        const map = mapState();
+        const result = fn();
+        assert.equal(mapState(), map, 'the map changed');
+        assert.equal(state(), before, 'something was paid or a slot changed');
+        return result;
+    };
+    // Abandon.
+    assert.throws(() => q.abandon(), /no active quest/);
+    const abandoning = acceptRelieve();
+    assert.equal(questAbandonCost(abandoning), 4);
+    const gaveUp = paidNothing(() => q.abandon());
+    assert.equal(gaveUp.quest, abandoning);
+    assert.equal(gaveUp.renownLost, 4);
+    assert.equal(q.renown, 6, 'abandon costs the reward renown of level 1, not of reward level 4');
+    assert.equal(q.active, null);
+    em.enemies.length = 0;
+    // Timeout: on the turn timeoutTurn comes, not before.
+    const lapsing = acceptRelieve();
+    const startTurn = life.turn;
+    assert.equal(lapsing.timeoutTurn, startTurn + 50);
+    for (life.turn = startTurn + 1; life.turn < lapsing.timeoutTurn; life.turn++) {
+        assert.equal(paidNothing(() => q.checkTimeout()), null, 'lapsed early');
+        assert.equal(q.active, lapsing);
+    }
+    const lapsed = paidNothing(() => q.checkTimeout());
+    assert.equal(lapsed.quest, lapsing);
+    assert.equal(lapsed.renownLost, 4);
+    assert.equal(q.renown, 2);
+    assert.equal(q.active, null);
+    assert.equal(q.checkTimeout(), null, 'a lapsed quest lapsed again');
+    // On turn advance the goal is checked first: a quest met on its last turn is paid.
+    q.renown = 10;
+    const justInTime = acceptRelieve();
+    life.turn = justInTime.timeoutTurn;
+    em.enemies.length = 0;
+    assert.ok(q.checkQuest(), 'met on the last turn');
+    assert.equal(q.checkTimeout(), null);
+    assert.equal(q.renown, 10 + 25);
+
+    // The floor: renown never passes below -1, by abandon or by timeout.
+    acceptRelieve();
+    q.renown = 2;
+    assert.equal(q.abandon().renownLost, 3, 'the loss reported is the loss taken');
+    assert.equal(q.renown, RENOWN_FLOOR);
+    assert.equal(q.renownLevel(), -1);
+    em.enemies.length = 0;
+    for (const end of [() => q.abandon(), () => { life.turn = q.active.timeoutTurn; return q.checkTimeout(); }]) {
+        q.active = { ...questAt(relieve, haven, QUEST_LEVEL_MAX), sourcePoiId: haven.id, timeoutTurn: life.turn + 5 };
+        assert.equal(end().renownLost, 0);
+        assert.equal(q.renown, -1, 'renown passed below the floor');
+        assert.equal(q.active, null);
+    }
+    // At renown level -1 the warrior still takes level 0 work, and completing it lifts the renown back.
+    const wayBack = q.accept(haven, standingOffer(q, haven, 0, relieve, haven, 0, 0, true));
+    assert.equal(wayBack.accepted, true);
+    em.enemies.length = 0;
+    q.checkQuest();
+    assert.equal(q.renown, 0);
+    assert.equal(q.renownLevel(), 0);
+}
+assertShatterBookkeeping('after the lifecycle');
+
 console.log('quests ok: ' + settlements.length + ' settlements, ' + allSlots().length + ' slots dealt, rolled and expired; levels, curves, windfall and the save round trip; '
     + 'the Clear template: identify, setup and goalMet of Cleanse, Relieve and Cull; '
-    + 'the Haul template: identify and goalMet of Deliver and Courier, and the timeout of a normal and a tight quest');
+    + 'the Haul template: identify and goalMet of Deliver and Courier, and the timeout of a normal and a tight quest; '
+    + 'offers resolved, accepted, completed, abandoned and lapsed');

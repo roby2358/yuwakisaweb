@@ -31,7 +31,7 @@ index.js (orchestrator: rendering, input, UI, save/load, combat math, dialogs)
   ├─ text.js         (TEXT table of every player-facing line + say(key, vars): picks a variant via Rando, styles by kind, fills {placeholders}, throws on a missing key, an unfilled placeholder or an unused var; `itemSpecialText(item)` fills an item special's stat line from the item's own fields; checked by `node test/text.js`, which also checks every literal `say()` key in index.js, actions.js and enemy_ai.js and the text keys quests.js holds)
   ├─ actions.js      (player Action classes + MP/aether cost helpers; `SKILL_FORMULAS`, one damage/heal formula per skill, called by its `execute*` handler via `SkillAction.baseAmount()` and by the skill previews (`skillSummary` in index.js, whose `SKILL_POWER` holds only factors text); checked by `node test/skillformulas.js`; see below)
   ├─ enemy_ai.js     (enemy AI classes, maw-distance math, runEnemyAiPhase; `EnemyAI.doEnemyMelee` is the one place an enemy melees the player on its turn, then runs the player's `MELEE_REPLIES` (counter_mastery, then riposte), each one strike through `runMeleeReply`; see below)
-  ├─ quests.js       (Quests class: renown, the quest offer slots of every haven and village, the active quest; `QUEST_CURVES`, `offerLevels`, `windfallBoost`; `QUEST_DEFS` and `QUEST_TEMPLATES` (dispatched by `questTemplate(id)`) hold the Clear template (Cleanse, Relieve, Cull: identify / setup / goalMet through `CLEAR_FILTERS`) and the Haul template (Deliver, Courier: walk to another settlement); `questTimeout`, the turn limit every quest carries; no offers, accept, rewards or screen yet; receives `questCtx`; reference `docs/ONTOLOGY.md`; checked by `node test/quests.js`)
+  ├─ quests.js       (Quests class: renown, the quest offer slots of every haven and village, the active quest; `QUEST_CURVES`, `offerLevels`, `windfallBoost`; `QUEST_DEFS` and `QUEST_TEMPLATES` (dispatched by `questTemplate(id)`) hold the Clear template (Cleanse, Relieve, Cull: identify / setup / goalMet through `CLEAR_FILTERS`) and the Haul template (Deliver, Courier: walk to another settlement); `questTimeout`, the turn limit every quest carries; the lifecycle (`offersAt`, `accept`, `checkQuest`/`complete`, `abandon`, `checkTimeout`) returns what happened and index.js writes the log lines (`acceptQuest`, `checkQuestGoal` after every `playerAct` and on turn advance, `checkQuestTimeout`, `abandonQuest`); `questRewards` / `questAbandonCost` are the one source for what is paid and shown; no screen yet; receives `questCtx`; reference `docs/ONTOLOGY.md`; checked by `node test/quests.js`)
   ├─ victory.js      (Victory class: score tracking and final breakdown)
   ├─ sound.js        (Sound class: WebAudio-synth combat sfx)
   ├─ sprite_sheet.js (SpriteSheet class: fixed-grid PNG sheet with tinting)
@@ -58,7 +58,7 @@ receive everything they need through a plain dependency-injected context object 
 - `enemyAiCtx` (index.js ~202) — passed to `runEnemyAiPhase(enemyAiCtx)` (index.js wraps it as `runEnemyPhase()`). `enemy_ai.js` defines
   `EnemyAI` → `WildlifeAI`/`MonsterAI`/`RuinsGuardianAI`/`ChaosAI`, dispatched by `aiFor(behavior)`.
 
-- `questCtx` (index.js, beside the other two) — passed to `new Quests(questCtx)` and `Quests.fromJSON(data, questCtx)`; exposes the live `world`, `em`, `player` and `turn`, and `pathCosts(from)` (one search: hex key to the warrior's movement cost over the best walking route from `from`, enemies ignored; no entry where there is none).
+- `questCtx` (index.js, beside the other two) — passed to `new Quests(questCtx)` and `Quests.fromJSON(data, questCtx)`; exposes the live `world`, `em`, `player`, `victory` and `turn`, and `pathCosts(from)` (one search: hex key to the warrior's movement cost over the best walking route from `from`, enemies ignored; no entry where there is none).
 
 `say()` and the `TEXT` table are stateless and load before both files, so actions and AI call `say()` directly rather than through `ctx`.
 
@@ -98,9 +98,9 @@ Axial coordinates `(q, r)` with pointy-top hexes. Hex objects keyed by `"q,r"` s
 
 ### Turn Flow
 
-1. **Player phase**: select → move/attack/skill via `Action` classes → auto-end on 0 MP or manual end
+1. **Player phase**: select → move/attack/skill via `Action` classes, each run by `playerAct(action)`, which then checks the active quest's goal → auto-end on 0 MP or manual end
 2. **Enemy phase** (async, awaited via `endTurnResolve`): `runEnemyAiPhase(enemyAiCtx)` runs each enemy's AI with `animDelay` between actions
-3. **Spawn phase**: guardian respawn → one chaos spawn roll at a random source: an open breach, the unsealed Maw or the original Unraveler (`spawnChaos`) → wildlife pack spawn (`pickSpawnPack`) → garrisons tick → turn increment → MP reset (halved if engaged)
+3. **Spawn phase**: guardian respawn → one chaos spawn roll at a random source: an open breach, the unsealed Maw or the original Unraveler (`spawnChaos`) → wildlife pack spawn (`pickSpawnPack`) → garrisons tick → turn increment → quest slots expire, the quest goal check, then the quest timeout check → MP reset (halved if engaged)
 
 Canvas clicks are ignored when `phase !== 'player'`.
 

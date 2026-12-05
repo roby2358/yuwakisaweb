@@ -11,9 +11,12 @@
 // or make a target around a settlement and tell when the area is clear, and
 // Haul (Deliver, Courier), a walk to another settlement; and questTimeout, the
 // turn limit every quest carries. Everything that needs a quest's behaviour
-// goes through questTemplate(id), never an if on the id. Nothing calls the
-// templates or the timeout yet: nothing here works out an offer, accepts one or
-// pays a reward. Slots are dealt, rolled and expired; `active` is kept and saved.
+// goes through questTemplate(id), never an if on the id. The Quests class runs
+// a quest's life: a settlement's 'random' slots become offers when they are read
+// there (offersAt), an offer is accepted (accept), and the active quest is
+// completed and paid (checkQuest), given up (abandon) or lapses (checkTimeout).
+// It writes no log line and opens no dialog: each of those returns what
+// happened, and index.js says it.
 
 const SLOT_STATE = { NONE: 'none', RANDOM: 'random', OFFER: 'offer' };
 // How long a slot lasts from the moment it enters a state.
@@ -80,7 +83,7 @@ function windfallBoost() {
 //   goalMet(ctx, quest): bool, a live condition on the world
 //   goalFacts(ctx, quest): the live numbers the def's goal line (goalKey)
 //     shows beside the anchor, as its text vars }
-// ctx is questCtx: the live world, enemy manager (em), player and turn, and
+// ctx is questCtx: the live world, enemy manager (em), player, victory and turn, and
 // pathCosts(from), one search from a hex: a Map of hexKey -> the warrior's
 // movement cost over the best walking route there, enemies ignored. It holds 0
 // for the hex itself and no entry for a hex no route reaches.
@@ -286,6 +289,29 @@ QUEST_DEFS.deliver = { id: 'deliver', nameKey: 'quest_deliver', briefKey: 'quest
 QUEST_DEFS.courier = { ...QUEST_DEFS.deliver, id: 'courier', nameKey: 'quest_courier', briefKey: 'quest_brief_courier',
     timeout: TIGHT_TIMEOUT, goldFactor: TIGHT_GOLD_FACTOR, tagKey: 'quest_tag_tight' };
 
+// ---- Rewards (docs/ONTOLOGY.md §4 "Complete", "Abandon and timeout") ----
+// What completing an offer or a quest pays, at its reward level: the one
+// source for what an offer card shows and what complete() pays. magicItem says
+// whether a magic item comes with it; which item is rolled on completion.
+function questRewards(offer) {
+    const L = offer.rewardLevel;
+    return {
+        gold: Math.round(QUEST_CURVES.rewardGold(L) * QUEST_DEFS[offer.questId].goldFactor),
+        renown: QUEST_CURVES.rewardRenown(L),
+        sp: QUEST_CURVES.rewardSP(L),
+        magicItem: offer.magicItem,
+    };
+}
+
+// The renown an abandon or a lapse costs: the reward renown of the quest's
+// real level, whatever a windfall added to its rewards.
+function questAbandonCost(offer) {
+    return QUEST_CURVES.rewardRenown(offer.level);
+}
+
+// The refusal accept() gives when an offer's target is gone and none can be set up.
+const WHY_QUEST_WITHDRAWN = 'why_quest_withdrawn';
+
 class Quests {
     constructor(ctx) {
         this.ctx = ctx;
@@ -341,6 +367,136 @@ class Quests {
 
     offerLevels() { return offerLevels(this.renownLevel()); }
     canAccept(level) { return offerAcceptable(level, this.renownLevel()); }
+
+    // The warrior is on the POI's hex.
+    isAt(poi) { return this.ctx.player.q === poi.q && this.ctx.player.r === poi.r; }
+
+    // ---- Offers (docs/ONTOLOGY.md §4 "Opening the offer panel", "Working out an offer") ----
+
+    // The offers of the settlement the warrior is at: its slots in state
+    // 'offer', after every 'random' slot has become a concrete offer, or 'none'
+    // where nothing can be offered. Changes nothing on the map.
+    offersAt(poi) {
+        if (!this.isAt(poi)) throw new Error('offers are read only at the settlement');
+        const slots = this.slotsAt(poi);
+        for (const slot of slots.filter(s => s.state === SLOT_STATE.RANDOM)) {
+            const offer = this.workOutOffer(poi);
+            this.enterSlotState(slot, offer ? SLOT_STATE.OFFER : SLOT_STATE.NONE);
+            if (offer) slot.offer = offer;
+        }
+        return slots.filter(s => s.state === SLOT_STATE.OFFER);
+    }
+
+    // One offer for this settlement, at a level drawn from those the warrior is
+    // offered: the first quest, in random order, that the settlement may offer,
+    // that identifies a target, and that no standing offer here already has on
+    // the same anchor. Null when there is none. The reward level, the wording
+    // and whether a magic item comes with it are rolled here, once, and kept.
+    workOutOffer(poi) {
+        const level = Rando.choice(this.offerLevels());
+        const standing = this.slotsAt(poi).filter(s => s.state === SLOT_STATE.OFFER).map(s => s.offer);
+        const defs = Object.values(QUEST_DEFS).filter(def => def.sources.includes(poi.type));
+        for (const def of Rando.shuffle(defs)) {
+            const found = questTemplate(def.id).identify(this.ctx, def, poi, level);
+            if (!found) continue;
+            if (standing.some(o => o.questId === def.id && o.anchorPoiId === found.anchorPoiId)) continue;
+            const rewardLevel = level + windfallBoost();
+            return { questId: def.id, level, rewardLevel, wording: Rando.int(0, WORDING_RANGE - 1),
+                magicItem: Rando.bool(QUEST_CURVES.rewardItemChance(rewardLevel)), ...found };
+        }
+        return null;
+    }
+
+    // ---- Accept (docs/ONTOLOGY.md §4 "Accept") ----
+
+    // Why this settlement's offer cannot be accepted now: a text key, or null when it can.
+    whyNotAccept(poi, offer) {
+        if (!this.isAt(poi)) return 'why_quest_not_here';
+        if (this.active) return 'why_quest_active';
+        if (!this.canAccept(offer.level)) return 'why_quest_locked';
+        return null;
+    }
+
+    // Accepts the offer in a slot of the settlement `poi`. Returns { accepted:
+    // true, quest, turns } (turns: its timeout from now), or { accepted: false,
+    // why: text key, offer }. The target is identified again at the anchor: an
+    // offer with no target left and no room to set one up is withdrawn, its
+    // slot rolled.
+    accept(poi, slot) {
+        if (!this.slotsAt(poi).includes(slot)) throw new Error('accept on a slot that is not one of settlement ' + poi.id);
+        if (slot.state !== SLOT_STATE.OFFER) throw new Error('accept on a slot in state ' + slot.state);
+        const offer = slot.offer;
+        const why = this.whyNotAccept(poi, offer);
+        if (why) return { accepted: false, why, offer };
+
+        const ctx = this.ctx;
+        const template = questTemplate(offer.questId);
+        const found = template.identifyAt(ctx, QUEST_DEFS[offer.questId], ctx.world.poiById(offer.anchorPoiId), offer.level);
+        if (!found) {
+            this.rollSlot(slot);
+            return { accepted: false, why: WHY_QUEST_WITHDRAWN, offer };
+        }
+
+        const quest = { ...offer, ...found, sourcePoiId: poi.id };
+        if (quest.needsSetup) template.setup(ctx, quest);
+        const turns = questTimeout(ctx, quest, poi);
+        quest.timeoutTurn = ctx.turn + turns;
+        this.active = quest;
+        this.rollSlot(slot);
+        return { accepted: true, quest, turns };
+    }
+
+    // ---- The active quest (docs/ONTOLOGY.md §4 "Checking the goal", "Complete", "Abandon and timeout") ----
+
+    // After every player action and on turn advance: a met goal completes the
+    // quest. Returns what complete() paid, or null.
+    checkQuest() {
+        if (!this.active) return null;
+        if (!questTemplate(this.active.questId).goalMet(this.ctx, this.active)) return null;
+        return this.complete();
+    }
+
+    // Pays the active quest's rewards at its reward level, where the warrior
+    // is, and clears it. Returns what was paid: { quest, gold, renown, sp, item }
+    // (item null unless the quest carries a magic item; which item is rolled here).
+    complete() {
+        if (!this.active) throw new Error('complete with no active quest');
+        const quest = this.active;
+        const { player, victory } = this.ctx;
+        const { gold, renown, sp, magicItem } = questRewards(quest);
+        const item = magicItem ? rollMagicItem() : null;
+        player.gold += gold;
+        victory.goldCollected += gold;
+        this.addRenown(renown);
+        player.gainSP(sp);
+        if (item) player.inventory.push(item.id);
+        this.active = null;
+        return { quest, gold, renown, sp, item };
+    }
+
+    // The player gives the active quest up.
+    abandon() {
+        if (!this.active) throw new Error('abandon with no active quest');
+        return this.forfeit();
+    }
+
+    // On turn advance, after checkQuest: a quest whose time has run out lapses.
+    // Returns what forfeit() gives, or null.
+    checkTimeout() {
+        if (!this.active || this.ctx.turn < this.active.timeoutTurn) return null;
+        return this.forfeit();
+    }
+
+    // The active quest ends unmet: renown falls by the reward renown of its
+    // real level, held at the floor, and nothing on the map is touched. Returns
+    // { quest, renownLost }, the points actually lost.
+    forfeit() {
+        const quest = this.active;
+        const before = this.renown;
+        this.addRenown(-questAbandonCost(quest));
+        this.active = null;
+        return { quest, renownLost: before - this.renown };
+    }
 
     toJSON() {
         return { renown: this.renown, slots: [...this.slots], active: this.active };

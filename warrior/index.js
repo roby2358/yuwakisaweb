@@ -194,6 +194,7 @@ const questCtx = {
     get world() { return world; },
     get em() { return em; },
     get player() { return player; },
+    get victory() { return victory; },
     get turn() { return turn; },
     // hexKey -> the warrior's movement cost over the best walking route from `from`, enemies ignored; no entry where there is none.
     pathCosts: (from) => bfsHexes(from, world.hexes, playerMoveCost, Infinity),
@@ -907,8 +908,15 @@ function refreshSelectionAfterAction() {
     else deselectPlayer();
 }
 
+// Every player action (move, attack, skill) runs through here: the active
+// quest's goal is checked once it is done.
+function playerAct(action) {
+    action.execute();
+    if (checkQuestGoal()) render();
+}
+
 function rangedAttack(targetQ, targetR) {
-    new RangedAction(actionCtx, targetQ, targetR).execute();
+    playerAct(new RangedAction(actionCtx, targetQ, targetR));
 }
 
 function gainXP(amount) {
@@ -960,7 +968,7 @@ function executeSkill(skillId, targetQ, targetR) {
     if (isMeleeSkill(skill) && hexDistance(player.q, player.r, targetQ, targetR) > 1) {
         moveAdjacentForSkill(targetQ, targetR);
     }
-    new SkillAction(actionCtx, skillId, targetQ, targetR).execute();
+    playerAct(new SkillAction(actionCtx, skillId, targetQ, targetR));
     targeting = null;
 }
 
@@ -1235,11 +1243,11 @@ function resolveEndTurn() {
 function movePlayer(q, r) {
     const cost = reachable.get(hexKey(q, r));
     if (cost === undefined) return;
-    new MoveAction(actionCtx, q, r, cost).execute();
+    playerAct(new MoveAction(actionCtx, q, r, cost));
 }
 
 function moveAndAttack(enemyQ, enemyR) {
-    new MoveAndAttackAction(actionCtx, enemyQ, enemyR).execute();
+    playerAct(new MoveAndAttackAction(actionCtx, enemyQ, enemyR));
 }
 
 function eatCrop() {
@@ -1352,6 +1360,8 @@ async function runEnemyPhase() {
 function advanceTurn() {
     turn++;
     quests.expireSlots();
+    checkQuestGoal();
+    checkQuestTimeout();
     player.mp = player.maxMP();
     if (player.isEngaged(em.enemies) && !player.equipped('disengage')) {
         player.mp = Math.max(1, Math.floor(player.mp / ENGAGED_MP_DIVISOR));
@@ -3271,6 +3281,49 @@ function endGame(won) {
 
 let logPinned = false;
 const LOG_FADE_MS = 4500;
+
+// ---- The quest lifecycle's log lines (docs/ONTOLOGY.md §4 "Accept", "Checking the goal", "Complete", "Abandon and timeout") ----
+// The Quests class changes the state and returns what happened; these say it.
+
+const questName = quest => say(QUEST_DEFS[quest.questId].nameKey, {});
+
+// Accepts the offer in a slot of the settlement `poi`. Returns what
+// Quests.accept does; a refusal that changed nothing (not here, a quest
+// active, locked) logs nothing.
+function acceptQuest(poi, slot) {
+    const result = quests.accept(poi, slot);
+    if (result.accepted) {
+        logCombat(say('log_quest_accepted', { quest: questName(result.quest), level: result.quest.level, turns: result.turns }), 'log-info');
+    } else if (result.why === WHY_QUEST_WITHDRAWN) {
+        logCombat(say('log_quest_withdrawn', { quest: questName(result.offer) }), 'log-info');
+    }
+    return result;
+}
+
+// After every player action and on turn advance: a met goal pays the active
+// quest where the warrior stands. Returns what was paid, or null.
+function checkQuestGoal() {
+    const reward = quests.checkQuest();
+    if (!reward) return null;
+    logCombat(say('log_quest_completed', { quest: questName(reward.quest), gold: reward.gold, renown: reward.renown, sp: reward.sp }), 'log-gold');
+    if (reward.item) logCombat(say('found_magic_item', { item: reward.item.name }), 'log-gold');
+    return reward;
+}
+
+// On turn advance, after the goal check: a quest out of time lapses. Returns
+// { quest, renownLost }, or null.
+function checkQuestTimeout() {
+    const lapse = quests.checkTimeout();
+    if (lapse) logCombat(say('log_quest_lapsed', { quest: questName(lapse.quest), renown: lapse.renownLost }), 'log-info');
+    return lapse;
+}
+
+// The player gives the active quest up. Returns { quest, renownLost }.
+function abandonQuest() {
+    const given = quests.abandon();
+    logCombat(say('log_quest_abandoned', { quest: questName(given.quest), renown: given.renownLost }), 'log-info');
+    return given;
+}
 
 function logCombat(msg, cls) {
     const log = document.getElementById('combat-log');

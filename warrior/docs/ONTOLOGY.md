@@ -10,11 +10,13 @@ and POI ids that are never reused (the "Built" lists under "Changes to the main 
 arithmetic in `quests.js`: the `Quests` class with its slots, renown and levels, the curves
 and the windfall draw, saved with the game, the Clear template with its three quests
 (Cleanse, Relieve, Cull: identify, setup and the goal), the Haul template with its two
-(Deliver, Courier: identify and the goal) and the timeout (`questTimeout`, over `questCtx.pathCosts`), all checked by `node test/quests.js`. Those are
+(Deliver, Courier: identify and the goal), the timeout (`questTimeout`, over `questCtx.pathCosts`) and the quest lifecycle
+(a settlement's offers worked out, accept, the goal check, complete, abandon and lapse, with their log lines), all checked by `node test/quests.js`. Those are
 marked **Built** where they are stated (§1 Quests, Slot and QuestDef, §3 Levels, Quest catalogue and Slot lifecycle,
-§4 New game, Rolling and expiring slots, Windfall, Clear template, Haul template, Timeout, Curves, and the §6 constants in
-`config.js`). Every other rule here is [D, unbuilt] or [P]: no offers,
-accept, rewards or screen yet, and nothing calls the templates or the timeout outside their check. For the unbuilt parts the file and function names are where
+§4 New game, Rolling and expiring slots, Opening the offer panel, Working out an offer, Windfall, Clear template, Haul template,
+Accept, Timeout, Checking the goal, Complete, Abandon and timeout, Curves, and the §6 constants in
+`config.js`). Every other rule here is [D, unbuilt] or [P]: there is no screen yet (no offer panel, journal, marker, reward
+or lapse dialog), so nothing in the game opens a settlement's offers, accepts one or abandons a quest. For the unbuilt parts the file and function names are where
 the build is expected to put things, taken from Star Warrior's `missions/missions.js`,
 which this system is a fantasy-themed copy of. Where code exists, the code wins where the
 two disagree.
@@ -37,7 +39,10 @@ harder and better-paid work.
 never spent; their offers turn over), "Defiance against entropy" (Cleanse, Relieve), G-4,
 G-3 (which offer to take, and whether the trip is worth the turns).
 
-### In the first version [D, unbuilt]
+### In the first version [D]
+
+The rules behind every line here are built; the screens (the offer panel, the journal, the
+marker, the reward and lapse dialogs) are [D, unbuilt].
 
 - Two templates, five quests: **Clear** (Cleanse, Relieve, Cull) and **Haul** (Deliver, Courier).
 - Standing offers at havens and villages, read only at the settlement.
@@ -71,14 +76,14 @@ from the source. They are described in `MISSIONS.md`.
 `{ renown, slots, active }`, `slots` written as a list of `[poi id, Slot[]]` pairs. Renown
 changes only through `addRenown(points)`, which holds it at RENOWN_FLOOR. Like actions and
 enemy AI, the class reaches the game through an injected `questCtx` built in index.js
-(so far it exposes the live `world`, `em`, `player` and `turn`, and `pathCosts(from)`, under "Timeout"). `dealSlots()` deals the new game's slots,
+(it exposes the live `world`, `em`, `player`, `victory` and `turn`, and `pathCosts(from)`, under "Timeout"). `dealSlots()` deals the new game's slots,
 `slotsAt(poi)` reads a settlement's, `rollSlot(slot)` and `expireSlots()` are the rolling
 rules of §4, and `offerLevels()` / `canAccept(level)` apply §3 Levels at the current renown
 level.
 
 ### Slot
 
-Built (the states are `SLOT_STATE` in `quests.js`); nothing puts a slot in state 'offer' yet.
+Built (the states are `SLOT_STATE` in `quests.js`); `Quests.offersAt(poi)` puts a slot in state 'offer'.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -87,6 +92,8 @@ Built (the states are `SLOT_STATE` in `quests.js`); nothing puts a slot in state
 | offer | Offer \| absent | Present only in state 'offer'. |
 
 ### Offer
+
+Built: `Quests.workOutOffer(poi)` makes one.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -101,7 +108,7 @@ Built (the states are `SLOT_STATE` in `quests.js`); nothing puts a slot in state
 
 ### Quest (the active quest)
 
-An Offer plus:
+Built: `Quests.accept` makes it. An Offer plus:
 
 | Field | Type | Notes |
 |---|---|---|
@@ -130,7 +137,7 @@ their names, briefs, goal lines and the "tight" tag are the `quest_` entries of 
 ### Derived
 
 - `renownLevel()` = −1 if renown < 0, else the largest R in 0..QUEST_LEVEL_MAX with RENOWN_FOR_LEVEL(R) ≤ renown.
-- `isAt(poi)` = the warrior is on the POI's hex.
+- `isAt(poi)` = the warrior is on the POI's hex. Built (`Quests.isAt`).
 
 ---
 
@@ -188,8 +195,7 @@ Cleanse counts shattered hexes only; distressed hexes are not a target. [P]
 
 ### Slot lifecycle [D]
 
-Built: the two "expires" arrows out of the placeholders and the one out of an offer, and
-roll. The panel, accept and withdraw arrows are unbuilt.
+Built: every arrow. The "panel opened" arrow is `Quests.offersAt(poi)`, which no screen calls yet.
 
 ```
 none   ──expires──▶ roll
@@ -202,6 +208,8 @@ roll: state = chance(SLOT_RANDOM_CHANCE) ? random : none; new expiresTurn
 ```
 
 ### Quest lifecycle [D]
+
+Built in the `Quests` class (`accept`, `checkQuest`, `abandon`, `checkTimeout`); the dialogs are not.
 
 ```
 offer ──accept (at its source, no active quest)──▶ active
@@ -237,6 +245,9 @@ on turn advance, after the turn number rises: each slot with expiresTurn ≤ tur
 
 ### Opening the offer panel [D]
 
+Built: `Quests.offersAt(poi)`, which resolves the settlement's 'random' slots and returns its
+slots in state 'offer'; it throws when the warrior is not at `poi`. The panel that shows them is unbuilt.
+
 ```
 legal: the warrior is at a haven or village
 each of its slots in state random:
@@ -248,6 +259,8 @@ show every slot in state offer; none → "nothing on offer"
 Opening the panel, Done and Accept cost no MP. [P]
 
 ### Working out an offer [D]
+
+Built: `Quests.workOutOffer(poi)`, null for nothing.
 
 ```
 workOutOffer(poi):
@@ -264,7 +277,7 @@ workOutOffer(poi):
 
 ### Windfall [D]
 
-*Serves:* "Windfall". The draw is built (`windfallBoost()`); nothing calls it yet.
+*Serves:* "Windfall". Built: `windfallBoost()`, called by `workOutOffer`.
 ```
 windfallBoost(): one weighted draw from WINDFALL_BOOSTS, whose +0 entry carries the rest of the weight
 ```
@@ -280,7 +293,7 @@ Built: `QUEST_TEMPLATES.clear` in `quests.js`, with `identify(ctx, def, poi, lev
 will use), `setup(ctx, quest)`, `goalMet(ctx, quest)` and `goalFacts(ctx, quest)` (`{ n }`,
 how many matches are left). Each def's `params.filter` is an entry of `CLEAR_FILTERS`
 (`shattered`, `enemies`, `peakWildlife`), which gives `matches`, `hasRoom` and `setup`.
-Nothing calls the template from the screen yet.
+`Quests` calls it: `identify` from `workOutOffer`, `identifyAt` and `setup` from `accept`, `goalMet` from `checkQuest`.
 ```
 matches(def, anchor) = the things within def.radius of the anchor that pass def.filter
   cleanse: hexes whose terrain is a shattered one
@@ -363,6 +376,15 @@ The legality checks come first, so a locked offer is never withdrawn by trying i
 refusal carries a text key for why (not at the source, a quest already active, locked,
 withdrawn).
 
+Built: `Quests.whyNotAccept(poi, offer)` gives the text key of the first legality check that
+fails (`why_quest_not_here`, `why_quest_active`, `why_quest_locked`, which takes `{level}`, the renown level the offer needs), or null.
+`Quests.accept(poi, slot)` returns `{ accepted: true, quest, turns }` (turns: the timeout
+from now, measured after setup) or `{ accepted: false, why, offer }`, `why` being one of
+those keys or `why_quest_withdrawn`; it throws on a slot that is not the settlement's or
+not in state 'offer'. The target is identified again through the template's `identifyAt`
+on the anchor settlement. `acceptQuest(poi, slot)` in index.js calls it and writes the
+accepted or the withdrawn log line; the panel will call that.
+
 ### Timeout [D]
 
 ```
@@ -379,7 +401,7 @@ key to path cost, 0 at the source, no entry where there is no route, in which ca
 `questTimeout` throws). Both templates' identify take their settlements from
 `settlementsInReach` in `quests.js`, which leaves out one with no route from the source
 (the source itself always has one), with one search per identify.
-Nothing calls `questTimeout` outside its check until accept is built.
+`Quests.accept` calls `questTimeout`.
 
 ### Checking the goal [D]
 
@@ -387,6 +409,10 @@ Nothing calls `questTimeout` outside its check until accept is built.
 checkQuest(): if active and goalMet(active): complete
 called after every player action and on turn advance, before the timeout check
 ```
+Built: `Quests.checkQuest()` returns what `complete()` paid, or null. In index.js
+`checkQuestGoal()` calls it and writes the completed log line; every player action (move,
+attack, skill) goes through `playerAct(action)`, which checks the goal once the action is
+done, and `advanceTurn` calls `expireSlots`, `checkQuestGoal`, then `checkQuestTimeout`.
 
 ### Complete [D]
 
@@ -403,6 +429,11 @@ Rewards are paid where the goal is met. The settlement reward still fires for re
 terrain or killing a monster near a settlement, so a Cleanse, Relieve or Cull can pay
 twice; that is intended. Quest gold counts toward the score's gold. [P]
 
+Built, but for the reward dialog: `Quests.complete()` pays and returns
+`{ quest, gold, renown, sp, item }` (`item` null unless the quest carries a magic item, which
+`rollMagicItem()` makes here). `questRewards(offer)` (`{ gold, renown, sp, magicItem }`) is
+what it pays and what a card will show.
+
 ### Abandon and timeout [D]
 
 ```
@@ -412,6 +443,12 @@ Abandon (journal button, confirmed once), or turn ≥ active.timeoutTurn on turn
   timeout only: the lapse dialog, saying the quest lapsed and what it cost
 ```
 Whatever setup put on the map stays. Abandoning costs no MP. [P]
+
+Built, but for the journal button and the lapse dialog: `Quests.abandon()` (throws with no
+active quest) and `Quests.checkTimeout()` (null unless the time has come) return
+`{ quest, renownLost }`, the points actually lost, which the floor may make fewer than
+`questAbandonCost(offer)`, the cost a card will show. `abandonQuest()` and
+`checkQuestTimeout()` in index.js call them and write the abandoned and lapsed log lines.
 
 ### Curves [T]
 
@@ -553,7 +590,7 @@ level and the points the next level needs. With no quest it says so.
 | Reward dialog | On completion: the gains, the renown, a level rise if any |
 | Lapse dialog | When the timeout passes: a line of prose (20 variants), the quest and the renown lost |
 | Withdrawn offer | A line in the offer panel, and a log line |
-| Log lines | Accepted, completed, abandoned, lapsed |
+| Log lines | Accepted, completed, abandoned, lapsed, withdrawn. Built (the `log_quest_` entries of `text.js`, written by index.js) |
 
 The reward and lapse dialogs are owed to the player: each opens as soon as it is the
 player phase with no dialog up, and comes back if another dialog opens over it. They are
@@ -567,8 +604,7 @@ variants, labels and log lines carry one.
 ## §8 Checks
 
 Warrior has no CRITERIA.md; its checks are the Node scripts in `test/`. Tests are optional
-for this project. `test/quests.js` covers the first six items of this list (up to the save
-round trip), the POI id rules, identify, setup and goalMet of the three clear quests, identify and goalMet of the two haul quests, and the timeout; the rest is what it would cover as the rules are built, not a requirement:
+for this project. `test/quests.js` covers this list, the POI id rules, the timeout and a settlement's slots resolved into offers:
 slot dealing, rolling and expiry; offerLevels and which can be accepted;
 renownLevel against the thresholds and the floor; the curve table above; the windfall
 distribution; the save round trip; identify, setup and goalMet of each quest against a

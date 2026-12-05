@@ -626,6 +626,7 @@ respawnGuardians(); spawnChaos(); spawnWildlife(); tickGarrisons(); advanceTurn(
 *Serves:* G-3.
 ```
 turn++; quests.expireSlots()        # docs/ONTOLOGY.md "Rolling and expiring slots"
+checkQuestGoal(); checkQuestTimeout()   # docs/ONTOLOGY.md "Checking the goal", "Abandon and timeout"
 mp = maxMP()
 if any enemy adjacent and no disengage: mp = max(1, floor(mp / ENGAGED_MP_DIVISOR))
 clear movedThisTurn, hexesMovedThisTurn, phaseStep/sprint flags; dodgeSkillBonus = 0
@@ -1302,7 +1303,9 @@ The quest system's numbers (config.js, under "Quests") are listed in `docs/ONTOL
 There is no formal command API. The de facto commands are the input handlers and dialog
 buttons in `index.js`, which build `Action` objects (`actions.js`) with `actionCtx`.
 Commands return nothing; an illegal command is a no-op, sometimes with a log line. [P:
-formalized from the code]
+formalized from the code] Every action the handlers build (move, move and attack, ranged
+attack, skill) is run by `playerAct(action)`, which checks the active quest's goal once the
+action is done (`docs/ONTOLOGY.md`, "Checking the goal").
 
 ### Commands
 
@@ -1373,7 +1376,8 @@ formalized from the code]
 
 - `actions.js` and `enemy_ai.js` never reach into `index.js` state; everything they need
   comes through `actionCtx` / `enemyAiCtx`. New state or callbacks they need are added to
-  the ctx.
+  the ctx. `quests.js` does the same through `questCtx`, and writes no log line and opens
+  no dialog: its methods return what happened and `index.js` says it.
 - `say()` and `TEXT` are stateless and are called directly. Every player-facing line is a
   `TEXT` entry; a missing key, unfilled placeholder or unused var throws.
 - The UI layer in `index.js` reads and writes game state directly; there is no boundary

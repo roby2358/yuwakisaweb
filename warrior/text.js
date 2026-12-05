@@ -1140,6 +1140,16 @@ const TEXT = (() => {
             'Quick work for quick feet: an urgent parcel to {anchor}, and little time to carry it.',
         ),
         quest_goal_deliver: label('Deliver to {base}'),
+        // Why an offer cannot be accepted (Quests.whyNotAccept, accept), and the quest log lines (index.js).
+        why_quest_not_here: label('Come to the settlement to accept.'),
+        why_quest_active: label('A quest is already active.'),
+        why_quest_locked: label('Needs renown level {level}.'),
+        why_quest_withdrawn: label('The offer was withdrawn: nothing is left to do there.'),
+        log_quest_accepted: log('Quest accepted: {quest}, level {level}. {turns} turns.'),
+        log_quest_completed: log('Quest complete: {quest}. +{gold}g, +{renown} renown, +{sp} SP.'),
+        log_quest_abandoned: log('Quest abandoned: {quest}. -{renown} renown.'),
+        log_quest_lapsed: log('Quest lapsed: {quest}. -{renown} renown.'),
+        log_quest_withdrawn: log('Offer withdrawn: {quest}. Nothing is left to do there.'),
     };
 })();
 

@@ -641,6 +641,34 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-05 — The quest lifecycle was built: offers worked out, accept, complete, abandon and lapse
+
+The fourth piece of the quest system (docs/ONTOLOGY.md, Opening the offer panel, Working out
+an offer, Accept, Checking the goal, Complete, Abandon and timeout). The `Quests` class
+gained `isAt`, `offersAt(poi)` (resolves the settlement's 'random' slots into offers or
+'none' and returns its offers; throws away from the settlement), `workOutOffer(poi)`,
+`whyNotAccept(poi, offer)`, `accept(poi, slot)`, `checkQuest()`, `complete()`,
+`abandon()` and `checkTimeout()` (the last two share `forfeit()`), and quests.js gained
+`questRewards(offer)` and `questAbandonCost(offer)`, the one source for what is paid and
+what a card will show. The class writes no log line and opens no dialog: each method
+returns what happened (`accept`: `{ accepted, quest, turns }` or `{ accepted: false, why,
+offer }`; `complete`: `{ quest, gold, renown, sp, item }`; abandon and lapse: `{ quest,
+renownLost }`, the points actually lost after the floor), and index.js says it through
+`acceptQuest`, `checkQuestGoal`, `checkQuestTimeout` and `abandonQuest`. The four player
+actions index.js builds now run through one `playerAct(action)`, which checks the goal once
+the action is done, and `advanceTurn` checks the goal and then the timeout right after the
+slots expire, so a goal met on the last turn pays instead of lapsing. `questCtx` now also
+exposes `victory`, since quest gold counts in the score's gold. text.js gained four refusal
+labels (`why_quest_`) and five log lines (`log_quest_`: accepted, completed, abandoned,
+lapsed, withdrawn); a magic item paid by a quest is logged with the existing
+`found_magic_item` line. `accept` throws on a slot that is not the settlement's or holds no
+offer, which the design left unsaid; a refusal that changes nothing (not there, a quest
+active, locked) logs nothing. `node test/quests.js` checks the resolving of slots, the
+accept rules, the rewards against the curve table and the abandon and lapse costs with the
+map untouched. Nothing the player can see changed: no screen calls `offersAt`,
+`acceptQuest` or `abandonQuest` yet, so no quest can start in play. The save shape did not
+change (`active` and a slot's `offer` were already saved), and SAVE_VERSION stays at 10.
+
 ### 2026-12-05 — The Haul template, its two quests and the quest timeout were built (Deliver, Courier)
 
 The third piece of the quest system (docs/ONTOLOGY.md, QuestDef, Quest catalogue, Haul
