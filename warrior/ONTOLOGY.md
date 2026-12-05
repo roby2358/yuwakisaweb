@@ -195,7 +195,6 @@ are read with `equipped(special)` (first match) and `sumEquipped(special, field)
 | q, r | int | Position. |
 | hp, maxHp | int | maxHp is the def's hp; Maw proximity adds to the effective max. |
 | homeQ, homeR | int | Spawn hex or owning breach/Maw. Guards return here. |
-| turnsSinceSpawn | int | +1 each enemy phase. Nothing reads it. |
 | targetQ, targetR | int \| null | Hunt target from an alarm or a swarm. |
 | stunnedNextTurn | bool | Skips its next turn. |
 | stunRolledThisTurn | bool | One stun roll per player turn; cleared in advanceTurn. |
@@ -610,7 +609,7 @@ regen: hp += PLAYER_REGEN + Σheal; revive adds hp and ae; ae += Σaether_regen;
        chaos_circlet: +1 ae on chaos terrain          (all clamped to max)
 tickBurns: each enemy with burnDamage takes it (no defense), burnDamage = 0
 for enemy in copy(enemies) until gameOver:
-  turnsSinceSpawn++; if stunnedNextTurn: clear it, skip
+  if stunnedNextTurn: clear it, skip
   aiFor(def.behavior).takeTurn(enemy)
 warpShieldTurns--, reflectTurns-- (floor 0)
 respawnGuardians(); spawnChaos(); spawnWildlife(); tickGarrisons(); advanceTurn()

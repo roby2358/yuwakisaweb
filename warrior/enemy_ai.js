@@ -693,10 +693,8 @@ async function runEnemyAiPhase(ctx) {
         if (!def) continue;
         if (enemy.stunnedNextTurn) {
             enemy.stunnedNextTurn = false;
-            enemy.turnsSinceSpawn++;
             continue;
         }
-        enemy.turnsSinceSpawn++;
         ctx.enemyActing(enemy);
         await aiFor(def.behavior).takeTurn(enemy, def, occupied, ctx);
     }

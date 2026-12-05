@@ -314,6 +314,20 @@ Done when: all test/*.js pass; a new game has exactly 12 huts with 12 different 
 ----
 Priority:   55
 Status: Done
+ID: deadturns-395r
+Created: 2026-11-27T19:35:00Z
+Updated: 2026-12-05T00:17:19Z
+
+Remove the enemy field turnsSinceSpawn, which nothing reads.
+
+Goal: turnsSinceSpawn on enemy instances is set in enemies.js and incremented in runEnemyAiPhase (enemy_ai.js), but its only reader was the Unraveler's own spawn roll, which is gone. It is dead state that is still saved.
+
+Settled design: remove the field, its increments, its toJSON/fromJSON handling and its row in ONTOLOGY.md's Enemy instance table. This changes the save shape, so bump SAVE_VERSION by 1 and tell the user old saves will show "New Version".
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); turnsSinceSpawn appears nowhere in the code or ONTOLOGY.md; SAVE_VERSION is one higher.
+----
+Priority:   55
+Status: Done
 ID: meleereply-5k8e
 Created: 2026-11-27T22:23:30Z
 Updated: 2026-11-27T23:33:18Z

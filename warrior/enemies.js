@@ -90,8 +90,7 @@ class EnemyManager {
             hp: def.hp,
             maxHp: def.hp,
             homeQ,
-            homeR,
-            turnsSinceSpawn: 0
+            homeR
         };
         this.enemies.push(enemy);
         return enemy;
