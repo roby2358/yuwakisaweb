@@ -35,6 +35,9 @@ const CROP_HEAL_DIVISOR = 10;        // eating a crop heals maxHP / this
 const MAW_SCROLL_RADIUS = 3;
 const GARRISON_BUILD_CHANCE = 0.10;
 const GARRISON_KILL_RANGE = 5;
+const VILLAGE_REST_FRACTION = 0.5;
+const VILLAGE_CROP_CHANCE = 0.25;
+const CROP_GOLD = [1, 3];
 
 const POI_DEFENSE_BONUS = {
     [POI.HAVEN]: 3,
@@ -614,5 +617,81 @@ class GameEngine {
     grantConsolation() {
         this.state.player.gainSP(1);
         this.ui.refreshHud();
+    }
+
+    // ---- Havens and villages (HavenDialog and VillageDialog in dialog.js) ----
+
+    // Arriving at a haven: the first visit to each is worth a Skill Point.
+    visitHaven(haven) {
+        this.grantVisitSP(haven);
+    }
+
+    // A haven's Rest: full HP and aether, and the turn's MP spent.
+    restAtHaven() {
+        const { player } = this.state;
+        player.hp = player.maxHP();
+        player.aether = player.maxAether();
+        player.mp = 0;
+        this.ui.log(say('log_fully_rested', {}), 'log-heal');
+    }
+
+    // Arriving at a village: a chance a crop has grown beside it.
+    visitVillage(village) {
+        this.trySpawnVillageCrop(village);
+    }
+
+    // A village's Rest: a fraction of max HP and aether, and the turn's MP spent.
+    restAtVillage() {
+        this.restByFraction(VILLAGE_REST_FRACTION);
+    }
+
+    // Rests, crops and Sanctuary, shared by the havens, villages, huts and the Sanctuary skill.
+
+    // First time the player reaches a given haven or hut, award +1 SP. Keyed on the
+    // POI id via seenDialogs so re-opening the menu (e.g. Back from Train) never
+    // double-grants.
+    grantVisitSP(poi) {
+        const key = 'sp:' + poi.id;
+        if (this.state.player.seenDialogs.has(key)) return;
+        this.state.player.seenDialogs.add(key);
+        this.state.player.gainSP(1);
+        this.ui.log(say('log_one_sp', {}), 'log-info');
+        this.ui.refreshPanels();
+    }
+
+    // Heal the given HP/AE amounts (capped at max) and burn remaining MP — shared by
+    // village Rest, Sanctuary and hut Rest. Each caller works out its own amounts.
+    restHeal(hpAmt, aeAmt) {
+        this.state.player.hp = Math.min(this.state.player.maxHP(), this.state.player.hp + hpAmt);
+        this.state.player.aether = Math.min(this.state.player.maxAether(), this.state.player.aether + aeAmt);
+        this.state.player.mp = 0;
+        this.ui.log(say('log_rested', { hp: hpAmt, ae: aeAmt }), 'log-heal');
+    }
+
+    // Village Rest and Sanctuary: the same fraction of max HP and max AE, rounded down.
+    restByFraction(fraction) {
+        this.restHeal(Math.floor(this.state.player.maxHP() * fraction), Math.floor(this.state.player.maxAether() * fraction));
+    }
+
+    trySpawnVillageCrop(poi) {
+        if (!Rando.bool(VILLAGE_CROP_CHANCE)) return;
+        const candidates = hexNeighbors(poi.q, poi.r).filter(n => {
+            const h = this.state.world.getHex(n.q, n.r);
+            return h && this.state.world.isPassable(h) && h.goldDeposit <= 0;
+        });
+        if (candidates.length === 0) return;
+        const spot = Rando.choice(candidates);
+        const hex = this.state.world.getHex(spot.q, spot.r);
+        hex.goldDeposit = Rando.int(...CROP_GOLD);
+        hex.crop = Rando.choice(CROP_ICONS);
+    }
+
+    // Sanctuary skill: rest in place in one cast — heal half HP/AE, roll the usual
+    // crop chance, end turn (MP spent to 0). No dialog, no persistent POI.
+    invokeSanctuary() {
+        this.ui.log(say('log_sanctuary', {}), 'log-heal');
+        this.trySpawnVillageCrop({ q: this.state.player.q, r: this.state.player.r });
+        const sanct = effectiveSkill(SKILLS.sanctuary, this.state.player.rankOf('sanctuary'));
+        this.restByFraction(1 / sanct.effectStrength);
     }
 }

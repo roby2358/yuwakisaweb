@@ -1244,8 +1244,8 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | RUIN_RESTIR_CHANCE | 0.10 | per search | index.js; used in index.tryRuinInteraction |
 | SETTLEMENT_REWARD_RADIUS | 3 | hexes | config.js; used in index.offerSettlementReward |
 | SETTLEMENTS reward | haven 5-20, village 1-10 | gold | index.js |
-| VILLAGE_REST_FRACTION | 0.5 | of max | index.js; used in index.showVillageDialog |
-| VILLAGE_CROP_CHANCE / CROP_GOLD | 0.25 / 1-3 | | index.js; used in index.trySpawnVillageCrop |
+| VILLAGE_REST_FRACTION | 0.5 | of max | game_engine.js; used in GameEngine.restAtVillage |
+| VILLAGE_CROP_CHANCE / CROP_GOLD | 0.25 / 1-3 | | game_engine.js; used in GameEngine.trySpawnVillageCrop |
 | CROP_HEAL_DIVISOR | 10 | maxHP / n | game_engine.js; used in GameEngine.eatCrop |
 | SETTLEMENT_MOVE_COST | 1 | MP | game_engine.js; used in GameEngine.playerMoveCost |
 | ENGAGED_MP_DIVISOR | 2 | | game_engine.js; used in GameEngine.advanceTurn |

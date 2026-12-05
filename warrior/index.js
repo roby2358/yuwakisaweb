@@ -81,9 +81,6 @@ const SKILL_SEEK_OFFERS = 3;
 const HUT_GIFT_CHANCE = 0.02;
 const HUT_REST_HP_FRACTION = 0.25;
 const HUT_REST_AE_FRACTION = 0.5;
-const VILLAGE_REST_FRACTION = 0.5;
-const VILLAGE_CROP_CHANCE = 0.25;
-const CROP_GOLD = [1, 3];
 const SHOP_NEW_ITEM_CHANCE = 0.03;
 const RUIN_LOOT_GOLD = [5, 20];
 const BREACH_LOOT_GOLD = [50, 100];
@@ -214,7 +211,7 @@ const actionCtx = {
     showOnceDialog: (...a) => showOnceDialog(...a),
     showSkillChoiceDialog: () => showSkillChoiceDialog(),
     showLevelUpDialog: (spGained) => showLevelUpDialog(spGained),
-    invokeSanctuary: () => invokeSanctuary(),
+    invokeSanctuary: () => engine.invokeSanctuary(),
     showTrainDialog: () => showTrainDialog(),
     // selection / movement
     deselectPlayer: () => deselectPlayer(),
@@ -295,6 +292,16 @@ const engineUi = {
     turnEnding: () => { recordTurnTime(); deselectPlayer(); },
 };
 const engine = new GameEngine(state, engineUi);
+
+// What dialog.js reaches of the display and the other dialogs.
+const dialogCtx = {
+    engine,
+    showVerticalDialog: (...a) => showVerticalDialog(...a),
+    showShopDialog: (poi, kind) => showShopDialog(poi, kind),
+    showTrainDialog: () => showTrainDialog(),
+    showOffers: (poi) => questViews.showOffers(poi, ''),
+    settlementTitle: (type) => say(SETTLEMENTS[type].titleKey, { symbol: POI_SYMBOLS[type] }),
+};
 
 // ---- Enemy AI context: see enemy_ai.js header for the contract ----
 const enemyAiCtx = {
@@ -981,8 +988,8 @@ function showBreachLootDialog() {
 // Dialog buttons set player.mp = 0 to make their action costly (turn ends
 // via checkEndTurn); leaving MP alone keeps the action free.
 function openPoiDialog(poi) {
-    if (poi.type === POI.HAVEN) showHavenDialog(poi);
-    else if (poi.type === POI.VILLAGE) showVillageDialog(poi);
+    if (poi.type === POI.HAVEN) new HavenDialog(dialogCtx, poi).open();
+    else if (poi.type === POI.VILLAGE) new VillageDialog(dialogCtx, poi).open();
     else if (poi.type === POI.HUT) showHutDialog(poi);
     else if (poi.type === POI.RUIN) tryRuinInteraction(poi);
     else if (poi.type === POI.SCROLL) pickUpScroll(poi);
@@ -1883,38 +1890,7 @@ function offerSettlementReward(originHexes) {
     return false;
 }
 
-// First time the player reaches a given haven or hut, award +1 SP. Keyed on the
-// POI id via seenDialogs so re-opening the menu (e.g. Back from Train) never
-// double-grants.
-function grantVisitSP(poi) {
-    const key = 'sp:' + poi.id;
-    if (state.player.seenDialogs.has(key)) return;
-    state.player.seenDialogs.add(key);
-    state.player.gainSP(1);
-    hud.log(say('log_one_sp', {}), 'log-info');
-    hud.refreshOpenPanels();
-}
 
-function showHavenDialog(poi) {
-    grantVisitSP(poi);
-    showVerticalDialog(say(SETTLEMENTS[POI.HAVEN].titleKey, { symbol: POI_SYMBOLS[POI.HAVEN] }), say('haven_intro', {}), [
-        {
-            label: say('btn_rest', {}), cls: 'primary', action: () => {
-                state.player.hp = state.player.maxHP();
-                state.player.aether = state.player.maxAether();
-                state.player.mp = 0;
-                hud.log(say('log_fully_rested', {}), 'log-heal');
-            }
-        },
-        { label: say('btn_weaponsmith', {}), action: () => showShopDialog(poi, 'weapon') },
-        { label: say('btn_magicsmith', {}), action: () => showShopDialog(poi, 'magic') },
-        { label: say('btn_train', {}), action: () => showTrainDialog() },
-        { label: say('btn_quests', {}), action: () => questViews.showOffers(poi, '') },
-        { label: say('btn_leave', {}) }
-    ]);
-}
-
-// CROP_ICONS lives in config.js (used by bountiful_harvest in actions.js)
 
 // Gem-drop chance as a Beta(2,2) hump over SP owned (sp / GEM_SP_SPAN): low up
 // front, peaking at the midpoint, tapering to zero at GEM_SP_SPAN and staying
@@ -1946,51 +1922,10 @@ function trySpawnSkillGem(q, r) {
     hud.log(say('log_gem_glints', {}), 'log-info');
 }
 
-function trySpawnVillageCrop(poi) {
-    if (!Rando.bool(VILLAGE_CROP_CHANCE)) return;
-    const candidates = hexNeighbors(poi.q, poi.r).filter(n => {
-        const h = state.world.getHex(n.q, n.r);
-        return h && state.world.isPassable(h) && h.goldDeposit <= 0;
-    });
-    if (candidates.length === 0) return;
-    const spot = Rando.choice(candidates);
-    const hex = state.world.getHex(spot.q, spot.r);
-    hex.goldDeposit = Rando.int(...CROP_GOLD);
-    hex.crop = Rando.choice(CROP_ICONS);
-}
 
-// Heal the given HP/AE amounts (capped at max) and burn remaining MP — shared by
-// village Rest, Sanctuary and hut Rest. Each caller works out its own amounts.
-function restHeal(hpAmt, aeAmt) {
-    state.player.hp = Math.min(state.player.maxHP(), state.player.hp + hpAmt);
-    state.player.aether = Math.min(state.player.maxAether(), state.player.aether + aeAmt);
-    state.player.mp = 0;
-    hud.log(say('log_rested', { hp: hpAmt, ae: aeAmt }), 'log-heal');
-}
 
-// Village Rest and Sanctuary: the same fraction of max HP and max AE, rounded down.
-function restByFraction(fraction) {
-    restHeal(Math.floor(state.player.maxHP() * fraction), Math.floor(state.player.maxAether() * fraction));
-}
 
-function showVillageDialog(poi) {
-    trySpawnVillageCrop(poi);
-    showVerticalDialog(say(SETTLEMENTS[POI.VILLAGE].titleKey, { symbol: POI_SYMBOLS[POI.VILLAGE] }), say('village_intro', {}), [
-        { label: say('btn_rest', {}), cls: 'primary', action: () => { restByFraction(VILLAGE_REST_FRACTION); } },
-        { label: say('btn_weaponsmith', {}), action: () => showShopDialog(poi, 'weapon') },
-        { label: say('btn_quests', {}), action: () => questViews.showOffers(poi, '') },
-        { label: say('btn_leave', {}) }
-    ]);
-}
 
-// Sanctuary skill: rest in place in one cast — heal half HP/AE, roll the usual
-// crop chance, end turn (MP spent to 0). No dialog, no persistent POI.
-function invokeSanctuary() {
-    hud.log(say('log_sanctuary', {}), 'log-heal');
-    trySpawnVillageCrop({ q: state.player.q, r: state.player.r });
-    const sanct = effectiveSkill(SKILLS.sanctuary, state.player.rankOf('sanctuary'));
-    restByFraction(1 / sanct.effectStrength);
-}
 
 // A Wise Man's Hut, case by case: its assigned optional skill if the player
 // lacks it, then HUT_REROLL_CHANCE per turn visited to dig up a fresh skill from the
@@ -2001,7 +1936,7 @@ function invokeSanctuary() {
 // untouched for the next visit. Every outcome ends in showHutMenu, the one place
 // a hut dialog opens; Rest there is a small, unlimited heal (see hutRest).
 function showHutDialog(poi) {
-    grantVisitSP(poi);
+    engine.grantVisitSP(poi);
 
     // The gift and reroll chances are rolled once per hut per turn, so leaving and
     // stepping back in on the same turn is not another try.
@@ -2032,7 +1967,7 @@ function showHutMenu(bodyHtml, learnButton) {
 
 // Hut Rest: a quarter of max HP rounded down (at least 1), half of max AE rounded up.
 function hutRest() {
-    restHeal(
+    engine.restHeal(
         Math.max(1, Math.floor(state.player.maxHP() * HUT_REST_HP_FRACTION)),
         Math.ceil(state.player.maxAether() * HUT_REST_AE_FRACTION));
 }

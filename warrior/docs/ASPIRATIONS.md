@@ -3,15 +3,16 @@
 Structural regrets worth pursuing when the codebase gets a breather. Not a
 roadmap; a checklist of known sharp edges. Finished items are removed.
 
-## 1. `index.js` is about 2,950 lines
+## 1. `index.js` is about 2,900 lines
 
 It is still the orchestrator, the renderer, the input router, the dialog
 factory, the HUD updater *and* the save/load layer. The
 enemy AI has been extracted (`enemy_ai.js`); what remains:
 
-- UI panels and dialogs (`updateCharPanel`, `showShopDialog`,
-  `showLevelUpDialog`, ...) → `ui.js` / `dialogs.js`. (The HUD bars, skill bar and
-  combat log are out, in `hud.js`.)
+- UI panels (`updateCharPanel`, ...) and the dialogs still in index.js (hut, ruin,
+  scroll, shop, train, level-up, skill choice) → `dialog.js`, one class each with
+  the mechanics in `GameEngine`, as `HavenDialog` and `VillageDialog` are. (The HUD
+  bars, skill bar and combat log are out, in `hud.js`.)
 - Rendering pipeline (`render`, `drawScene`, `drawCounter`, `renderWorldMap`,
   attack icons) → `render.js`.
 - Save/load → `persist.js`.

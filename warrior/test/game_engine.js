@@ -12,7 +12,7 @@ const { load } = require('./load.js');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
 const g = load(scripts.slice(0, scripts.indexOf('game_engine.js') + 1),
-    ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors']);
+    ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors', 'Rando']);
 
 // ---- a stub ui that records what the rules asked the display to do ----
 const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: 0, sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0 };
@@ -206,7 +206,34 @@ assert.equal(state.victory.garrisonKills, garrisonKills + 1);
 assert.equal(state.em.enemies.includes(chaos), false);
 
 (async () => {
-    // Ending the turn: the loop's wait is released once, and not once the game is over.
+    // Havens: the first visit is worth one Skill Point, once; Rest restores all and spends the MP.
+const haven2 = state.world.pois.find(p => p.type === g.POI.HAVEN && p.id !== garrison.id);
+const sp0 = state.player.sp;
+engine.visitHaven(haven2);
+engine.visitHaven(haven2);
+assert.equal(state.player.sp, sp0 + 1, 'a second visit grants no more');
+state.player.hp = 1; state.player.aether = 0; state.player.mp = 3;
+engine.restAtHaven();
+assert.equal(state.player.hp, state.player.maxHP());
+assert.equal(state.player.aether, state.player.maxAether());
+assert.equal(state.player.mp, 0);
+
+// Villages: Rest restores a fraction (rounded down) and spends the MP; a visit may grow a crop beside it.
+state.player.hp = 1; state.player.aether = 0; state.player.mp = 3;
+engine.restAtVillage();
+assert.equal(state.player.hp, 1 + Math.floor(state.player.maxHP() * 0.5));
+assert.equal(state.player.aether, Math.floor(state.player.maxAether() * 0.5));
+assert.equal(state.player.mp, 0);
+const village = state.world.pois.find(p => p.type === g.POI.VILLAGE);
+const realBool = g.Rando.bool;
+g.Rando.bool = () => true;
+engine.visitVillage(village);
+g.Rando.bool = realBool;
+const cropped = g.hexNeighbors(village.q, village.r).map(n => state.world.getHex(n.q, n.r)).filter(h => h && h.crop);
+assert.equal(cropped.length, 1, 'one crop grew beside the village');
+assert.ok(cropped[0].goldDeposit >= 1 && cropped[0].goldDeposit <= 3);
+
+// Ending the turn: the loop's wait is released once, and not once the game is over.
     let released = 0;
     const waiting = engine.waitForEndTurn().then(() => { released++; });
     engine.endTurn();
@@ -219,5 +246,5 @@ assert.equal(state.em.enemies.includes(chaos), false);
     assert.equal(seen.turnEnds, 2, 'no end of turn in a finished game');
     state.gameOver = false;
 
-    console.log('game_engine ok: damage, kills, XP and levels, death, stun, the item rules, vision, reach, hex entry, breaches, the turn, ending it and garrisons, with no display');
+    console.log('game_engine ok: damage, kills, XP and levels, death, stun, the item rules, vision, reach, hex entry, breaches, the turn, ending it, garrisons, havens and villages, with no display');
 })();
