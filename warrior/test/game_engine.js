@@ -15,7 +15,7 @@ const g = load(scripts.slice(0, scripts.indexOf('game_engine.js') + 1),
     ['GameEngine', 'GameState', 'WorldBuilder', 'Player', 'EnemyManager', 'ENEMY_TYPE', 'POI', 'NON_MAGICAL_ITEMS', 'computeMawDistances', 'Quests', 'TERRAIN', 'hexKey', 'hexNeighbors', 'Rando', 'SKILLS', 'hexDistance', 'ALL_EQUIPMENT', 'MagicItems']);
 
 // ---- a stub ui that records what the rules asked the display to do ----
-const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: 0, sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0, skillRefreshes: 0 };
+const seen = { log: [], floats: [], flashes: [], dialogs: [], levelUps: [], ended: [], gems: 0, rewards: [], sounds: [], pois: [], breachLoots: 0, questChecks: 0, hudRefreshes: 0, panelRefreshes: 0, renders: 0, turnEnds: 0, skillRefreshes: 0 };
 const sound = new Proxy({}, { get: (_, name) => () => seen.sounds.push(name) });
 const ui = {
     log: (msg, cls) => seen.log.push([msg, cls]),
@@ -26,12 +26,12 @@ const ui = {
     levelUp: sp => seen.levelUps.push(sp),
     endGame: won => seen.ended.push(won),
     trySpawnSkillGem: () => { seen.gems++; },
-    offerSettlementReward: () => { seen.rewards++; },
+    showSettlementReward: (poi, gold) => { seen.rewards.push({ poi, gold }); },
     showOnceDialog: () => {},
     openPoi: poi => seen.pois.push(poi),
     refreshHud: () => { seen.hudRefreshes++; },
     refreshPanels: () => { seen.panelRefreshes++; },
-    showBreachLoot: () => { seen.breachLoots++; },
+    showBreachLoot: loot => { seen.breachLoots++; seen.lastBreachLoot = loot; },
     render: () => { seen.renders++; },
     checkQuests: () => { seen.questChecks++; },
     turnEnding: () => { seen.turnEnds++; },
@@ -175,6 +175,7 @@ engine.closeBreach(breach);
 assert.equal(state.world.getHex(breach.q, breach.r).terrain, g.TERRAIN.HILLS);
 assert.equal(state.victory.breachesSealed, sealed + 1);
 assert.equal(seen.breachLoots, 1);
+assert.ok(seen.lastBreachLoot.goldFound >= 50 && seen.lastBreachLoot.goldFound <= 100, 'the breach pays its loot');
 
 // The turn's bookkeeping: the turn counts, MP is back, one stun roll per turn again, quests checked.
 state.player.mp = 0;
@@ -313,6 +314,30 @@ g.Rando.bool = realBool;
 state.player.mp = 3;
 engine.finishShopping();
 assert.equal(state.player.mp, 0);
+
+// A settlement's thanks: offered for a threat cleared within reach, paid on accept; nothing far away.
+const town = state.world.pois.find(p => p.type === g.POI.VILLAGE || p.type === g.POI.HAVEN);
+seen.rewards.length = 0;
+assert.equal(engine.offerSettlementReward([{ q: town.q + 40, r: town.r + 40 }]), false, 'a threat far from any settlement earns nothing');
+assert.equal(engine.offerSettlementReward([{ q: town.q, r: town.r }]), true);
+const offered = seen.rewards.at(-1);
+assert.ok(offered.gold >= 1 && offered.gold <= 20);
+const goldWas = state.player.gold, restored = state.victory.settlementsRestored, collected = state.victory.goldCollected;
+engine.acceptSettlementReward(offered.poi, offered.gold);
+assert.equal(state.player.gold, goldWas + offered.gold);
+assert.equal(state.victory.settlementsRestored, restored + 1);
+assert.equal(state.victory.goldCollected, collected + offered.gold);
+
+// A scroll: its skill is learned (attuned when an SP slot is free) and the scroll is gone; a bad scroll throws.
+const unknown = Object.keys(g.SKILLS).filter(id => !state.player.learnedSkills.has(id));
+const scroll = state.world.addPoi(state.world.getHex(town.q + 1, town.r), g.POI.SCROLL, { skill: unknown[0] });
+assert.equal(engine.pickUpScroll(scroll), unknown[0]);
+assert.equal(state.player.learnedSkills.has(unknown[0]), true);
+assert.equal(state.world.pois.includes(scroll), false);
+const blank = state.world.addPoi(state.world.getHex(town.q + 2, town.r), g.POI.SCROLL, { skill: null });
+assert.throws(() => engine.pickUpScroll(blank), /carries no skill/);
+const dup = state.world.addPoi(state.world.getHex(town.q + 3, town.r), g.POI.SCROLL, { skill: unknown[0] });
+assert.throws(() => engine.pickUpScroll(dup), /teaches known skill/);
 
 // Stat points: one spent at a time, none when there are none, HP and aether kept within the new maximums.
 state.player.statPoints = 2;

@@ -10,8 +10,8 @@
 //   showDialog(title, body, buttons)
 //   levelUp(spGained)            the level-up dialog
 //   endGame(won)                 the end screen
-//   trySpawnSkillGem(q, r), offerSettlementReward(hexes)
-//   showOnceDialog(key, title, body, buttons), openPoi(poi), showBreachLoot()
+//   trySpawnSkillGem(q, r), showSettlementReward(poi, gold)
+//   showOnceDialog(key, title, body, buttons), openPoi(poi), showBreachLoot(loot)
 //   refreshHud(), refreshPanels(), render()
 //   checkQuests()                the quest goal and timeout checks (and their lines and dialogs)
 //   refreshSkills()              redraw the skill bar and the Skills panel
@@ -45,6 +45,8 @@ const HUT_REST_HP_FRACTION = 0.25;
 const HUT_REST_AE_FRACTION = 0.5;
 const SHOP_NEW_ITEM_CHANCE = 0.03;
 const RUIN_LOOT_GOLD = [5, 20];
+const BREACH_LOOT_GOLD = [50, 100];
+const SETTLEMENT_REWARD_RADIUS = 3;
 const RUIN_CLEAR_RADIUS = 2;
 const RUIN_MIGHT_PER_LEVEL = 10;
 const RUIN_RESTIR_CHANCE = 0.10;
@@ -311,7 +313,7 @@ class GameEngine {
 
         // Settlement bounty: felling a monster or ruins-guardian near a haven/village rewards the player
         if (def.behavior === 'monster' || def.behavior === 'ruins-guardian') {
-            this.ui.offerSettlementReward([{ q: enemy.q, r: enemy.r }]);
+            this.offerSettlementReward([{ q: enemy.q, r: enemy.r }]);
         }
 
         // Crawler and Guardian drops: CHAOS_DROP_MUNDANE non-magical + CHAOS_DROP_MAGIC_CHANCE magical
@@ -560,7 +562,7 @@ class GameEngine {
         this.state.victory.breachesSealed++;
         this.ui.log(say('log_breach_sealed', { n: this.state.world.breachesClosed }), 'log-info');
         this.ui.sound.victory(poi.type === POI.MAW ? 2 : 1);
-        if (poi.type === POI.BREACH) this.ui.showBreachLoot();
+        if (poi.type === POI.BREACH) this.ui.showBreachLoot(this.rollPoiLoot(...BREACH_LOOT_GOLD));
         if (poi.type === POI.MAW) this.sealMaw(poi);
         this.ui.render();
     }
@@ -851,6 +853,44 @@ class GameEngine {
         this.ui.refreshHud();
         this.ui.refreshSkills();
         this.ui.refreshPanels();
+    }
+
+    // ---- Settlement bounty, scrolls and breach loot (dialogs in dialog.js) ----
+
+    // Clearing a threat near a restored haven or village earns its thanks: the first
+    // settlement within SETTLEMENT_REWARD_RADIUS of any of the hexes offers a reward, which
+    // the player may accept or decline. Returns whether one was offered.
+    offerSettlementReward(originHexes) {
+        for (const poi of this.state.world.pois) {
+            const settlement = SETTLEMENTS[poi.type];
+            if (!settlement) continue;
+            if (!originHexes.some(h => hexDistance(poi.q, poi.r, h.q, h.r) <= SETTLEMENT_REWARD_RADIUS)) continue;
+            this.ui.showSettlementReward(poi, Rando.int(settlement.reward[0], settlement.reward[1]));
+            return true;
+        }
+        return false;
+    }
+
+    // The settlement's gold accepted: it is paid, counted, and thanked.
+    acceptSettlementReward(poi, gold) {
+        const { player, victory } = this.state;
+        player.gold += gold;
+        victory.goldCollected += gold;
+        victory.settlementsRestored++;
+        this.ui.log(say(SETTLEMENTS[poi.type].rewardKey, { gold }), 'log-gold');
+    }
+
+    // Stepping onto a scroll claims its skill and consumes the scroll; returns the skill's id.
+    // Every scroll carries a skill nothing else gives (core, story or RETURN), so a scroll
+    // with no skill, or one the player already knows, is a bug.
+    pickUpScroll(scroll) {
+        const { player, world } = this.state;
+        if (!scroll.skill) throw new Error(`scroll at ${scroll.q},${scroll.r} carries no skill`);
+        if (player.learnedSkills.has(scroll.skill)) throw new Error(`scroll at ${scroll.q},${scroll.r} teaches known skill ${scroll.skill}`);
+        world.removePoi(scroll);
+        this.learnSkill(scroll.skill, { active: true });
+        this.ui.log(say('log_scroll_learn', { skill: SKILLS[scroll.skill].name }), 'log-info');
+        return scroll.skill;
     }
 
     // ---- The Wise Man's hut (HutDialog in dialog.js) ----

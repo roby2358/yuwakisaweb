@@ -1024,7 +1024,7 @@ grantConsolation: gainSP(1), always         # gainSP adds without a ceiling
 ```
 
 ### Settlement reward [D]
-*Serves:* G-4, "Defiance against entropy". (`offerSettlementReward`)
+*Serves:* G-4, "Defiance against entropy". (`GameEngine.offerSettlementReward`, `SettlementRewardDialog`)
 ```
 first haven/village within SETTLEMENT_REWARD_RADIUS of any origin hex:
   dialog offering rand(SETTLEMENTS[type].reward) gold; Accept: gold += it,
@@ -1236,14 +1236,14 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | KILL_GOLD | 1-5 (+ def.gold) | gold | game_engine.js; used in GameEngine.killEnemy |
 | OPPORTUNIST_CHANCE / opportunist gold | 0.25 / 3-8 | chance / gold | game_engine.js (the chance); both used in GameEngine.killEnemy, the gold range a literal there |
 | CHAOS_DROP_MUNDANE / CHAOS_DROP_MAGIC_CHANCE | 0-3 / 0.10 | | game_engine.js; used in GameEngine.killEnemy |
-| RUIN_LOOT_GOLD / BREACH_LOOT_GOLD | 5-20 / 50-100 | gold | game_engine.js (RUIN_LOOT_GOLD), index.js (BREACH_LOOT_GOLD); used in GameEngine.claimRuinLoot, index.js |
+| RUIN_LOOT_GOLD / BREACH_LOOT_GOLD | 5-20 / 50-100 | gold | game_engine.js; used in GameEngine.claimRuinLoot, GameEngine.closeBreach |
 | poi loot mundane count | 1-3 | items | GameEngine.rollPoiLoot |
 | RUIN_CLEAR_RADIUS | 2 | hexes | game_engine.js; used in GameEngine.ruinEnemiesNearby |
 | RUIN_TIER_BIAS | 2 | tiers | game_engine.js |
 | RUIN_MIGHT_PER_LEVEL | 10 | attack per level | game_engine.js; used in GameEngine.spawnRuinCreatures |
 | RUIN_RESTIR_CHANCE | 0.10 | per search | game_engine.js; used in GameEngine.searchQuietRuin |
-| SETTLEMENT_REWARD_RADIUS | 3 | hexes | config.js; used in index.offerSettlementReward |
-| SETTLEMENTS reward | haven 5-20, village 1-10 | gold | index.js |
+| SETTLEMENT_REWARD_RADIUS | 3 | hexes | game_engine.js; used in GameEngine.offerSettlementReward |
+| SETTLEMENTS reward | haven 5-20, village 1-10 | gold | config.js (`SETTLEMENTS`); used in GameEngine.offerSettlementReward |
 | VILLAGE_REST_FRACTION | 0.5 | of max | game_engine.js; used in GameEngine.restAtVillage |
 | VILLAGE_CROP_CHANCE / CROP_GOLD | 0.25 / 1-3 | | game_engine.js; used in GameEngine.trySpawnVillageCrop |
 | CROP_HEAL_DIVISOR | 10 | maxHP / n | game_engine.js; used in GameEngine.eatCrop |

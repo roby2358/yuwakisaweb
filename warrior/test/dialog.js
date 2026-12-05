@@ -10,7 +10,7 @@ const { load } = require('./load.js');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-const { HavenDialog, VillageDialog, HutDialog, RuinDialog, LevelUpDialog, ShopDialog, ALL_EQUIPMENT, STAT_NAMES, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'RuinDialog', 'LevelUpDialog', 'ShopDialog', 'ALL_EQUIPMENT', 'STAT_NAMES', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
+const { HavenDialog, VillageDialog, HutDialog, RuinDialog, LevelUpDialog, ShopDialog, ScrollDialog, BreachLootDialog, SettlementRewardDialog, ALL_EQUIPMENT, STAT_NAMES, say, sayVariant, TEXT, SKILLS } = load(scripts.slice(0, scripts.indexOf('dialog.js') + 1), ['HavenDialog', 'VillageDialog', 'HutDialog', 'RuinDialog', 'LevelUpDialog', 'ShopDialog', 'ScrollDialog', 'BreachLootDialog', 'SettlementRewardDialog', 'ALL_EQUIPMENT', 'STAT_NAMES', 'say', 'sayVariant', 'TEXT', 'SKILLS']);
 
 const calls = [];
 const record = name => (...args) => { calls.push([name, ...args]); };
@@ -22,6 +22,8 @@ const engine = { visitHaven: record('visitHaven'), restAtHaven: record('restAtHa
 const fakePlayer = { level: 4, statPoints: 2, stats: { might: 3, reflex: 3, warding: 2, vigor: 3 } };
 engine.state = { player: fakePlayer };
 engine.spendStatPoint = stat => { calls.push(['spendStatPoint', stat]); if (fakePlayer.statPoints <= 0) return false; fakePlayer.stats[stat]++; fakePlayer.statPoints--; return true; };
+engine.pickUpScroll = scroll => { calls.push(['pickUpScroll', scroll]); return scroll.skill; };
+engine.acceptSettlementReward = record('acceptSettlementReward');
 let liveBody = false;
 // A dialog body made from the html a dialog drew: it finds elements by the data attribute a
 // selector names, gives each its dataset, and keeps what the dialog sets on the scroll and info panes.
@@ -239,4 +241,33 @@ clickByAttr('buySkill', 'aether_tap');
 assert.deepEqual(calls.pop(), ['buySkill', 'aether_tap']);
 liveBody = false;
 
-console.log('dialog ok: the haven, village, hut, ruin, level-up and shop dialogs, their buttons and what each calls');
+// A scroll: the engine claims it first, then the dialog tells which skill it taught (RETURN has its own words).
+calls.length = 0;
+const scrollSkill = Object.keys(SKILLS).find(id => id !== 'return');
+const scroll = { id: 40, type: 'scroll', q: 1, r: 2, skill: scrollSkill };
+new ScrollDialog(dctx, scroll).open();
+assert.deepEqual(calls, [['pickUpScroll', scroll]]);
+assert.ok(opened.title.includes(SKILLS[scrollSkill].name));
+assert.ok(opened.body.includes('[blurb of ' + SKILLS[scrollSkill].name + ']'));
+assert.ok(opened.body.includes(say('scroll_added', {})));
+assert.deepEqual(labels(opened.buttons), [say('btn_continue', {})]);
+new ScrollDialog(dctx, { ...scroll, skill: 'return' }).open();
+assert.ok(opened.body.includes(say('scroll_return_how', {})), 'the RETURN scroll explains itself');
+
+// Breach loot: the loot the engine rolled, with Continue.
+new BreachLootDialog(dctx, { goldFound: 77, items: [] }).open();
+assert.ok(opened.body.includes('[loot 77g]'));
+assert.deepEqual(labels(opened.buttons), [say('btn_continue', {})]);
+
+// A settlement's reward: Accept pays it, Decline does not.
+calls.length = 0;
+const town = { id: 41, type: 'village', q: 5, r: 5 };
+new SettlementRewardDialog(dctx, town, 8).open();
+assert.ok(opened.title.includes('<village>'));
+assert.ok(opened.body.includes(say('offering', { gold: 8 })));
+assert.deepEqual(labels(opened.buttons), [say('btn_accept', {}), say('btn_decline', {})]);
+press(opened.buttons, say('btn_accept', {}));
+assert.deepEqual(calls, [['acceptSettlementReward', town, 8]]);
+assert.equal(opened.buttons[1].action, undefined, 'Decline only closes');
+
+console.log('dialog ok: the haven, village, hut, ruin, level-up, shop, scroll, breach loot and settlement reward dialogs, their buttons and what each calls');

@@ -13,10 +13,10 @@ const fs = require('fs');
 const path = require('path');
 const { load } = require('./load.js');
 const { TEXT, TEXT_RENDER, say, sayVariant, sayCount, textVarsFrom, itemSpecialText, ALL_EQUIPMENT, MagicItems,
-    SKILLS, NON_MAGICAL_ITEMS, MELEE_EFFECTS, RANGED_EFFECTS, ARMOR_EFFECTS, PASSIVE_EFFECTS } = load(
+    SKILLS, SETTLEMENTS, NON_MAGICAL_ITEMS, MELEE_EFFECTS, RANGED_EFFECTS, ARMOR_EFFECTS, PASSIVE_EFFECTS } = load(
     ['rando.js', 'colortheory.js', 'config.js', 'skills.js', 'magic_items.js', 'text.js'],
     ['TEXT', 'TEXT_RENDER', 'say', 'sayVariant', 'sayCount', 'textVarsFrom', 'itemSpecialText', 'ALL_EQUIPMENT', 'MagicItems',
-        'SKILLS', 'NON_MAGICAL_ITEMS', 'MELEE_EFFECTS', 'RANGED_EFFECTS', 'ARMOR_EFFECTS', 'PASSIVE_EFFECTS']);
+        'SKILLS', 'SETTLEMENTS', 'NON_MAGICAL_ITEMS', 'MELEE_EFFECTS', 'RANGED_EFFECTS', 'ARMOR_EFFECTS', 'PASSIVE_EFFECTS']);
 
 const ROOT = path.join(__dirname, '..');
 const placeholders = s => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(',');
@@ -168,6 +168,8 @@ for (const file of GAME_FILES) {
     const code = fs.readFileSync(path.join(ROOT, file), 'utf8');
     for (const m of code.matchAll(/'(\w+)'/g)) literals.add(m[1]);
 }
+// config.js holds the SETTLEMENTS table's keys (it also holds ids that only look like keys, so it is not scanned whole).
+for (const entry of Object.values(SETTLEMENTS)) for (const [field, value] of Object.entries(entry)) if (field.endsWith('Key')) literals.add(value);
 for (const lit of literals) {
     if (!lit.includes('_') || !textPrefixes.has(keyPrefix(lit))) continue;
     if (itemSpecials.has(lit) || lit in ALL_EQUIPMENT || lit in SKILLS) continue;

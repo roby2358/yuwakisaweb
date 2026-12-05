@@ -293,3 +293,46 @@ class ShopDialog extends Dialog {
         });
     }
 }
+
+// The skill a scroll teaches, shown as the player steps onto it. The engine has already
+// claimed it (the scroll is gone, the skill learned), so Continue only closes.
+class ScrollDialog extends Dialog {
+    open() {
+        const skill = SKILLS[this.engine.pickUpScroll(this.poi)];
+        const intro = this.poi.skill === 'return' ? say('scroll_return', {}) + say('scroll_return_how', {}) : say('scroll_learn', {});
+        this.dctx.showDialog(say('title_scroll', { skill: skill.name }),
+            intro + this.dctx.skillBlurbHtml(skill) + `<p style="color:#aaa;font-size:12px">${say('scroll_added', {})}</p>`,
+            [{ label: say('btn_continue', {}), cls: 'btn-primary' }]);
+    }
+}
+
+// What sealing a breach turned up (the engine has rolled the loot and paid it out).
+class BreachLootDialog extends Dialog {
+    constructor(dctx, loot) {
+        super(dctx, null);
+        this.loot = loot;
+    }
+
+    open() {
+        this.dctx.showDialog(say('title_breach_sealed', {}), this.dctx.formatLootHtml(say('breach_loot', {}), this.loot),
+            [{ label: say('btn_continue', {}), cls: 'btn-primary' }]);
+    }
+}
+
+// A settlement's thanks for clearing a threat near it: Accept takes the gold, Decline leaves it.
+class SettlementRewardDialog extends Dialog {
+    constructor(dctx, poi, gold) {
+        super(dctx, poi);
+        this.gold = gold;
+    }
+
+    open() {
+        const settlement = SETTLEMENTS[this.poi.type];
+        const title = say(settlement.titleKey, { symbol: this.dctx.poiSymbol(this.poi.type) });
+        const body = `${say(settlement.gratitudeKey, {})}<p style="color:#ffc107">${say('offering', { gold: this.gold })}</p>`;
+        this.dctx.showDialog(title, body, [
+            { label: say('btn_accept', {}), cls: 'primary', action: () => this.engine.acceptSettlementReward(this.poi, this.gold) },
+            { label: say('btn_decline', {}) },
+        ]);
+    }
+}

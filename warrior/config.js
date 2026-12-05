@@ -136,7 +136,12 @@ const POI_MIN_DIST = 10;
 const MAX_SP = 50;                   // most SP that can be applied to skills; SP owned has no ceiling
 
 // Huts, villages, shops, loot
-const SETTLEMENT_REWARD_RADIUS = 3;
+// Per-settlement text keys and the gold a restored settlement offers, keyed by POI type (read by the
+// engine's reward, the settlement dialogs and the quest views).
+const SETTLEMENTS = {
+    [POI.HAVEN]:   { titleKey: 'title_haven',   nameKey: 'word_haven',   gratitudeKey: 'gratitude_haven',   rewardKey: 'log_reward_haven',   reward: [5, 20] },
+    [POI.VILLAGE]: { titleKey: 'title_village', nameKey: 'word_village', gratitudeKey: 'gratitude_village', rewardKey: 'log_reward_village', reward: [1, 10] }
+};
 
 // Restore, sealing, corruption
 const RESTORE_BASE_RANGE = 1;

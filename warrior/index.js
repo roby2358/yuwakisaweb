@@ -78,7 +78,6 @@ const SKILL_SAFE_RADIUS = 2;         // non-combat skills need no enemy this clo
 const SKILL_SEEK_OFFERS = 3;
 
 // Huts, villages, shops, loot
-const BREACH_LOOT_GOLD = [50, 100];
 const GEM_DROP_RADIUS = 5;
 const GEM_SP_SPAN = 100;             // SP owned at which skill gems stop dropping
 
@@ -194,7 +193,7 @@ const actionCtx = {
     centerOn: (h) => centerOn(h),
     closeBreach: (p) => engine.closeBreach(p),
     endGame: (won) => endGame(won),
-    offerSettlementReward: (h) => offerSettlementReward(h),
+    offerSettlementReward: (h) => engine.offerSettlementReward(h),
     showDialog: (...a) => showDialog(...a),
     showOnceDialog: (...a) => showOnceDialog(...a),
     showSkillChoiceDialog: () => showSkillChoiceDialog(),
@@ -269,12 +268,12 @@ const engineUi = {
     levelUp: (spGained) => setTimeout(() => new LevelUpDialog(dialogCtx, spGained).open(), 300),
     endGame: (won) => endGame(won),
     trySpawnSkillGem: (q, r) => trySpawnSkillGem(q, r),
-    offerSettlementReward: (hexes) => offerSettlementReward(hexes),
+    showSettlementReward: (poi, reward) => new SettlementRewardDialog(dialogCtx, poi, reward).open(),
     showOnceDialog: (...a) => showOnceDialog(...a),
     openPoi: (poi) => openPoiDialog(poi),
     refreshHud: () => hud.update(),
     refreshPanels: () => hud.refreshOpenPanels(),
-    showBreachLoot: () => showBreachLootDialog(),
+    showBreachLoot: (loot) => new BreachLootDialog(dialogCtx, loot).open(),
     render: () => render(),
     checkQuests: () => { questViews.checkGoal(); questViews.checkTimeout(); },
     turnEnding: () => { recordTurnTime(); deselectPlayer(); },
@@ -974,12 +973,6 @@ function moveAndAttack(enemyQ, enemyR) {
 
 
 
-function showBreachLootDialog() {
-    const loot = engine.rollPoiLoot(...BREACH_LOOT_GOLD);
-    const body = formatLootHtml(say('breach_loot', {}), loot);
-    showDialog(say('title_breach_sealed', {}), body, [{ label: say('btn_continue', {}), cls: 'btn-primary' }]);
-}
-
 // Dialog buttons set player.mp = 0 to make their action costly (turn ends
 // via checkEndTurn); leaving MP alone keeps the action free.
 function openPoiDialog(poi) {
@@ -987,7 +980,7 @@ function openPoiDialog(poi) {
     else if (poi.type === POI.VILLAGE) new VillageDialog(dialogCtx, poi).open();
     else if (poi.type === POI.HUT) new HutDialog(dialogCtx, poi).open();
     else if (poi.type === POI.RUIN) new RuinDialog(dialogCtx, poi).open();
-    else if (poi.type === POI.SCROLL) pickUpScroll(poi);
+    else if (poi.type === POI.SCROLL) new ScrollDialog(dialogCtx, poi).open();
 }
 
 // New hex-action types branch here.
@@ -1793,31 +1786,6 @@ function showOnceDialog(key, title, bodyHtml, buttons) {
     showDialog(title, bodyHtml, buttons);
 }
 
-// Per-settlement text and the gold a restored settlement offers, keyed by POI type.
-const SETTLEMENTS = {
-    [POI.HAVEN]:   { titleKey: 'title_haven',   nameKey: 'word_haven',   gratitudeKey: 'gratitude_haven',   rewardKey: 'log_reward_haven',   reward: [5, 20] },
-    [POI.VILLAGE]: { titleKey: 'title_village', nameKey: 'word_village', gratitudeKey: 'gratitude_village', rewardKey: 'log_reward_village', reward: [1, 10] }
-};
-
-function offerSettlementReward(originHexes) {
-    for (const poi of state.world.pois) {
-        const settlement = SETTLEMENTS[poi.type];
-        if (!settlement) continue;
-        if (!originHexes.some(h => hexDistance(poi.q, poi.r, h.q, h.r) <= SETTLEMENT_REWARD_RADIUS)) continue;
-        const reward = Rando.int(settlement.reward[0], settlement.reward[1]);
-        const symbol = POI_SYMBOLS[poi.type];
-        const title = say(settlement.titleKey, { symbol });
-        const msg = say(settlement.gratitudeKey, {});
-        const thanks = say(settlement.rewardKey, { gold: reward });
-        showDialog(title, `${msg}<p style="color:#ffc107">${say('offering', { gold: reward })}</p>`, [
-            { label: say('btn_accept', {}), cls: 'primary', action: () => { state.player.gold += reward; state.victory.goldCollected += reward; state.victory.settlementsRestored++; hud.log(thanks, 'log-gold'); }},
-            { label: say('btn_decline', {}) }
-        ]);
-        return true;
-    }
-    return false;
-}
-
 
 
 // Gem-drop chance as a Beta(2,2) hump over SP owned (sp / GEM_SP_SPAN): low up
@@ -1860,26 +1828,6 @@ function trySpawnSkillGem(q, r) {
 
 
 
-
-// Stepping onto a scroll claims its skill and consumes the scroll. Every scroll
-// carries a skill nothing else gives (core, story or RETURN), so a scroll with no
-// skill, or one the player already knows, is a bug.
-function pickUpScroll(poi) {
-    if (!poi.skill) throw new Error(`scroll at ${poi.q},${poi.r} carries no skill`);
-    if (state.player.learnedSkills.has(poi.skill)) throw new Error(`scroll at ${poi.q},${poi.r} teaches known skill ${poi.skill}`);
-    const skill = SKILLS[poi.skill];
-    state.world.removePoi(poi);
-    engine.learnSkill(poi.skill, { active: true });
-
-    hud.log(say('log_scroll_learn', { skill: skill.name }), 'log-info');
-
-    const intro = poi.skill === 'return' ? say('scroll_return', {}) + say('scroll_return_how', {}) : say('scroll_learn', {});
-    showDialog(say('title_scroll', { skill: skill.name }),
-        intro +
-        skillBlurbHtml(skill) +
-        `<p style="color:#aaa;font-size:12px">${say('scroll_added', {})}</p>`,
-        [{ label: say('btn_continue', {}), cls: 'btn-primary' }]);
-}
 
 // ---- Skill summaries (shared by the Skills overlay and the Train panel) ----
 // One model, so the two panels can't drift apart from each other or from the
