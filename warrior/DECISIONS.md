@@ -20,6 +20,38 @@ Done closes the level-up dialog with points unspent; they stay on the Character 
 - **History:**
   - 2026-11-26: settled Q-6; confirmed shipped behaviour.
 
+### D-35 Skill points have no ceiling; MAX_SP limits the points applied — *Decided*
+The warrior goes on earning skill points without a maximum. MAX_SP is the most that can be
+applied to skills: `freeSP() = min(sp, MAX_SP) − appliedSP()`, so Train cannot apply the
+surplus. The skill gem drop chance is measured over GEM_SP_SPAN (100) points owned instead
+of over the old ceiling, and is zero from there on. The consolation for a skill gem or an
+empty Skill Seek is always +1 SP. The Character panel and the Train dialog show points
+applied out of MAX_SP and points owned. Surplus points have no use yet.
+- **Alternatives:** keep the ceiling on points owned (a skill point reward would then be
+  worth nothing to a late-game warrior); keep the drop chance over MAX_SP and clamp it (no
+  gems from 50 points on); keep the consolation's XP branch for a player with MAX_SP
+  applied; keep a `maxSP` field on the player with a changed meaning instead of reading
+  the constant.
+- **Why:** designer's call, made for the quest system (docs/ONTOLOGY.md, "Changes to the
+  main game"), whose rewards always include skill points. The lower gem chance early on is
+  accepted. The `maxSP` field went because every player had the same value and the limit
+  is a rule, not a piece of state.
+- **Evidence:** Measured by: `node test/skillpoints.js` → with MAX_SP + 10 points owned,
+  free SP is MAX_SP less the points applied, and the save record carries no `maxSP`.
+  Modeled by: arithmetic on the hump, at 5 points owned the gem chance is about 0.05 where
+  it was 0.09, the peak moves from 25 points owned to 50, and it is 0 from 100 (unverified
+  in play).
+- **History:**
+  - 2026-12-05: decided in the quest system's design and built. player.js: `gainSP` adds
+    without a cap and returns nothing, `appliedSP()` is new, `freeSP()` takes the smaller
+    of `sp` and MAX_SP, and the `maxSP` field is gone from the constructor and `toJSON`.
+    config.js gained GEM_SP_SPAN. index.js: `skillGemDropChance` uses it;
+    `grantConsolation` only gives the point, and CONSOLATION_XP and the CONSOLATION_TEXT
+    table are removed; a level-up and a first visit always log their point. text.js:
+    `char_sp` and `train_sp` show applied, limit and owned; `log_gem_xp` and
+    `log_no_arts_xp` are removed. test/skillpoints.js is new. The save shape changed, so
+    SAVE_VERSION was bumped to 8.
+
 ### Breaches, the Maw and victory
 
 ### D-2 Breaches and the Maw are sealed by a Restore cast, with a chance — *Decided*

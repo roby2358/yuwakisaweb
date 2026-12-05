@@ -17,11 +17,10 @@ class Player {
         // Magicsmith. Seeded with restore so a fresh game can still heal.
         this.activeSkills = new Set(['restore']);
         this.skills = ['restore', null, null, null, null];
-        // Skill points: the room to keep skills active. The active-skill count can
-        // never exceed sp, and sp itself is capped at maxSP. Gained from visiting
-        // havens/huts and from skill gems.
+        // Skill points owned: the room to keep skills active. There is no ceiling on
+        // points owned; MAX_SP limits the points applied to skills (see freeSP).
+        // Gained from level-ups, visiting havens/huts and skill gems.
         this.sp = STARTING_SP;
-        this.maxSP = MAX_SP;
         // Per-skill rank (1..SKILL_MAX_RANK) for tiered skills. Absent = rank 1.
         // Skill advancement (spending SP to raise ranks) is not wired yet, so this
         // stays empty for now and every tiered skill resolves at rank 1.
@@ -179,11 +178,17 @@ class Player {
         return this.rankSPCost(this.rankOf(id));
     }
 
-    // SP not yet committed — the room to train or level up another skill.
-    freeSP() {
+    // SP committed to active skills.
+    appliedSP() {
         let used = 0;
         for (const id of this.activeSkills) used += this.skillSPCost(id);
-        return this.sp - used;
+        return used;
+    }
+
+    // SP not yet committed — the room to train or level up another skill. Only
+    // MAX_SP points can be applied, so points owned past that are surplus.
+    freeSP() {
+        return Math.min(this.sp, MAX_SP) - this.appliedSP();
     }
 
     // Current rank of a skill, the single source of truth for "what level is this
@@ -193,11 +198,9 @@ class Player {
         return rank === undefined ? 1 : rank;
     }
 
-    // Add SP up to the maxSP ceiling; returns how much was actually gained.
+    // Add SP; there is no ceiling on points owned.
     gainSP(amount) {
-        const before = this.sp;
-        this.sp = Math.min(this.maxSP, this.sp + amount);
-        return this.sp - before;
+        this.sp += amount;
     }
 
     toJSON() {
@@ -208,7 +211,7 @@ class Player {
             equipment: this.equipment,
             learnedSkills: [...this.learnedSkills],
             activeSkills: [...this.activeSkills],
-            skills: this.skills, sp: this.sp, maxSP: this.maxSP,
+            skills: this.skills, sp: this.sp,
             skillRanks: this.skillRanks,
             inventory: this.inventory,
             statPoints: this.statPoints,

@@ -74,7 +74,7 @@ const TEXT = (() => {
         stat_vigor: label('Vigor'),
         stat_line: label('{stat}: {n}'),
         char_points: label('Points: {n}'),
-        char_sp: label('SP: {sp} / {max}'),
+        char_sp: label('SP: {applied} / {max} applied, {sp} owned'),
         char_attack: label('Attack: {wpn} + {stat}'),
         char_defense: label('Defense: {n}'),
         char_dodge: label('Dodge: {n}%'),
@@ -139,7 +139,6 @@ const TEXT = (() => {
         log_gold_harvest: log('+{gold}g (harvest)'),
         log_gold_deposit: log('+{gold}g (gold deposit)'),
         log_gem_sp: log('+1 SP (skill gem)'),
-        log_gem_xp: log('The skill gem dissolves into experience.'),
         log_gem_glints: log('A skill gem glints nearby!'),
         log_one_sp: log('+1 SP'),
         log_breach_sealed: log('Breach sealed! ({n} total)'),
@@ -302,7 +301,6 @@ const TEXT = (() => {
             'Nothing but your own footprints.',
             'Empty halls, empty niches. For now.'),
         log_no_arts_sp: log('No new arts within reach — the insight becomes a Skill Point.'),
-        log_no_arts_xp: log('No new arts within reach — the insight dissolves into experience.'),
         log_learned: log('Learned {skill}!'),
 
         // ---- The Unraveler and the Maw ----
@@ -637,7 +635,7 @@ const TEXT = (() => {
         // ---- Train ----
         title_train: label('{symbol} Train'),
         train_help: label('Click → to train and level up (rising cost +1, +2, +3, +4, +5; max 5). Click ← to level down, or make latent at level 1.'),
-        train_sp: label('SP available: {free} of {sp}'),
+        train_sp: label('SP available: {free} ({applied} / {max} applied, {sp} owned)'),
         train_col_latent: label('Latent'),
         train_col_trained: label('Trained'),
         train_hint: label('Click a skill to train it or level it up.'),

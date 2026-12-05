@@ -1,6 +1,6 @@
 # MISSIONS.md
 
-The design discussion for Warrior's quest system: every quest type considered, how the pieces fit, and what is still open. It is Star Warrior's mission system (`../starwarrior/missions/`) brought over with a fantasy theme. `ONTOLOGY.md` in this directory is the implementation reference for the first version; where the two differ, build from that one. Nothing here is built yet.
+The design discussion for Warrior's quest system: every quest type considered, how the pieces fit, and what is still open. It is Star Warrior's mission system (`../starwarrior/missions/`) brought over with a fantasy theme. `ONTOLOGY.md` in this directory is the implementation reference for the first version; where the two differ, build from that one. Only the skill point change is built; the rest is not.
 
 In the game the player reads "quest" and "renown". This file keeps its name because the mechanism is the mission system's.
 
@@ -205,22 +205,22 @@ Relieve's goal is the same shape, "no enemies within range of the anchor", and C
 
 - **Havens and villages stay safe.** A settlement cannot fall or be damaged, whatever happens to a quest about it. Warrior's shatter rule already skips settlement hexes.
 - **Completing a quest gives** renown, gold and skill points always, and a magic item sometimes. Whether it does is rolled when the offer is made, and the offer says so.
-- **Skill points keep accumulating past MAX_SP**, which becomes the limit on points applied to skills. Without this a skill-point reward would be worth nothing to a late-game warrior.
+- **Skill points keep accumulating past MAX_SP**, which is the limit on points applied to skills. Without this a skill-point reward would be worth nothing to a late-game warrior. Built.
 - **Renown is one number for the whole land.** No per-settlement standing.
 - **Renown decides which quests are offered**: the warrior's renown level and one either side.
 - **Abandoning costs renown.** That is the stake, since the settlements themselves stay safe.
 - **High renown sometimes brings a quest that cannot be declined**, in a vision (later).
 
-### What the skill point change touches
+### What the skill point change touches (built)
 
-| Today | Why it is affected |
+| Piece | As built, and why |
 |---|---|
-| `gainSP` stops at `maxSP` | The ceiling goes |
-| `freeSP()` | Becomes the smaller of the points owned and MAX_SP, less the points applied, or Train would let the surplus be applied |
-| `grantConsolation()` gives +1 SP, or CONSOLATION_XP when SP is maxed | SP is never maxed, so it is always +1 SP |
-| Skill gem drop chance is a hump over `sp / maxSP` | Would go negative past MAX_SP. Measure it over GEM_SP_SPAN (100): the hump peaks at 50 points and gems stop at 100. The early chance is about half of today's at the same `sp`; accepted in Star Warrior |
-| The Character panel shows SP against its ceiling | Two numbers: points applied out of MAX_SP, and points owned |
-| `Player.toJSON` writes `maxSP` | The field goes; the limit is the constant. That is a save-shape change, taken with the bump quests need anyway |
+| `gainSP` | Adds with no ceiling |
+| `freeSP()` | The smaller of the points owned and MAX_SP, less the points applied (`appliedSP()`), or Train would let the surplus be applied |
+| `grantConsolation()` | Always +1 SP: there is no "SP is maxed" case left for an XP fallback to cover |
+| Skill gem drop chance | A hump over `sp / GEM_SP_SPAN`, since one over MAX_SP would go negative past it. It peaks at half of GEM_SP_SPAN and gems stop at GEM_SP_SPAN. The early chance is about half of what a hump over MAX_SP gives at the same `sp`; accepted, as in Star Warrior |
+| The Character panel and Train | Two numbers: points applied out of MAX_SP, and points owned |
+| The save | The player record holds `sp` and no limit of its own; the limit is the constant |
 
 ### Proposed, not decided
 

@@ -10,7 +10,7 @@ Warrior is a single-player tactical hex RPG. Canvas rendering, plain `<script>` 
 
 No build or install step, and no server: double-click `index.html` (it must run from `file://`).
 
-Checks (Node, DOM-free): `node test/scripts.js` (the script includes load as one shared scope, no duplicate top-level names), `node test/fx.js`, `node test/skilllibrary.js` (skill-group dealing), `node test/text.js` (the text table's shape and fail-fast helper), `node test/creatures.js` (each wildlife tier's melee/ranged pair and the ranged spawn share), `node test/skillformulas.js` (the shared skill formulas and the previews cover the same skills) and `node test/rend.js` (Dimensional Rend's HP cost never leaves the player below 1 HP and scales a short-paid strike).
+Checks (Node, DOM-free): `node test/scripts.js` (the script includes load as one shared scope, no duplicate top-level names), `node test/fx.js`, `node test/skilllibrary.js` (skill-group dealing), `node test/text.js` (the text table's shape and fail-fast helper), `node test/creatures.js` (each wildlife tier's melee/ranged pair and the ranged spawn share), `node test/skillformulas.js` (the shared skill formulas and the previews cover the same skills), `node test/rend.js` (Dimensional Rend's HP cost never leaves the player below 1 HP and scales a short-paid strike) and `node test/skillpoints.js` (skill points owned pass MAX_SP, free SP stops at MAX_SP applied, the save carries no per-player limit).
 
 ### Plain scripts, not modules
 
@@ -137,7 +137,7 @@ Canvas clicks are ignored when `phase !== 'player'`.
 - `ONTOLOGY.md` — Implementation reference: purpose and goals, entities, invariants, rules as pseudocode, numbers, commands and events, open questions (Q-n); tagged [D]/[P]/[T]. Code wins where they disagree
 - `DECISIONS.md` — Decisions with their reasoning, alternatives and dated history; records of other changes. Not needed to implement the game
 - `DYNAMICS.md` — Game design philosophy, key drivers, strategy analysis
-- `docs/` — `ASPIRATIONS.md`, `RUST_WASM.md` (forward-looking notes); `MISSIONS.md` (the quest system's design discussion) and `ONTOLOGY.md` (its first version's implementation reference; unbuilt)
+- `docs/` — `ASPIRATIONS.md`, `RUST_WASM.md` (forward-looking notes); `MISSIONS.md` (the quest system's design discussion) and `ONTOLOGY.md` (its first version's implementation reference; unbuilt except the skill point change)
 - `md/` — design brainstorms: `MAGIC_ITEMS.md`, `PRIME_GOALS.md`, `QUEST_BRAINSTORM.md`
 
 ## Repo Layout Gotcha

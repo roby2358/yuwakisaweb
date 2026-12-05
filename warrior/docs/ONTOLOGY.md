@@ -5,7 +5,8 @@ main `ONTOLOGY.md` in the project root and uses its tags: **[D]** decided by the
 **[P]** proposed by Claude pending review, **[T]** tunable number (value only in the Numbers
 table).
 
-**None of this is built.** Every rule here is [D, unbuilt] or [P]; the file and function
+**Only the skill point rules are built** (the "Built" list under "Changes to the main
+game"). Every other rule here is [D, unbuilt] or [P]; the file and function
 names are where the build is expected to put things, taken from Star Warrior's
 `missions/missions.js`, which this system is a fantasy-themed copy of. Once code exists,
 the code wins where the two disagree.
@@ -14,9 +15,8 @@ the code wins where the two disagree.
 reasoning, and what comes after the first version. Where the two differ, build from this
 file. The player reads "quest" and "renown"; the code is expected to say `Quests`.
 
-Building this adds `quests` to the save record and removes the player's `maxSP` field, so
-it bumps SAVE_VERSION and old saves show "New Version". The designer has no game in
-progress, so nothing waits on that.
+Building the rest adds `quests` to the save record, so it bumps SAVE_VERSION and old saves
+show "New Version". The designer has no game in progress, so nothing waits on that.
 
 ---
 
@@ -38,7 +38,7 @@ G-3 (which offer to take, and whether the trip is worth the turns).
 - Renown, as points and a level, on the same scale as quest level.
 - Rewards paid on the spot, shown in a dialog: gold, renown, skill points, sometimes a magic item. Windfall boosts, unmarked.
 - An offer panel and a quest journal side panel, a marker on the anchor hex, and a lapse dialog.
-- Skill points with no ceiling on what is owned (a change to the main game, under "Changes to the main game").
+- Skill points with no ceiling on what is owned (a change to the main game, under "Changes to the main game"). Built.
 
 ### Not in the first version [D]
 
@@ -370,15 +370,20 @@ RENOWN_FOR_LEVEL(R) = QUESTS_PER_LEVEL × Σ rewardRenown(k) for k < R
 ```
 The reward curves take a reward level, which may pass QUEST_LEVEL_MAX.
 
-### Changes to the main game [D, unbuilt]
+### Changes to the main game [D]
 
-- `gainSP` no longer stops at a ceiling. MAX_SP is the limit on points applied to skills: `freeSP()` = min(sp, MAX_SP) − points applied.
-- The player's `maxSP` field goes; the constant is read directly.
+Built (the skill point rules; the main `ONTOLOGY.md` states them too, and `node test/skillpoints.js` checks the first two):
+
+- `Player.gainSP` adds without a ceiling. MAX_SP is the limit on points applied to skills: `freeSP()` = min(sp, MAX_SP) − `appliedSP()`, the SP cost of the active skills.
+- The player carries no limit of its own: `sp` is the only skill point field, saved as it is, and MAX_SP is read directly.
 - `grantConsolation` always gives +1 SP.
-- Skill gem drop chance: t = sp / GEM_SP_SPAN, and no drop once sp ≥ GEM_SP_SPAN.
-- The Character panel and Train show points applied out of MAX_SP, and points owned.
+- Skill gem drop chance (`skillGemDropChance`): t = sp / GEM_SP_SPAN, and no drop once sp ≥ GEM_SP_SPAN.
+- The Character panel and the Train dialog show points applied out of MAX_SP, and points owned; Train also shows free SP.
+
+Unbuilt [D, unbuilt]:
+
 - Haven and village dialogs gain a Quests button; a fourth side panel (the journal, key J) joins `SIDE_PANELS`.
-- The main `ONTOLOGY.md` gets a pointer to this file and the skill point rules above.
+- The main `ONTOLOGY.md` gets a pointer to this file.
 
 ---
 
@@ -416,7 +421,7 @@ double.
 | TIMEOUT_TRAVEL_FACTOR / TIMEOUT_BASE | 10 / 50 | × travel / turns | |
 | TIGHT_TRAVEL_FACTOR / TIGHT_BASE | 2 / 5 | × travel / turns | Courier. |
 | TIGHT_GOLD_FACTOR | 1.5 | × gold | Courier. [P] |
-| GEM_SP_SPAN | 100 | SP | SP owned at which skill gems stop dropping. |
+| GEM_SP_SPAN | 100 | SP | SP owned at which skill gems stop dropping. Built; config.js. |
 
 The curves worked out:
 

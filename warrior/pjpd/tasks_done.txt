@@ -1,3 +1,19 @@
+Priority:   95
+Status: Done
+ID: spuncap-d6f6
+Created: 2026-12-05T00:14:43Z
+Updated: 2026-12-05T00:23:06Z
+
+Skill points owned have no ceiling; MAX_SP limits points applied.
+
+Goal: quests will pay skill points, which are worth nothing to a warrior at the cap. Today Player.gainSP stops at maxSP.
+
+Settled design (docs/ONTOLOGY.md, "Changes to the main game"): gainSP adds without a ceiling; freeSP() = min(sp, MAX_SP) minus points applied; the player's maxSP field is removed (constructor, toJSON, fromJSON) and MAX_SP is read directly; grantConsolation always gives +1 SP (remove the XP branch and CONSOLATION_XP if nothing else reads it); skill gem drop chance uses t = sp / GEM_SP_SPAN (new constant, 100) and is 0 once sp >= GEM_SP_SPAN; the Character panel and Train show points applied out of MAX_SP and points owned. Removing maxSP changes the save shape: bump SAVE_VERSION by 1. Update the main ONTOLOGY.md (Player fields, invariants, Skill gem drop, Skill Seek and consolation, Train, Numbers), DYNAMICS.md where it mentions the cap, and add a DECISIONS.md entry.
+
+Reference: docs/ONTOLOGY.md (the quest system's implementation reference; build from it) and docs/MISSIONS.md (the discussion). Star Warrior's built version of the same mechanism is ../starwarrior/missions/missions.js, with its screen code in ../starwarrior/index.js and checks in ../starwarrior/test/missions.js; read it as a model and re-theme it, do not copy its names (quest, renown, haven, village, gold, magic item, warrior). Follow CLAUDE.md: plain scripts, tunables as named constants in config.js with values only in a Numbers table, player-facing text in text.js via say(), randomness through Rando, no inline defaults. Bump SAVE_VERSION by 1 only if this task changes the save shape; old saves may break. Mark the rules this task builds as built in docs/ONTOLOGY.md.
+
+Done when: every test in test/ passes (for f in test/*.js; do node $f; done); maxSP appears in no loaded .js file; a player with 60 SP has freeSP of 50 minus points applied.
+----
 Priority:   92
 Status: Done
 ID: spawnbfs-e3gb

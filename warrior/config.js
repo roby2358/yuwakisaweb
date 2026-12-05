@@ -308,7 +308,7 @@ const REND_HP_COST_OFFSET = 4;       // Dimensional Rend's full HP cost is its e
 const RANGED_MELEE_DIVISOR = 4;      // a ranged weapon swung in melee deals damage / this
 const RIPOSTE_DIVISOR = 2;           // a riposte reply rolls full strength, then divides by this
 const STARTING_SP = 5;
-const MAX_SP = 50;
+const MAX_SP = 50;                   // most SP that can be applied to skills; SP owned has no ceiling
 const SKILL_SAFE_RADIUS = 2;         // non-combat skills need no enemy this close
 const SKILL_SEEK_OFFERS = 3;
 const PLAYER_REGEN = 1;              // HP per turn
@@ -336,6 +336,7 @@ const CHAOS_DROP_MAGIC_CHANCE = 0.10;
 const RUIN_LOOT_GOLD = [5, 20];
 const BREACH_LOOT_GOLD = [50, 100];
 const GEM_DROP_RADIUS = 5;
+const GEM_SP_SPAN = 100;             // SP owned at which skill gems stop dropping
 const SETTLEMENT_REWARD_RADIUS = 3;
 
 // Ruins
