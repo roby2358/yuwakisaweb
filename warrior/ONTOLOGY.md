@@ -603,7 +603,7 @@ loop while !gameOver and generation current:
   phase = 'player'; combatAlerted = false
   if 0 < hp < NEAR_DEATH_FRACTION * maxHP: victory.nearDeathMoments++
   await endTurn()                       # Space/E/End Turn, or auto at 0 MP
-  saveGame(); phase = 'enemy'
+  saves.save(); phase = 'enemy'
   runEnemyAiPhase()                     # see Enemy phase; ends in advanceTurn
 on exit: if gameOver, deleteSave()
 ```
@@ -1057,9 +1057,9 @@ sprites.assign; deleteSave(); gameLoop()
 
 ### Save, continue, version [D]
 ```
-saveGame at each player-turn end (before the enemy phase)
-saveIsCurrent = a save exists and its version == SAVE_VERSION
-intro: Continue enabled iff saveIsCurrent; label "New Version" when a save exists but isn't
+saves.save at each player-turn end (before the enemy phase)
+saves.isCurrent = a save exists and its version == SAVE_VERSION
+intro: Continue enabled iff saves.isCurrent; label "New Version" when a save exists but isn't
 Continue → loadGame: restore registry, classes, sprites; computeMawDistances; refreshVision
 ```
 Bump SAVE_VERSION by 1 on any change that breaks old saves; never migrate.
@@ -1341,7 +1341,7 @@ action is done (`docs/ONTOLOGY.md`, "Checking the goal").
 | equip item (a smith's sell list) | shop dialog open | same swap as the Inventory panel's Equip (`GameEngine.equipFromInventory`); clamp HP/AE; the shop redraws | free: no MP |
 | equip / unequip skill slot (Skills panel) | skill active | first empty slot, else the last slot | free |
 | newGame (intro New Game; HUD New Game with confirm; endgame New Game) | always | initGame | deletes save |
-| continue (intro) | saveIsCurrent | loadGame | |
+| continue (intro) | saves.isCurrent | loadGame | |
 | panels C / S / I, world map M, pan (drag past DRAG_THRESHOLD) | phase not 'dialog' for keys | view only | |
 
 ### Read-only queries
@@ -1359,7 +1359,7 @@ action is done (`docs/ONTOLOGY.md`, "Checking the goal").
 | Character panel derived | attack, defense, dodge, vision, MP | Calls the Player methods. |
 | Character panel SP line, Train header | points applied out of MAX_SP, points owned (Train also free SP) | `appliedSP()`, `freeSP()`, `sp`. |
 | context bar (hover) | terrain name; visible enemy name and HP; for a ranged enemy (`enemyIsRanged`) also its shot strength and range | The shot strength is `enemyRangedAttack(enemy, def)`, the value the shot uses; the range is the def's `range`. |
-| saveIsCurrent, hasSave | bool | Intro buttons. |
+| saves.isCurrent, saves.exists | bool | Intro buttons. |
 
 ### Events (what the player is shown)
 

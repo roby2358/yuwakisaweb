@@ -3,15 +3,14 @@
 Structural regrets worth pursuing when the codebase gets a breather. Not a
 roadmap; a checklist of known sharp edges. Finished items are removed.
 
-## 1. `index.js` is about 1,180 lines
+## 1. `index.js` is about 1,160 lines
 
 It is still the orchestrator, the input router, the selection and targeting
-logic, the dialog plumbing *and* the save/load layer. The
+logic and the dialog plumbing. The
 enemy AI has been extracted (`enemy_ai.js`); what remains:
 
 - (Out already: the HUD bars, skill bar and combat log in `hud.js`; every dialog opened at a place or an event as a class in
-  `dialog.js`; the Character, Skills and Inventory panels and the skill summaries in `panels.js`; the rendering pipeline, the camera and the motion in `game_view.js`.)
-- Save/load → `persist.js`.
+  `dialog.js`; the Character, Skills and Inventory panels and the skill summaries in `panels.js`; the rendering pipeline, the camera and the motion in `game_view.js`; the save in browser storage in `persist.js`.)
 
 ## 2. `actionCtx` is a ~38-line shim that smells like a circular dependency
 

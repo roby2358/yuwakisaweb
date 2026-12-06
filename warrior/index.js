@@ -637,11 +637,11 @@ async function gameLoop() {
         if (state.gameOver || gameGeneration !== gen) break;
 
         view.floatTurnGains();
-        saveGame();
+        saves.save(state, sprites);
         changePhase('enemy');
         await runEnemyPhase();
     }
-    if (state.gameOver) deleteSave();
+    if (state.gameOver) saves.delete();
 }
 
 function animDelay(ms) { return new Promise(r => setTimeout(r, ms)); }
@@ -650,36 +650,16 @@ function animDelay(ms) { return new Promise(r => setTimeout(r, ms)); }
 // SAVE / LOAD
 // ================================================================
 
-const SAVE_KEY = 'warrior_save';
-
-function saveGame() {
-    const data = { ...state.toJSON(), ...sprites.toJSON() };
-    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
-}
-
-function hasSave() {
-    return localStorage.getItem(SAVE_KEY) !== null;
-}
-
-// A save written before versioning has no version field and is not current.
-function saveIsCurrent() {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return false;
-    return JSON.parse(raw).version === GameState.SAVE_VERSION;
-}
-
-function deleteSave() {
-    localStorage.removeItem(SAVE_KEY);
-}
+const saves = new SaveStore(localStorage);
 
 function loadGame() {
-    const data = JSON.parse(localStorage.getItem(SAVE_KEY));
+    const saved = saves.load(questCtx, mainSheet, guardianSheet);
 
     // Stop any existing game loop
     state.gameOver = true;
     engine.resolveEndTurn();
 
-    state.replaceWith(GameState.fromJSON(data, questCtx));
+    state.replaceWith(saved.gameState);
     selected = false;
     reachable = null;
     attackable = null;
@@ -687,7 +667,7 @@ function loadGame() {
     threatOverlay = null;
     questViews.clearNotices();
 
-    sprites = Sprites.fromJSON(data, mainSheet, guardianSheet);
+    sprites = saved.sprites;
 
     computeMawDistances(state.world);
     engine.refreshVision();
@@ -783,7 +763,7 @@ function initGame() {
     document.getElementById('dialog-overlay').classList.add('hidden');
     document.getElementById('endgame-overlay').classList.add('hidden');
     document.getElementById('intro-overlay').classList.add('hidden');
-    deleteSave();
+    saves.delete();
     changePhase('player');
 
     // Size the canvas before centering so centerOn has correct dimensions
@@ -1167,9 +1147,9 @@ function activateSkillSlot(slotIdx) {
 function showIntro() {
     const overlay = document.getElementById('intro-overlay');
     const continueBtn = document.getElementById('intro-continue');
-    const current = saveIsCurrent();
+    const current = saves.isCurrent();
     continueBtn.disabled = !current;
-    continueBtn.textContent = say(hasSave() && !current ? 'btn_new_version' : 'btn_continue', {});
+    continueBtn.textContent = say(saves.exists() && !current ? 'btn_new_version' : 'btn_continue', {});
     overlay.classList.remove('hidden');
 }
 
@@ -1178,7 +1158,7 @@ document.getElementById('intro-new').addEventListener('click', () => {
     initGame();
 });
 document.getElementById('intro-continue').addEventListener('click', () => {
-    if (saveIsCurrent()) loadGame();
+    if (saves.isCurrent()) loadGame();
 });
 
 showIntro();
