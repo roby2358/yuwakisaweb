@@ -23,7 +23,7 @@
 const QUEST_LEVEL_MAX = 10;          // lowest is 0
 const RENOWN_FLOOR = -1;             // points; reads as renown level -1
 const SLOTS_BY_POI = { [POI.HAVEN]: 3, [POI.VILLAGE]: 2 };
-const SLOT_RANDOM_CHANCE = 0.17;     // a rolled slot is 'random', else 'none'
+const SLOT_RANDOM_CHANCE = 0.5;      // a rolled slot is 'random', else 'none'
 const OFFER_TURNS = [45, 75];        // how long a slot keeps its state; ranges, so slots drift apart
 const RANDOM_TURNS = [45, 75];
 const NONE_TURNS = [15, 25];
@@ -645,14 +645,6 @@ class Quests {
         return slot;
     }
 
-    // An accepted or withdrawn offer leaves its slot empty ('none') for a spell,
-    // so a new quest does not follow it at once. Returns the slot.
-    emptySlot(slot) {
-        this.enterSlotState(slot, SLOT_STATE.NONE);
-        delete slot.offer;
-        return slot;
-    }
-
     // On turn advance: every slot whose time has come is rolled again.
     expireSlots() {
         this.allSlots()
@@ -718,7 +710,7 @@ class Quests {
     // true, quest, turns } (turns: its timeout from now), or { accepted: false,
     // why: text key, offer }. The target is identified again at the anchor: an
     // offer with no target left and no room to set one up is withdrawn, its
-    // slot emptied.
+    // slot rolled.
     accept(poi, slot) {
         if (!this.slotsAt(poi).includes(slot)) throw new Error('accept on a slot that is not one of settlement ' + poi.id);
         if (slot.state !== SLOT_STATE.OFFER) throw new Error('accept on a slot in state ' + slot.state);
@@ -730,7 +722,7 @@ class Quests {
         const template = questTemplate(offer.questId);
         const found = template.identifyAt(gctx, QUEST_DEFS[offer.questId], offer);
         if (!found) {
-            this.emptySlot(slot);
+            this.rollSlot(slot);
             return { accepted: false, why: WHY_QUEST_WITHDRAWN, offer };
         }
 
@@ -739,7 +731,7 @@ class Quests {
         const turns = questTimeout(gctx, quest, poi);
         quest.timeoutTurn = gctx.turn + turns;
         this.active = quest;
-        this.emptySlot(slot);
+        this.rollSlot(slot);
         return { accepted: true, quest, turns };
     }
 
