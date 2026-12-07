@@ -309,7 +309,7 @@ In the tables, **AE** is the Aether cost (aether_discount passives lower it), **
 | Siphon Strike | 2 | all | Melee | Might | Anytime | 2 | (weapon + Might) × 0.5 → × 1. Heal HP equal to damage dealt. |
 | Loot | 0 | all | Melee | — | Anytime | 2 | Take up to 0.8× → 3× the enemy's attack in gold instead of dealing damage; chain/sweep weapons rob nearby enemies too. |
 | Cosmic Bolt | 3 | all | Ranged (4 → 6) | Warding | Anytime | 2 | 8 → 16 + Warding. |
-| Penetrating Shot | 2 | all | Ranged (4) | Reflex | Anytime | 2 | 6 → 14 + Reflex. Ignores defense. |
+| Penetrating Shot | 2 | all | Ranged (4) | Reflex | Anytime | 2 | 6 → 14 + Reflex. Ignores 50% of defense at rank 1, rising to 100% at rank 5. |
 | Shockwave | 2 | all | AoE Self (2 → 3) | Might | Anytime | 2 | 4 → 12 + Might to enemies in range. Pushes each survivor 1 hex away. |
 | Warp Shield | 5 | 1 | Self | — | Anytime | 4 | For the coming enemy turn, a 50% → 100% chance to block each hit. |
 | Dodge | 0 | half | Self | — | Anytime | 2 | +20% → +60% dodge until your next turn starts (inside the `MAX_DODGE` cap). Costs half your current MP, rounded down. Once per turn. |

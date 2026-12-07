@@ -144,6 +144,7 @@ class GameEngine {
         const def = this.state.em.getDef(enemy.type);
         const rolled = Rando.bellCurve(damage);
         let eDef = opts.ignoreDefense ? 0 : this.enemyDefense(enemy, def);
+        if (opts.ignorePercent) eDef = Math.floor(eDef * (100 - opts.ignorePercent) / 100);
         if (opts.pierceAmount) eDef = Math.max(0, eDef - opts.pierceAmount);
         const dealt = Math.max(1, rolled - eDef);
         enemy.hp -= dealt;

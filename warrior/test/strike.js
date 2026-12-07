@@ -71,4 +71,7 @@ assert.equal(optsOf(WeaponStrike, melee(null), { bypassDefense: true }).ignoreDe
     assert.equal(shoot(bow({ special: 'free_ranged' }), 5), 5, 'free ranged costs nothing');
 }
 
+assert.equal(optsOf(RangedStrike, ranged(null), { ignorePercent: 50 }).ignorePercent, 50, 'a skill\'s partial ignore reaches the damage call');
+assert.equal(optsOf(RangedStrike, ranged(null)).ignorePercent, undefined, 'and a plain shot has none');
+
 console.log('strike ok: ignore_defense for melee and ranged strikes, matched to the held weapon, and a skill\'s bypass');

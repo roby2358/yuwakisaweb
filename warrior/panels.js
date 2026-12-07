@@ -23,7 +23,7 @@ const SKILL_POWER = {
     // Flat: base damage + a stat.
     cosmic_bolt:     e => say('pow_cosmic_bolt', { base: e.baseDamage }),
     shockwave:       e => say('pow_shockwave', { base: e.baseDamage, range: e.range }),
-    piercing_shot:   e => say('pow_piercing_shot', { base: e.baseDamage }),
+    piercing_shot:   e => say('pow_piercing_shot', { base: e.baseDamage, ignorePercent: e.ignorePercent }),
     breach_pulse:    e => say('pow_breach_pulse', { base: e.baseDamage, range: e.range }),
     chain_lightning: e => say('pow_chain_lightning', { base: e.baseDamage, n: e.hitCount }),
     meteor:          e => say('pow_meteor', { base: e.baseDamage, radius: e.effectStrength }),

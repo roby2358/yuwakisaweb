@@ -80,7 +80,7 @@ const SKILLS = {
     },
     piercing_shot: {
         id: 'piercing_shot', name: 'Penetrating Shot', cost: 2, target: SKILL_TARGET.RANGED, usage: SKILL_USAGE.ANYTIME,
-        weaponClass: 'ranged', range: 4, scales: ['baseDamage'], tiers: [[6], [8], [10], [12], [14]], desc: 'Ranged shot that ignores defense; scales with Reflex.', minLevel: 2
+        weaponClass: 'ranged', range: 4, scales: ['baseDamage', 'ignorePercent'], tiers: [[6, 50], [8, 62], [10, 75], [12, 88], [14, 100]], desc: 'Ranged shot that ignores part of the target\'s defense (all of it at rank 5); scales with Reflex.', minLevel: 2
     },
     warp_shield: {
         id: 'warp_shield', name: 'Warp Shield', cost: 5, mpCost: 1, target: SKILL_TARGET.SELF, usage: SKILL_USAGE.ANYTIME,

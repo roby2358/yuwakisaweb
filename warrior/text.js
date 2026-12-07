@@ -1005,7 +1005,7 @@ const TEXT = (() => {
         // ---- Skill power lines (Skills panel, Train panel) ----
         pow_cosmic_bolt: label('{base}+War'),
         pow_shockwave: label('{base}+Mgt · AoE {range} · push'),
-        pow_piercing_shot: label('{base}+Ref · ignores def'),
+        pow_piercing_shot: label('{base}+Ref · ignores {ignorePercent}% def'),
         pow_breach_pulse: label('{base}+War · AoE {range}'),
         pow_chain_lightning: label('{base}+War · chains {n}'),
         pow_meteor: label('{base}+War · blast r{radius}'),

@@ -344,7 +344,7 @@ class Action {
 // entry uniformly — pre-hit, N damage hits, post-hit — so post-hit effects
 // (burn, lifesteal, knockback, shred) fire on every target the strike
 // touches, not just the primary. Subclasses define affix-specific target
-// collection. Options: { hitCount, suppressWeaponMulti, bypassDefense }.
+// collection. Options: { hitCount, suppressWeaponMulti, bypassDefense, ignorePercent (the share of the target's defense a skill ignores) }.
 class Strike {
     constructor(action, baseDmg, sourceName, stunBucket, options) {
         this.action = action;
@@ -446,6 +446,7 @@ class Strike {
     buildOpts(target) {
         const opts = { stunBucket: this.stunBucket, ...this.action.applyPreHitEffects(this.matched ? this.wep : null, target) };
         if (this.ignoreDefense()) opts.ignoreDefense = true;
+        if (this.options.ignorePercent) opts.ignorePercent = this.options.ignorePercent;
         if (this.options.skillStun) opts.stunBonus = this.options.skillStun;
         return opts;
     }
@@ -999,7 +1000,7 @@ function executePiercingShot(action) {
     const { em } = action.gctx;
     const enemy = em.enemyAt(action.targetQ, action.targetR);
     if (!enemy) return;
-    new RangedStrike(action, action.baseAmount(), say('src_penetrating_shot', {}), 'other', { bypassDefense: true }).apply(enemy);
+    new RangedStrike(action, action.baseAmount(), say('src_penetrating_shot', {}), 'other', { ignorePercent: action.skill.ignorePercent }).apply(enemy);
 }
 
 function executeWarpShield(action) {
