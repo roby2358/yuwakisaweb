@@ -1,19 +1,5 @@
 Priority:   50
 Status: ToDo
-ID: itemsdoc-d7qg
-Created: 2026-11-28T00:03:39Z
-Updated: 2026-11-28T00:03:39Z
-
-Bring docs/MAGIC_ITEMS.md back in line with the effect pools in magic_items.js.
-
-Goal: the brainstorm doc lists recoil rows where magic_items.js has channel, and its passive table lacks rows such as aether_discount, heal, hp_bonus and vigor_bonus.
-
-Settled design: magic_items.js wins. Rewrite the doc's effect tables from the pools (names, sizes, values, text); change no code.
-
-Done when: every effect row in the doc's tables matches a row in magic_items.js's pools and no pool row is missing.
-----
-Priority:   50
-Status: ToDo
 ID: questroute-skbe
 Created: 2026-12-05T01:19:53Z
 Updated: 2026-12-05T01:19:53Z

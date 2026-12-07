@@ -212,160 +212,336 @@ The first verb in each effect's pool is a unique signature word for that effect 
 | Injector |
 | Capacitor |
 
-## Weapon Effects
+## Melee Weapon Effects
 
-Offensive effects that trigger when attacking.
+Offensive effects that trigger when attacking in melee. Each row is one entry of `MELEE_EFFECTS` in magic_items.js; Item text is the stat line the item shows and Value is the entry's `value`.
 
-| Effect            | Description                                            | Verbings                           | Archetypes                        |
-|-------------------|--------------------------------------------------------|------------------------------------|------------------------------------|
-| `armor_pierce`    | Ignore 2 enemy defense                                 | Cleaving, Rending, Piercing        | Slayer, Warden, Operator           |
-| `armor_pierce`    | Ignore 4 enemy defense                                 | Cleaving, Rending, Piercing        | Slayer, Warden, Operator           |
-| `aether_siphon`   | Gain 1 Aether on hit                                   | Draining, Weeping, Withering       | Witch, Technomancer, Seer          |
-| `aether_siphon`   | Gain 2 Aether on hit                                   | Draining, Weeping, Withering       | Witch, Technomancer, Seer          |
-| `burn`            | Target takes 2 fire damage next turn                   | Igniting, Searing, Burning         | Zealot, Witch, Xenarch             |
-| `burn`            | Target takes 3 fire damage next turn                   | Igniting, Searing, Burning         | Zealot, Witch, Xenarch             |
-| `burn`            | Target takes 5 fire damage next turn                   | Igniting, Searing, Burning         | Zealot, Witch, Xenarch             |
-| `chain`           | Damage chains to 2 nearby enemies                      | Arcing, Shrieking, Flickering      | Technomancer, Operator, Starpilot  |
-| `chain`           | Damage chains to 3 nearby enemies                      | Arcing, Shrieking, Flickering      | Technomancer, Operator, Starpilot  |
-| `chain`           | Damage chains to 5 nearby enemies                      | Arcing, Shrieking, Flickering      | Technomancer, Operator, Starpilot  |
-| `chaos_bonus`     | +2 damage vs chaos enemies                             | Maddening, Warding, Sundering      | Sentinel, Warden, Zealot           |
-| `chaos_bonus`     | +4 damage vs chaos enemies                             | Maddening, Warding, Sundering      | Sentinel, Warden, Zealot           |
-| `chaos_bonus`     | +6 damage vs chaos enemies                             | Maddening, Warding, Sundering      | Sentinel, Warden, Zealot           |
-| `counter_mastery` | Counter-attack after being hit in melee                | Vigilant, Warding, Piercing        | Warden, Sentinel, Slayer           |
-| `defense_shred`   | Permanently reduce target's defense by 1               | Shredding, Sundering, Rending      | Surgeon, Operator, Slayer          |
-| `defense_shred`   | Permanently reduce target's defense by 2               | Shredding, Sundering, Rending      | Surgeon, Operator, Slayer          |
-| `double_strike`   | Strike twice in melee                                  | Twinning, Flickering, Blazing      | Replicant, Slayer, Pilot           |
-| `triple_strike`   | Strike three times in melee                            | Trebling, Flickering, Shrieking    | Replicant, Slayer, Zealot          |
-| `ignore_defense`  | Bypass defense entirely                                | Phasing, Piercing, Sundering       | Xenarch, Surgeon, Technomancer     |
-| `knockback`       | Push enemy 1 hex away                                  | Hurling, Sundering, Shrieking      | Warden, Sentinel, Slayer           |
-| `lifesteal`       | Heal 1 HP on hit                                       | Transfusioning, Thirsting, Weeping       | Wraith, Witch, Surgeon             |
-| `lifesteal`       | Heal 2 HP on hit                                       | Transfusioning, Thirsting, Weeping       | Wraith, Witch, Surgeon             |
-| `lifesteal`       | Heal 3 HP on hit                                       | Transfusioning, Thirsting, Weeping       | Wraith, Witch, Surgeon             |
-| `charge`          | 4 Bonus damage after moving                            | Slashing, Sundering, Shrieking     | Slayer, Pilot, Wayfarer            |
-| `charge`          | 6 Bonus damage after moving                            | Slashing, Sundering, Shrieking     | Slayer, Pilot, Wayfarer            |
-| `charge`          | 8 Bonus damage after moving                            | Slashing, Sundering, Shrieking     | Slayer, Pilot, Wayfarer            |
-| `charge`          | Double damage after moving                             | Slashing, Sundering, Shrieking     | Slayer, Pilot, Wayfarer            |
-| `recoil`          | 3 High damage but hurts self 1                         | Kicking, Shrieking, Searing        | Zealot, Slayer, Xenarch            |
-| `recoil`          | 5 High damage but hurts self 3                         | Kicking, Shrieking, Searing        | Zealot, Slayer, Xenarch            |
-| `recoil`          | 8 High damage but hurts self 5                         | Kicking, Shrieking, Searing        | Zealot, Slayer, Xenarch            |
-| `reverberate`     | Damage chains to 3 nearby enemies, +2 damage each jump | Echoing, Shrieking, Sundering      | Technomancer, Xenarch, Operator    |
-| `riposte`         | +1 counter-attack                                      | Riposting, Warding, Piercing       | Warden, Sentinel, Slayer           |
-| `riposte`         | +2 counter-attack                                      | Riposting, Warding, Piercing       | Warden, Sentinel, Slayer           |
-| `riposte`         | +3 counter-attack                                      | Riposting, Warding, Piercing       | Warden, Sentinel, Slayer           |
+| Effect | Item text | Value | Verbings | Archetypes |
+|---|---|---|---|---|
+| `armor_pierce` | Pierce 2 def | 2 | Cleaving, Rending, Piercing | Slayer, Warden, Operator |
+| `armor_pierce` | Pierce 4 def | 3 | Cleaving, Rending, Piercing | Slayer, Warden, Operator |
+| `aether_siphon` | +1 AE/hit | 2 | Draining, Weeping, Withering | Witch, Technomancer, Seer |
+| `aether_siphon` | +2 AE/hit | 3 | Draining, Weeping, Withering | Witch, Technomancer, Seer |
+| `burn` | Burn 2/turn | 2 | Igniting, Searing, Burning | Zealot, Witch, Xenarch |
+| `burn` | Burn 3/turn | 3 | Igniting, Searing, Burning | Zealot, Witch, Xenarch |
+| `burn` | Burn 5/turn | 4 | Igniting, Searing, Burning | Zealot, Witch, Xenarch |
+| `chain` | Chain 2 | 3 | Arcing, Shrieking, Flickering | Technomancer, Operator, Starpilot |
+| `chain` | Chain 3 | 4 | Arcing, Shrieking, Flickering | Technomancer, Operator, Starpilot |
+| `chain` | Chain 5 | 5 | Arcing, Shrieking, Flickering | Technomancer, Operator, Starpilot |
+| `chaos_bonus` | +2 vs chaos | 1 | Maddening, Warding, Sundering | Sentinel, Warden, Zealot |
+| `chaos_bonus` | +4 vs chaos | 2 | Maddening, Warding, Sundering | Sentinel, Warden, Zealot |
+| `chaos_bonus` | +6 vs chaos | 3 | Maddening, Warding, Sundering | Sentinel, Warden, Zealot |
+| `counter_mastery` | Counter-attack on enemy melee | 3 | Vigilant, Warding, Piercing | Warden, Sentinel, Slayer |
+| `defense_shred` | -1 def/hit | 2 | Shredding, Sundering, Rending | Surgeon, Operator, Slayer |
+| `defense_shred` | -2 def/hit | 3 | Shredding, Sundering, Rending | Surgeon, Operator, Slayer |
+| `double_strike` | Double strike | 4 | Twinning, Flickering, Blazing | Replicant, Slayer, Pilot |
+| `triple_strike` | Triple strike | 5 | Trebling, Flickering, Shrieking | Replicant, Slayer, Zealot |
+| `ignore_defense` | Ignore def | 5 | Phasing, Piercing, Sundering | Xenarch, Surgeon, Technomancer |
+| `knockback` | Knockback 1 | 2 | Hurling, Sundering, Shrieking | Warden, Sentinel, Slayer |
+| `lifesteal` | +1 HP/hit | 2 | Transfusioning, Thirsting, Weeping | Wraith, Witch, Surgeon |
+| `lifesteal` | +2 HP/hit | 3 | Transfusioning, Thirsting, Weeping | Wraith, Witch, Surgeon |
+| `lifesteal` | +3 HP/hit | 4 | Transfusioning, Thirsting, Weeping | Wraith, Witch, Surgeon |
+| `charge` | +4 if moved | 2 | Slashing, Sundering, Shrieking | Slayer, Pilot, Wayfarer |
+| `charge` | +6 if moved | 3 | Slashing, Sundering, Shrieking | Slayer, Pilot, Wayfarer |
+| `charge` | +8 if moved | 4 | Slashing, Sundering, Shrieking | Slayer, Pilot, Wayfarer |
+| `charge` | x2 dmg if moved | 5 | Slashing, Sundering, Shrieking | Slayer, Pilot, Wayfarer |
+| `channel` | +3 dmg, 1 self-dmg | 1 | Kicking, Shrieking, Searing | Zealot, Slayer, Xenarch |
+| `channel` | +5 dmg, 3 self-dmg | 2 | Kicking, Shrieking, Searing | Zealot, Slayer, Xenarch |
+| `channel` | +8 dmg, 5 self-dmg | 3 | Kicking, Shrieking, Searing | Zealot, Slayer, Xenarch |
+| `reverberate` | Chain 3 +2/jump | 4 | Echoing, Shrieking, Sundering | Technomancer, Xenarch, Operator |
+| `riposte` | +1 counter-attack | 2 | Riposting, Warding, Piercing | Warden, Sentinel, Slayer |
+| `riposte` | +2 counter-attack | 3 | Riposting, Warding, Piercing | Warden, Sentinel, Slayer |
+| `riposte` | +3 counter-attack | 4 | Riposting, Warding, Piercing | Warden, Sentinel, Slayer |
+| `sweep` | Sweep 2 adjacent to you | 2 | Sweeping, Crashing, Reaping | Slayer, Warden, Sentinel |
+| `sweep` | Sweep 3 adjacent to you | 3 | Sweeping, Crashing, Reaping | Slayer, Warden, Sentinel |
+| `sweep` | Sweep 5 adjacent to you | 4 | Sweeping, Crashing, Reaping | Slayer, Warden, Sentinel |
+| `stun` | +20% stun | 2 | Concussing, Stunning, Crushing | Sentinel, Slayer, Warden |
+| `stun` | +30% stun | 3 | Concussing, Stunning, Crushing | Sentinel, Slayer, Warden |
+| `stun` | +40% stun | 4 | Concussing, Stunning, Crushing | Sentinel, Slayer, Warden |
+| `free_action` | 0 MP attack | 4 | Quickening, Flickering, Soaring | Wanderer, Wayfarer, Pilot |
 
 ## Ranged Weapon Effects
 
-| Effect           | Description                              | Verbings                           | Archetypes                        |
-|------------------|------------------------------------------|------------------------------------|------------------------------------|
-| `armor_pierce`   | Ignore 2 enemy defense                   | Cleaving, Rending, Piercing        | Slayer, Ranger, Operator           |
-| `armor_pierce`   | Ignore 4 enemy defense                   | Cleaving, Rending, Piercing        | Slayer, Ranger, Operator           |
-| `aether_siphon`  | Gain 1 Aether on hit                     | Draining, Weeping, Withering       | Witch, Seer, Technomancer         |
-| `aether_siphon`  | Gain 2 Aether on hit                     | Draining, Weeping, Withering       | Witch, Seer, Technomancer         |
-| `burn`           | Target takes 2 fire damage next turn     | Igniting, Searing, Burning         | Zealot, Witch, Xenarch             |
-| `burn`           | Target takes 3 fire damage next turn     | Igniting, Searing, Burning         | Zealot, Witch, Xenarch             |
-| `burn`           | Target takes 5 fire damage next turn     | Igniting, Searing, Burning         | Zealot, Witch, Xenarch             |
-| `chain`          | Damage chains to 2 nearby enemies        | Arcing, Shrieking, Flickering      | Technomancer, Operator, Starpilot  |
-| `chain`          | Damage chains to 3 nearby enemies        | Arcing, Shrieking, Flickering      | Technomancer, Operator, Starpilot  |
-| `chain`          | Damage chains to 5 nearby enemies        | Arcing, Shrieking, Flickering      | Technomancer, Operator, Starpilot  |
-| `chaos_bonus`    | +2 damage vs chaos enemies               | Maddening, Warding, Sundering      | Sentinel, Warden, Zealot           |
-| `chaos_bonus`    | +4 damage vs chaos enemies               | Maddening, Warding, Sundering      | Sentinel, Warden, Zealot           |
-| `chaos_bonus`    | +6 damage vs chaos enemies               | Maddening, Warding, Sundering      | Sentinel, Warden, Zealot           |
-| `defense_shred`  | Permanently reduce target's defense by 1 | Shredding, Sundering, Rending      | Surgeon, Operator, Slayer          |
-| `defense_shred`  | Permanently reduce target's defense by 2 | Shredding, Sundering, Rending      | Surgeon, Operator, Slayer          |
-| `double_shot`    | Fire two shots                           | Volleying, Flickering, Blazing     | Replicant, Ranger, Starpilot      |
-| `triple_shot`    | Fire three shots                         | Storming, Shrieking, Blazing       | Replicant, Starpilot, Zealot      |
-| `free_ranged`    | Ranged attack costs no Aether            | Loosing, Flickering, Warding       | Navigator, Seer, Wanderer          |
-| `ignore_defense` | Bypass defense entirely                  | Phasing, Piercing, Sundering       | Xenarch, Surgeon, Technomancer     |
-| `knockback`      | Push enemy 1 hex away                    | Hurling, Sundering, Shrieking      | Warden, Sentinel, Slayer           |
-| `lifesteal`      | Heal 1 HP on hit                         | Transfusioning, Thirsting, Weeping       | Wraith, Witch, Surgeon             |
-| `lifesteal`      | Heal 2 HP on hit                         | Transfusioning, Thirsting, Weeping       | Wraith, Witch, Surgeon             |
-| `lifesteal`      | Heal 3 HP on hit                         | Transfusioning, Thirsting, Weeping       | Wraith, Witch, Surgeon             |
-| `piercing`       | Shot passes through enemies              | Piercing, Rending, Sundering       | Ranger, Scout, Slayer              |
-| `recoil`         | 5 High damage but hurts self 1           | Kicking, Shrieking, Searing        | Zealot, Slayer, Xenarch            |
-| `recoil`         | 8 High damage but hurts self 3           | Kicking, Shrieking, Searing        | Zealot, Slayer, Xenarch            |
-| `recoil`         | 13 High damage but hurts self 5          | Kicking, Shrieking, Searing        | Zealot, Slayer, Xenarch            |
-| `sniper`         | 2 Bonus damage at max range              | Sniping, Warding, Searing          | Ranger, Scout, Starpilot           |
-| `sniper`         | 4 Bonus damage at max range              | Sniping, Warding, Searing          | Ranger, Scout, Starpilot           |
-| `sniper`         | 8 Bonus damage at max range              | Sniping, Warding, Searing          | Ranger, Scout, Starpilot           |
-| `splash`         | AoE damage around target                 | Bursting, Blazing, Shrieking       | Operator, Technomancer, Xenarch    |
-| `sweep` (melee)  | Full damage to 2 adjacent enemies of target | Sweeping, Crashing, Reaping     | Slayer, Warden, Sentinel           |
-| `sweep` (melee)  | Full damage to 3 adjacent enemies of target | Sweeping, Crashing, Reaping     | Slayer, Warden, Sentinel           |
-| `sweep` (melee)  | Full damage to 5 adjacent enemies of target | Sweeping, Crashing, Reaping     | Slayer, Warden, Sentinel           |
-| `stun` (melee)   | +20% stun chance on hit                  | Concussing, Stunning, Crushing     | Sentinel, Slayer, Warden           |
-| `stun` (melee)   | +30% stun chance on hit                  | Concussing, Stunning, Crushing     | Sentinel, Slayer, Warden           |
-| `stun` (melee)   | +40% stun chance on hit                  | Concussing, Stunning, Crushing     | Sentinel, Slayer, Warden           |
+Each row is one entry of `RANGED_EFFECTS`.
+
+| Effect | Item text | Value | Verbings | Archetypes |
+|---|---|---|---|---|
+| `armor_pierce` | Pierce 2 def | 2 | Cleaving, Rending, Piercing | Slayer, Warden, Operator |
+| `armor_pierce` | Pierce 4 def | 3 | Cleaving, Rending, Piercing | Slayer, Warden, Operator |
+| `aether_siphon` | +1 AE/hit | 2 | Draining, Weeping, Withering | Witch, Technomancer, Seer |
+| `aether_siphon` | +2 AE/hit | 3 | Draining, Weeping, Withering | Witch, Technomancer, Seer |
+| `burn` | Burn 2/turn | 2 | Igniting, Searing, Burning | Zealot, Witch, Xenarch |
+| `burn` | Burn 3/turn | 3 | Igniting, Searing, Burning | Zealot, Witch, Xenarch |
+| `burn` | Burn 5/turn | 4 | Igniting, Searing, Burning | Zealot, Witch, Xenarch |
+| `chain` | Chain 2 | 3 | Arcing, Shrieking, Flickering | Technomancer, Operator, Starpilot |
+| `chain` | Chain 3 | 4 | Arcing, Shrieking, Flickering | Technomancer, Operator, Starpilot |
+| `chain` | Chain 5 | 5 | Arcing, Shrieking, Flickering | Technomancer, Operator, Starpilot |
+| `chaos_bonus` | +2 vs chaos | 1 | Maddening, Warding, Sundering | Sentinel, Warden, Zealot |
+| `chaos_bonus` | +4 vs chaos | 2 | Maddening, Warding, Sundering | Sentinel, Warden, Zealot |
+| `chaos_bonus` | +6 vs chaos | 3 | Maddening, Warding, Sundering | Sentinel, Warden, Zealot |
+| `defense_shred` | -1 def/hit | 2 | Shredding, Sundering, Rending | Surgeon, Operator, Slayer |
+| `defense_shred` | -2 def/hit | 3 | Shredding, Sundering, Rending | Surgeon, Operator, Slayer |
+| `double_shot` | Double shot | 4 | Volleying, Flickering, Blazing | Replicant, Ranger, Starpilot |
+| `triple_shot` | Triple shot | 5 | Storming, Shrieking, Blazing | Replicant, Starpilot, Zealot |
+| `free_ranged` | Free ranged | 5 | Loosing, Flickering, Warding | Navigator, Seer, Wanderer |
+| `ignore_defense` | Ignore def | 5 | Phasing, Piercing, Sundering | Xenarch, Surgeon, Technomancer |
+| `knockback` | Knockback 1 | 2 | Hurling, Sundering, Shrieking | Warden, Sentinel, Slayer |
+| `lifesteal` | +1 HP/hit | 2 | Transfusioning, Thirsting, Weeping | Wraith, Witch, Surgeon |
+| `lifesteal` | +2 HP/hit | 3 | Transfusioning, Thirsting, Weeping | Wraith, Witch, Surgeon |
+| `lifesteal` | +3 HP/hit | 4 | Transfusioning, Thirsting, Weeping | Wraith, Witch, Surgeon |
+| `piercing` | Pierce-through | 4 | Piercing, Rending, Sundering | Ranger, Scout, Slayer |
+| `channel` | +5 dmg, 1 self-dmg | 1 | Kicking, Shrieking, Searing | Zealot, Slayer, Xenarch |
+| `channel` | +8 dmg, 3 self-dmg | 2 | Kicking, Shrieking, Searing | Zealot, Slayer, Xenarch |
+| `channel` | +13 dmg, 5 self-dmg | 3 | Kicking, Shrieking, Searing | Zealot, Slayer, Xenarch |
+| `sniper` | +2 at max range | 2 | Sniping, Warding, Searing | Ranger, Scout, Starpilot |
+| `sniper` | +4 at max range | 3 | Sniping, Warding, Searing | Ranger, Scout, Starpilot |
+| `sniper` | +8 at max range | 4 | Sniping, Warding, Searing | Ranger, Scout, Starpilot |
+| `splash` | Splash 2 | 4 | Bursting, Blazing, Shrieking | Operator, Technomancer, Xenarch |
+| `free_action` | 0 MP attack | 5 | Quickening, Flickering, Soaring | Wanderer, Wayfarer, Pilot |
 
 ## Armor Effects
 
-Defensive effects with a combat component -- reactive damage, evasion, or combat-conditional bonuses. Artifacts roll `dodge_bonus` too, at the same three sizes, alongside the passive effects below.
+Defensive effects with a combat component -- reactive damage, evasion, or combat-conditional bonuses. Each row is one entry of `ARMOR_EFFECTS`. Artifacts roll `dodge_bonus` too, at the same three sizes, alongside the passive effects below.
 
-| Effect                | Description                                      | Verbings                           | Archetypes                        |
-|-----------------------|--------------------------------------------------|------------------------------------|------------------------------------|
-| `burning_aura`        | Deal 2 fire damage to adjacent enemies each turn | Smouldering, Blazing, Burning      | Zealot, Witch, Xenarch             |
-| `burning_aura`        | Deal 5 fire damage to adjacent enemies each turn | Smouldering, Blazing, Burning      | Zealot, Witch, Xenarch             |
-| `counter_deflect`     | Reduce enemy counter-attack damage by 50%        | Parrying, Deflecting, Warding      | Sentinel, Warden, Slayer           |
-| `counter_deflect`     | Reduce enemy counter-attack damage by 70%        | Parrying, Deflecting, Warding      | Sentinel, Warden, Slayer           |
-| `counter_deflect`     | Reduce enemy counter-attack damage by 90%        | Parrying, Deflecting, Warding      | Sentinel, Warden, Slayer           |
-| `dodge_bonus`         | 10% Chance to completely avoid attacks           | Slipping, Flickering, Vanishing      | Scout, Wanderer, Wraith            |
-| `dodge_bonus`         | 20% Chance to completely avoid attacks           | Slipping, Flickering, Vanishing      | Scout, Wanderer, Wraith            |
-| `dodge_bonus`         | 30% Chance to completely avoid attacks           | Slipping, Flickering, Vanishing      | Scout, Wanderer, Wraith            |
-| `heal_on_kill`        | 5 Restore HP when you kill an enemy              | Devouring, Thirsting, Rending      | Slayer, Wraith, Surgeon            |
-| `heal_on_kill`        | 8 Restore HP when you kill an enemy              | Devouring, Thirsting, Rending      | Slayer, Wraith, Surgeon            |
-| `high_def_mp_penalty` | +5 def -1 movement points                        | Lumbering, Warding, Sundering      | Sentinel, Warden, Xenarch          |
-| `last_stand`          | 4 Bonus defense when below 50% HP                | Defiant, Warding, Shrieking        | Sentinel, Zealot, Warden           |
-| `last_stand`          | 6 Bonus defense when below 50% HP                | Defiant, Warding, Shrieking        | Sentinel, Zealot, Warden           |
-| `momentum`            | +1 defense per hex moved this turn               | Crushing, Streaming, Overbearing   | Wraith, Navigator, Wayfarer        |
-| `momentum`            | +2 defense per hex moved this turn               | Crushing, Streaming, Overbearing   | Wraith, Navigator, Wayfarer        |
-| `momentum`            | +3 defense per hex moved this turn               | Crushing, Streaming, Overbearing   | Wraith, Navigator, Wayfarer        |
-| `ranged_defense`      | +2 defense to ranged attacks                     | Deflecting, Warding, Flickering    | Sentinel, Warden, Technomancer     |
-| `ranged_defense`      | +4 defense to ranged attacks                     | Deflecting, Warding, Flickering    | Sentinel, Warden, Technomancer     |
-| `ranged_immune`       | Immune to ranged attacks                         | Mirrored, Warding, Flickering      | Sentinel, Warden, Technomancer     |
-| `thorns`              | Reflect 50% damage back to melee attackers       | Bristling, Piercing, Rending       | Sentinel, Warden, Xenarch          |
-| `thorns`              | Reflect 100% damage back to melee attackers      | Bristling, Piercing, Rending       | Sentinel, Warden, Xenarch          |
-| `wall_of_steel`       | +2 Bonus melee damage if stationary              | Stalwart, Warding, Sundering       | Sentinel, Warden, Slayer           |
-| `wall_of_steel`       | +4 Bonus melee damage if stationary              | Stalwart, Warding, Sundering       | Sentinel, Warden, Slayer           |
-| `wall_of_steel`       | +6 Bonus melee damage if stationary              | Stalwart, Warding, Sundering       | Sentinel, Warden, Slayer           |
+| Effect | Item text | Value | Verbings | Archetypes |
+|---|---|---|---|---|
+| `burning_aura` | Burn adjacent 2/turn | 2 | Smouldering, Blazing, Burning | Zealot, Witch, Xenarch |
+| `burning_aura` | Burn adjacent 5/turn | 4 | Smouldering, Blazing, Burning | Zealot, Witch, Xenarch |
+| `counter_deflect` | -50% counter-attack dmg | 2 | Parrying, Deflecting, Warding | Sentinel, Warden, Slayer |
+| `counter_deflect` | -70% counter-attack dmg | 3 | Parrying, Deflecting, Warding | Sentinel, Warden, Slayer |
+| `counter_deflect` | -90% counter-attack dmg | 4 | Parrying, Deflecting, Warding | Sentinel, Warden, Slayer |
+| `dodge_bonus` | +10% dodge | 2 | Slipping, Flickering, Vanishing | Scout, Wanderer, Wraith |
+| `dodge_bonus` | +20% dodge | 3 | Slipping, Flickering, Vanishing | Scout, Wanderer, Wraith |
+| `dodge_bonus` | +30% dodge | 4 | Slipping, Flickering, Vanishing | Scout, Wanderer, Wraith |
+| `heal_on_kill` | +5 HP/kill | 3 | Devouring, Thirsting, Rending | Slayer, Wraith, Surgeon |
+| `heal_on_kill` | +8 HP/kill | 4 | Devouring, Thirsting, Rending | Slayer, Wraith, Surgeon |
+| `high_def_mp_penalty` | +5 def -1 MP | 3 | Lumbering, Warding, Sundering | Sentinel, Warden, Xenarch |
+| `last_stand` | +4 def <50% HP | 3 | Defiant, Warding, Shrieking | Sentinel, Zealot, Warden |
+| `last_stand` | +6 def <50% HP | 4 | Defiant, Warding, Shrieking | Sentinel, Zealot, Warden |
+| `momentum` | +1 def/hex moved | 2 | Crushing, Streaming, Overbearing | Wraith, Navigator, Wayfarer |
+| `momentum` | +2 def/hex moved | 3 | Crushing, Streaming, Overbearing | Wraith, Navigator, Wayfarer |
+| `momentum` | +3 def/hex moved | 4 | Crushing, Streaming, Overbearing | Wraith, Navigator, Wayfarer |
+| `ranged_defense` | +2 def vs ranged | 2 | Deflecting, Warding, Flickering | Sentinel, Warden, Technomancer |
+| `ranged_defense` | +4 def vs ranged | 3 | Deflecting, Warding, Flickering | Sentinel, Warden, Technomancer |
+| `ranged_immune` | Ranged immune | 5 | Mirrored, Warding, Flickering | Sentinel, Warden, Technomancer |
+| `thorns` | 50% reflect | 3 | Bristling, Piercing, Rending | Sentinel, Warden, Xenarch |
+| `thorns` | 100% reflect | 4 | Bristling, Piercing, Rending | Sentinel, Warden, Xenarch |
+| `wall_of_steel` | +2 melee if stationary | 2 | Stalwart, Warding, Sundering | Sentinel, Warden, Slayer |
+| `wall_of_steel` | +4 melee if stationary | 3 | Stalwart, Warding, Sundering | Sentinel, Warden, Slayer |
+| `wall_of_steel` | +6 melee if stationary | 4 | Stalwart, Warding, Sundering | Sentinel, Warden, Slayer |
 
 ## Passive Effects
 
-Utility and stat effects that are always active or non-combat.
+Utility and stat effects that are always active or non-combat. Each row is one entry of `PASSIVE_EFFECTS`; artifacts roll from these plus `dodge_bonus` (`ARTIFACT_EFFECTS`).
 
-| Effect                | Description                                             | Verbings                           | Archetypes                        |
-|-----------------------|---------------------------------------------------------|------------------------------------|------------------------------------|
-| `aether_bonus`        | Increase max Aether 10                                  | Brimming, Flickering, Glowing      | Seer, Technomancer, Witch          |
-| `aether_bonus`        | Increase max Aether 20                                  | Brimming, Flickering, Glowing      | Seer, Technomancer, Witch          |
-| `aether_regen`        | Regenerate +1 Aether each turn                          | Welling, Whispering, Flickering       | Seer, Witch, Navigator             |
-| `aether_regen`        | Regenerate +2 Aether each turn                          | Welling, Whispering, Flickering       | Seer, Witch, Navigator             |
-| `aether_regen`        | Regenerate +3 Aether each turn                          | Welling, Whispering, Flickering       | Seer, Witch, Navigator             |
-| `aether_signet`       | Bonus +3 damage when Aether is full (spends 3 Aether)   | Anointing, Blazing, Searing        | Technomancer, Xenarch, Zealot      |
-| `aether_signet`       | Bonus +5 damage when Aether is full (spends 5 Aether)   | Anointing, Blazing, Searing        | Technomancer, Xenarch, Zealot      |
-| `blink_ring`          | Melee attack enemies within 4 hexes by teleporting      | Blinking, Flickering, Shifting      | Navigator, Pilot, Wraith           |
-| `breach_jewel`        | +4 might near a breach or Maw                           | Sealing, Blazing, Warding          | Sentinel, Warden, Zealot           |
-| `breach_jewel`        | +6 might when near a breach or Maw                      | Sealing, Blazing, Warding          | Sentinel, Warden, Zealot           |
-| `chaos_attune`        | +2 might and +2 defense on shattered/distressed terrain | Resonant, Withering, Warping       | Witch, Xenarch, Wanderer           |
-| `chaos_attune`        | +4 might and +3 defense on shattered/distressed terrain | Resonant, Withering, Warping       | Witch, Xenarch, Wanderer           |
-| `chaos_circlet`       | +1 Aether per turn on corrupted terrain                 | Twisting, Withering, Flickering    | Witch, Xenarch, Wanderer           |
-| `chaos_defense`       | +2 defense on shattered/distressed terrain              | Sheltering, Warding, Withering     | Sentinel, Warden, Zealot           |
-| `chaos_defense`       | +4 defense on shattered/distressed terrain              | Sheltering, Warding, Withering     | Sentinel, Warden, Zealot           |
-| `disengage`           | No MP penalty for enemy engagement                      | Stepping, Flickering, Drifting      | Scout, Wanderer, Ranger            |
-| `heal`                | +1 HP per turn                                          | Mending, Soothing, Warding          | Surgeon, Seer, Wanderer            |
-| `heal`                | +2 HP per turn                                          | Mending, Soothing, Warding          | Surgeon, Seer, Wanderer            |
-| `heal`                | +3 HP per turn                                          | Mending, Soothing, Warding          | Surgeon, Seer, Wanderer            |
-| `hp_bonus`            | +10 max HP                                              | Hardy, Warding, Blazing            | Warden, Sentinel, Zealot           |
-| `hp_bonus`            | +20 max HP                                              | Hardy, Warding, Blazing            | Warden, Sentinel, Zealot           |
-| `mp_bonus`            | +2 movement points                                      | Striding, Flickering, Blazing      | Wanderer, Wayfarer, Scout          |
-| `mp_bonus`            | +4 movement points                                      | Striding, Flickering, Blazing      | Wanderer, Wayfarer, Scout          |
-| `opportunist`         | 25% chance for 1-5 bonus gold on kill                   | Stalking, Flickering, Thirsting    | Scout, Ranger, Operator            |
-| `ranger_defense`      | +1 defense on forest/hills terrain                      | Camouflaged, Warding, Flickering   | Ranger, Scout, Wanderer            |
-| `ranger_defense`      | +2 defense on forest/hills terrain                      | Camouflaged, Warding, Flickering   | Ranger, Scout, Wanderer            |
-| `ranger_defense`      | +4 defense on forest/hills terrain                      | Camouflaged, Warding, Flickering   | Ranger, Scout, Wanderer            |
-| `reveal_maw`          | Show direction to the Maw                               | Scrying, Piercing, Flickering      | Seer, Navigator, Scout             |
-| `revive`              | +1 HP +1 Aether per turn                                | Resurrecting, Renewing, Warding     | Surgeon, Seer, Wanderer            |
-| `revive`              | +2 HP +2 Aether per turn                                | Resurrecting, Renewing, Warding     | Surgeon, Seer, Wanderer            |
-| `soul_harvest`        | +2 XP on kill                                           | Reaping, Thirsting, Withering      | Wraith, Witch, Slayer              |
-| `soul_harvest`        | +4 XP on kill                                           | Reaping, Thirsting, Withering      | Wraith, Witch, Slayer              |
-| `strider`             | Rough terrain costs only 1 MP                           | Coursing, Flickering, Blazing      | Wanderer, Wayfarer, Ranger         |
-| `threat_shroud`       | Reduce enemy detection range by 2                       | Cloaking, Veiling, Flickering      | Scout, Wraith, Wanderer            |
-| `vision_bonus`        | +2 sight range                                          | Watching, Piercing, Flickering     | Seer, Scout, Navigator             |
-| `vision_bonus`        | +4 sight range                                          | Watching, Piercing, Flickering     | Seer, Scout, Navigator             |
-| `wraith_immune`       | Immune to Phase Wraith teleport ambush                  | Hallowed, Warding, Blazing         | Sentinel, Warden, Technomancer     |
+| Effect | Item text | Value | Verbings | Archetypes |
+|---|---|---|---|---|
+| `aether_bonus` | +10 max AE | 2 | Brimming, Flickering, Glowing | Seer, Technomancer, Witch |
+| `aether_bonus` | +20 max AE | 3 | Brimming, Flickering, Glowing | Seer, Technomancer, Witch |
+| `aether_regen` | +1 AE/turn | 2 | Welling, Whispering, Flickering | Seer, Witch, Navigator |
+| `aether_regen` | +2 AE/turn | 3 | Welling, Whispering, Flickering | Seer, Witch, Navigator |
+| `aether_regen` | +3 AE/turn | 4 | Welling, Whispering, Flickering | Seer, Witch, Navigator |
+| `aether_discount` | -1 AE skill cost | 2 | Sparing, Whispering, Flickering | Seer, Witch, Navigator |
+| `aether_discount` | -2 AE skill cost | 3 | Sparing, Whispering, Flickering | Seer, Witch, Navigator |
+| `aether_discount` | -3 AE skill cost | 4 | Sparing, Whispering, Flickering | Seer, Witch, Navigator |
+| `aether_signet` | +3 dmg when AE full (costs 3 AE) | 2 | Anointing, Blazing, Searing | Technomancer, Xenarch, Zealot |
+| `aether_signet` | +5 dmg when AE full (costs 5 AE) | 3 | Anointing, Blazing, Searing | Technomancer, Xenarch, Zealot |
+| `blink_ring` | Blink 4 hex melee +2 | 4 | Blinking, Flickering, Shifting | Navigator, Pilot, Wraith |
+| `breach_jewel` | +4 might near breach | 2 | Sealing, Blazing, Warding | Sentinel, Warden, Zealot |
+| `breach_jewel` | +6 might near breach | 3 | Sealing, Blazing, Warding | Sentinel, Warden, Zealot |
+| `chaos_attune` | +2 might +2 def on corrupted | 2 | Resonant, Withering, Warping | Witch, Xenarch, Wanderer |
+| `chaos_attune` | +4 might +3 def on corrupted | 3 | Resonant, Withering, Warping | Witch, Xenarch, Wanderer |
+| `chaos_circlet` | +1 AE/turn on corrupted | 3 | Twisting, Withering, Flickering | Witch, Xenarch, Wanderer |
+| `chaos_defense` | +2 def on shattered/distressed | 1 | Sheltering, Warding, Withering | Sentinel, Warden, Zealot |
+| `chaos_defense` | +4 def on shattered/distressed | 2 | Sheltering, Warding, Withering | Sentinel, Warden, Zealot |
+| `disengage` | No engagement MP penalty | 3 | Stepping, Flickering, Drifting | Scout, Wanderer, Ranger |
+| `heal` | +1 HP/turn | 2 | Mending, Soothing, Warding | Surgeon, Seer, Wanderer |
+| `heal` | +2 HP/turn | 3 | Mending, Soothing, Warding | Surgeon, Seer, Wanderer |
+| `heal` | +3 HP/turn | 4 | Mending, Soothing, Warding | Surgeon, Seer, Wanderer |
+| `hp_bonus` | +10 HP | 2 | Hardy, Warding, Blazing | Warden, Sentinel, Zealot |
+| `hp_bonus` | +20 HP | 3 | Hardy, Warding, Blazing | Warden, Sentinel, Zealot |
+| `mp_bonus` | +2 MP | 3 | Striding, Flickering, Blazing | Wanderer, Wayfarer, Scout |
+| `mp_bonus` | +4 MP | 4 | Striding, Flickering, Blazing | Wanderer, Wayfarer, Scout |
+| `opportunist` | 25% gold on kill | 3 | Stalking, Flickering, Thirsting | Scout, Ranger, Operator |
+| `ranger_defense` | +1 def on forest/hills | 2 | Camouflaged, Warding, Flickering | Ranger, Scout, Wanderer |
+| `ranger_defense` | +2 def on forest/hills | 3 | Camouflaged, Warding, Flickering | Ranger, Scout, Wanderer |
+| `ranger_defense` | +4 def on forest/hills | 4 | Camouflaged, Warding, Flickering | Ranger, Scout, Wanderer |
+| `reveal_maw` | Reveals chaos | 2 | Scrying, Piercing, Flickering | Seer, Navigator, Scout |
+| `revive` | +1 HP +1 AE/turn | 4 | Resurrecting, Renewing, Warding | Surgeon, Seer, Wanderer |
+| `revive` | +2 HP +2 AE/turn | 5 | Resurrecting, Renewing, Warding | Surgeon, Seer, Wanderer |
+| `soul_harvest` | +2 XP/kill | 2 | Reaping, Thirsting, Withering | Wraith, Witch, Slayer |
+| `soul_harvest` | +4 XP/kill | 3 | Reaping, Thirsting, Withering | Wraith, Witch, Slayer |
+| `strider` | Rough terrain 1 MP | 3 | Coursing, Flickering, Blazing | Wanderer, Wayfarer, Ranger |
+| `threat_shroud` | -2 enemy detect range | 3 | Cloaking, Veiling, Flickering | Scout, Wraith, Wanderer |
+| `vigor_bonus` | +3 vigor | 2 | Thriving, Hardy, Warding | Warden, Sentinel, Surgeon |
+| `vigor_bonus` | +6 vigor | 3 | Thriving, Hardy, Warding | Warden, Sentinel, Surgeon |
+| `vigor_bonus` | +12 vigor | 4 | Thriving, Hardy, Warding | Warden, Sentinel, Surgeon |
+| `vision_bonus` | +2 vision | 2 | Watching, Piercing, Flickering | Seer, Scout, Navigator |
+| `vision_bonus` | +4 vision | 3 | Watching, Piercing, Flickering | Seer, Scout, Navigator |
+| `wraith_immune` | Wraith immune | 3 | Hallowed, Warding, Blazing | Sentinel, Warden, Technomancer |## Melee Weapon Effects
+
+Offensive effects that trigger when attacking in melee. Each row is one entry of `MELEE_EFFECTS` in magic_items.js; Item text is the stat line the item shows and Value is the entry's `value`.
+
+| Effect | Item text | Value | Verbings | Archetypes |
+|---|---|---|---|---|
+| `armor_pierce` | Pierce 2 def | 2 | Cleaving, Rending, Piercing | Slayer, Warden, Operator |
+| `armor_pierce` | Pierce 4 def | 3 | Cleaving, Rending, Piercing | Slayer, Warden, Operator |
+| `aether_siphon` | +1 AE/hit | 2 | Draining, Weeping, Withering | Witch, Technomancer, Seer |
+| `aether_siphon` | +2 AE/hit | 3 | Draining, Weeping, Withering | Witch, Technomancer, Seer |
+| `burn` | Burn 2/turn | 2 | Igniting, Searing, Burning | Zealot, Witch, Xenarch |
+| `burn` | Burn 3/turn | 3 | Igniting, Searing, Burning | Zealot, Witch, Xenarch |
+| `burn` | Burn 5/turn | 4 | Igniting, Searing, Burning | Zealot, Witch, Xenarch |
+| `chain` | Chain 2 | 3 | Arcing, Shrieking, Flickering | Technomancer, Operator, Starpilot |
+| `chain` | Chain 3 | 4 | Arcing, Shrieking, Flickering | Technomancer, Operator, Starpilot |
+| `chain` | Chain 5 | 5 | Arcing, Shrieking, Flickering | Technomancer, Operator, Starpilot |
+| `chaos_bonus` | +2 vs chaos | 1 | Maddening, Warding, Sundering | Sentinel, Warden, Zealot |
+| `chaos_bonus` | +4 vs chaos | 2 | Maddening, Warding, Sundering | Sentinel, Warden, Zealot |
+| `chaos_bonus` | +6 vs chaos | 3 | Maddening, Warding, Sundering | Sentinel, Warden, Zealot |
+| `counter_mastery` | Counter-attack on enemy melee | 3 | Vigilant, Warding, Piercing | Warden, Sentinel, Slayer |
+| `defense_shred` | -1 def/hit | 2 | Shredding, Sundering, Rending | Surgeon, Operator, Slayer |
+| `defense_shred` | -2 def/hit | 3 | Shredding, Sundering, Rending | Surgeon, Operator, Slayer |
+| `double_strike` | Double strike | 4 | Twinning, Flickering, Blazing | Replicant, Slayer, Pilot |
+| `triple_strike` | Triple strike | 5 | Trebling, Flickering, Shrieking | Replicant, Slayer, Zealot |
+| `ignore_defense` | Ignore def | 5 | Phasing, Piercing, Sundering | Xenarch, Surgeon, Technomancer |
+| `knockback` | Knockback 1 | 2 | Hurling, Sundering, Shrieking | Warden, Sentinel, Slayer |
+| `lifesteal` | +1 HP/hit | 2 | Transfusioning, Thirsting, Weeping | Wraith, Witch, Surgeon |
+| `lifesteal` | +2 HP/hit | 3 | Transfusioning, Thirsting, Weeping | Wraith, Witch, Surgeon |
+| `lifesteal` | +3 HP/hit | 4 | Transfusioning, Thirsting, Weeping | Wraith, Witch, Surgeon |
+| `charge` | +4 if moved | 2 | Slashing, Sundering, Shrieking | Slayer, Pilot, Wayfarer |
+| `charge` | +6 if moved | 3 | Slashing, Sundering, Shrieking | Slayer, Pilot, Wayfarer |
+| `charge` | +8 if moved | 4 | Slashing, Sundering, Shrieking | Slayer, Pilot, Wayfarer |
+| `charge` | x2 dmg if moved | 5 | Slashing, Sundering, Shrieking | Slayer, Pilot, Wayfarer |
+| `channel` | +3 dmg, 1 self-dmg | 1 | Kicking, Shrieking, Searing | Zealot, Slayer, Xenarch |
+| `channel` | +5 dmg, 3 self-dmg | 2 | Kicking, Shrieking, Searing | Zealot, Slayer, Xenarch |
+| `channel` | +8 dmg, 5 self-dmg | 3 | Kicking, Shrieking, Searing | Zealot, Slayer, Xenarch |
+| `reverberate` | Chain 3 +2/jump | 4 | Echoing, Shrieking, Sundering | Technomancer, Xenarch, Operator |
+| `riposte` | +1 counter-attack | 2 | Riposting, Warding, Piercing | Warden, Sentinel, Slayer |
+| `riposte` | +2 counter-attack | 3 | Riposting, Warding, Piercing | Warden, Sentinel, Slayer |
+| `riposte` | +3 counter-attack | 4 | Riposting, Warding, Piercing | Warden, Sentinel, Slayer |
+| `sweep` | Sweep 2 adjacent to you | 2 | Sweeping, Crashing, Reaping | Slayer, Warden, Sentinel |
+| `sweep` | Sweep 3 adjacent to you | 3 | Sweeping, Crashing, Reaping | Slayer, Warden, Sentinel |
+| `sweep` | Sweep 5 adjacent to you | 4 | Sweeping, Crashing, Reaping | Slayer, Warden, Sentinel |
+| `stun` | +20% stun | 2 | Concussing, Stunning, Crushing | Sentinel, Slayer, Warden |
+| `stun` | +30% stun | 3 | Concussing, Stunning, Crushing | Sentinel, Slayer, Warden |
+| `stun` | +40% stun | 4 | Concussing, Stunning, Crushing | Sentinel, Slayer, Warden |
+| `free_action` | 0 MP attack | 4 | Quickening, Flickering, Soaring | Wanderer, Wayfarer, Pilot |
+
+## Ranged Weapon Effects
+
+Each row is one entry of `RANGED_EFFECTS`.
+
+| Effect | Item text | Value | Verbings | Archetypes |
+|---|---|---|---|---|
+| `armor_pierce` | Pierce 2 def | 2 | Cleaving, Rending, Piercing | Slayer, Warden, Operator |
+| `armor_pierce` | Pierce 4 def | 3 | Cleaving, Rending, Piercing | Slayer, Warden, Operator |
+| `aether_siphon` | +1 AE/hit | 2 | Draining, Weeping, Withering | Witch, Technomancer, Seer |
+| `aether_siphon` | +2 AE/hit | 3 | Draining, Weeping, Withering | Witch, Technomancer, Seer |
+| `burn` | Burn 2/turn | 2 | Igniting, Searing, Burning | Zealot, Witch, Xenarch |
+| `burn` | Burn 3/turn | 3 | Igniting, Searing, Burning | Zealot, Witch, Xenarch |
+| `burn` | Burn 5/turn | 4 | Igniting, Searing, Burning | Zealot, Witch, Xenarch |
+| `chain` | Chain 2 | 3 | Arcing, Shrieking, Flickering | Technomancer, Operator, Starpilot |
+| `chain` | Chain 3 | 4 | Arcing, Shrieking, Flickering | Technomancer, Operator, Starpilot |
+| `chain` | Chain 5 | 5 | Arcing, Shrieking, Flickering | Technomancer, Operator, Starpilot |
+| `chaos_bonus` | +2 vs chaos | 1 | Maddening, Warding, Sundering | Sentinel, Warden, Zealot |
+| `chaos_bonus` | +4 vs chaos | 2 | Maddening, Warding, Sundering | Sentinel, Warden, Zealot |
+| `chaos_bonus` | +6 vs chaos | 3 | Maddening, Warding, Sundering | Sentinel, Warden, Zealot |
+| `defense_shred` | -1 def/hit | 2 | Shredding, Sundering, Rending | Surgeon, Operator, Slayer |
+| `defense_shred` | -2 def/hit | 3 | Shredding, Sundering, Rending | Surgeon, Operator, Slayer |
+| `double_shot` | Double shot | 4 | Volleying, Flickering, Blazing | Replicant, Ranger, Starpilot |
+| `triple_shot` | Triple shot | 5 | Storming, Shrieking, Blazing | Replicant, Starpilot, Zealot |
+| `free_ranged` | Free ranged | 5 | Loosing, Flickering, Warding | Navigator, Seer, Wanderer |
+| `ignore_defense` | Ignore def | 5 | Phasing, Piercing, Sundering | Xenarch, Surgeon, Technomancer |
+| `knockback` | Knockback 1 | 2 | Hurling, Sundering, Shrieking | Warden, Sentinel, Slayer |
+| `lifesteal` | +1 HP/hit | 2 | Transfusioning, Thirsting, Weeping | Wraith, Witch, Surgeon |
+| `lifesteal` | +2 HP/hit | 3 | Transfusioning, Thirsting, Weeping | Wraith, Witch, Surgeon |
+| `lifesteal` | +3 HP/hit | 4 | Transfusioning, Thirsting, Weeping | Wraith, Witch, Surgeon |
+| `piercing` | Pierce-through | 4 | Piercing, Rending, Sundering | Ranger, Scout, Slayer |
+| `channel` | +5 dmg, 1 self-dmg | 1 | Kicking, Shrieking, Searing | Zealot, Slayer, Xenarch |
+| `channel` | +8 dmg, 3 self-dmg | 2 | Kicking, Shrieking, Searing | Zealot, Slayer, Xenarch |
+| `channel` | +13 dmg, 5 self-dmg | 3 | Kicking, Shrieking, Searing | Zealot, Slayer, Xenarch |
+| `sniper` | +2 at max range | 2 | Sniping, Warding, Searing | Ranger, Scout, Starpilot |
+| `sniper` | +4 at max range | 3 | Sniping, Warding, Searing | Ranger, Scout, Starpilot |
+| `sniper` | +8 at max range | 4 | Sniping, Warding, Searing | Ranger, Scout, Starpilot |
+| `splash` | Splash 2 | 4 | Bursting, Blazing, Shrieking | Operator, Technomancer, Xenarch |
+| `free_action` | 0 MP attack | 5 | Quickening, Flickering, Soaring | Wanderer, Wayfarer, Pilot |
+
+## Armor Effects
+
+Defensive effects with a combat component -- reactive damage, evasion, or combat-conditional bonuses. Each row is one entry of `ARMOR_EFFECTS`. Artifacts roll `dodge_bonus` too, at the same three sizes, alongside the passive effects below.
+
+| Effect | Item text | Value | Verbings | Archetypes |
+|---|---|---|---|---|
+| `burning_aura` | Burn adjacent 2/turn | 2 | Smouldering, Blazing, Burning | Zealot, Witch, Xenarch |
+| `burning_aura` | Burn adjacent 5/turn | 4 | Smouldering, Blazing, Burning | Zealot, Witch, Xenarch |
+| `counter_deflect` | -50% counter-attack dmg | 2 | Parrying, Deflecting, Warding | Sentinel, Warden, Slayer |
+| `counter_deflect` | -70% counter-attack dmg | 3 | Parrying, Deflecting, Warding | Sentinel, Warden, Slayer |
+| `counter_deflect` | -90% counter-attack dmg | 4 | Parrying, Deflecting, Warding | Sentinel, Warden, Slayer |
+| `dodge_bonus` | +10% dodge | 2 | Slipping, Flickering, Vanishing | Scout, Wanderer, Wraith |
+| `dodge_bonus` | +20% dodge | 3 | Slipping, Flickering, Vanishing | Scout, Wanderer, Wraith |
+| `dodge_bonus` | +30% dodge | 4 | Slipping, Flickering, Vanishing | Scout, Wanderer, Wraith |
+| `heal_on_kill` | +5 HP/kill | 3 | Devouring, Thirsting, Rending | Slayer, Wraith, Surgeon |
+| `heal_on_kill` | +8 HP/kill | 4 | Devouring, Thirsting, Rending | Slayer, Wraith, Surgeon |
+| `high_def_mp_penalty` | +5 def -1 MP | 3 | Lumbering, Warding, Sundering | Sentinel, Warden, Xenarch |
+| `last_stand` | +4 def <50% HP | 3 | Defiant, Warding, Shrieking | Sentinel, Zealot, Warden |
+| `last_stand` | +6 def <50% HP | 4 | Defiant, Warding, Shrieking | Sentinel, Zealot, Warden |
+| `momentum` | +1 def/hex moved | 2 | Crushing, Streaming, Overbearing | Wraith, Navigator, Wayfarer |
+| `momentum` | +2 def/hex moved | 3 | Crushing, Streaming, Overbearing | Wraith, Navigator, Wayfarer |
+| `momentum` | +3 def/hex moved | 4 | Crushing, Streaming, Overbearing | Wraith, Navigator, Wayfarer |
+| `ranged_defense` | +2 def vs ranged | 2 | Deflecting, Warding, Flickering | Sentinel, Warden, Technomancer |
+| `ranged_defense` | +4 def vs ranged | 3 | Deflecting, Warding, Flickering | Sentinel, Warden, Technomancer |
+| `ranged_immune` | Ranged immune | 5 | Mirrored, Warding, Flickering | Sentinel, Warden, Technomancer |
+| `thorns` | 50% reflect | 3 | Bristling, Piercing, Rending | Sentinel, Warden, Xenarch |
+| `thorns` | 100% reflect | 4 | Bristling, Piercing, Rending | Sentinel, Warden, Xenarch |
+| `wall_of_steel` | +2 melee if stationary | 2 | Stalwart, Warding, Sundering | Sentinel, Warden, Slayer |
+| `wall_of_steel` | +4 melee if stationary | 3 | Stalwart, Warding, Sundering | Sentinel, Warden, Slayer |
+| `wall_of_steel` | +6 melee if stationary | 4 | Stalwart, Warding, Sundering | Sentinel, Warden, Slayer |
+
+## Passive Effects
+
+Utility and stat effects that are always active or non-combat. Each row is one entry of `PASSIVE_EFFECTS`; artifacts roll from these plus `dodge_bonus` (`ARTIFACT_EFFECTS`).
+
+| Effect | Item text | Value | Verbings | Archetypes |
+|---|---|---|---|---|
+| `aether_bonus` | +10 max AE | 2 | Brimming, Flickering, Glowing | Seer, Technomancer, Witch |
+| `aether_bonus` | +20 max AE | 3 | Brimming, Flickering, Glowing | Seer, Technomancer, Witch |
+| `aether_regen` | +1 AE/turn | 2 | Welling, Whispering, Flickering | Seer, Witch, Navigator |
+| `aether_regen` | +2 AE/turn | 3 | Welling, Whispering, Flickering | Seer, Witch, Navigator |
+| `aether_regen` | +3 AE/turn | 4 | Welling, Whispering, Flickering | Seer, Witch, Navigator |
+| `aether_discount` | -1 AE skill cost | 2 | Sparing, Whispering, Flickering | Seer, Witch, Navigator |
+| `aether_discount` | -2 AE skill cost | 3 | Sparing, Whispering, Flickering | Seer, Witch, Navigator |
+| `aether_discount` | -3 AE skill cost | 4 | Sparing, Whispering, Flickering | Seer, Witch, Navigator |
+| `aether_signet` | +3 dmg when AE full (costs 3 AE) | 2 | Anointing, Blazing, Searing | Technomancer, Xenarch, Zealot |
+| `aether_signet` | +5 dmg when AE full (costs 5 AE) | 3 | Anointing, Blazing, Searing | Technomancer, Xenarch, Zealot |
+| `blink_ring` | Blink 4 hex melee +2 | 4 | Blinking, Flickering, Shifting | Navigator, Pilot, Wraith |
+| `breach_jewel` | +4 might near breach | 2 | Sealing, Blazing, Warding | Sentinel, Warden, Zealot |
+| `breach_jewel` | +6 might near breach | 3 | Sealing, Blazing, Warding | Sentinel, Warden, Zealot |
+| `chaos_attune` | +2 might +2 def on corrupted | 2 | Resonant, Withering, Warping | Witch, Xenarch, Wanderer |
+| `chaos_attune` | +4 might +3 def on corrupted | 3 | Resonant, Withering, Warping | Witch, Xenarch, Wanderer |
+| `chaos_circlet` | +1 AE/turn on corrupted | 3 | Twisting, Withering, Flickering | Witch, Xenarch, Wanderer |
+| `chaos_defense` | +2 def on shattered/distressed | 1 | Sheltering, Warding, Withering | Sentinel, Warden, Zealot |
+| `chaos_defense` | +4 def on shattered/distressed | 2 | Sheltering, Warding, Withering | Sentinel, Warden, Zealot |
+| `disengage` | No engagement MP penalty | 3 | Stepping, Flickering, Drifting | Scout, Wanderer, Ranger |
+| `heal` | +1 HP/turn | 2 | Mending, Soothing, Warding | Surgeon, Seer, Wanderer |
+| `heal` | +2 HP/turn | 3 | Mending, Soothing, Warding | Surgeon, Seer, Wanderer |
+| `heal` | +3 HP/turn | 4 | Mending, Soothing, Warding | Surgeon, Seer, Wanderer |
+| `hp_bonus` | +10 HP | 2 | Hardy, Warding, Blazing | Warden, Sentinel, Zealot |
+| `hp_bonus` | +20 HP | 3 | Hardy, Warding, Blazing | Warden, Sentinel, Zealot |
+| `mp_bonus` | +2 MP | 3 | Striding, Flickering, Blazing | Wanderer, Wayfarer, Scout |
+| `mp_bonus` | +4 MP | 4 | Striding, Flickering, Blazing | Wanderer, Wayfarer, Scout |
+| `opportunist` | 25% gold on kill | 3 | Stalking, Flickering, Thirsting | Scout, Ranger, Operator |
+| `ranger_defense` | +1 def on forest/hills | 2 | Camouflaged, Warding, Flickering | Ranger, Scout, Wanderer |
+| `ranger_defense` | +2 def on forest/hills | 3 | Camouflaged, Warding, Flickering | Ranger, Scout, Wanderer |
+| `ranger_defense` | +4 def on forest/hills | 4 | Camouflaged, Warding, Flickering | Ranger, Scout, Wanderer |
+| `reveal_maw` | Reveals chaos | 2 | Scrying, Piercing, Flickering | Seer, Navigator, Scout |
+| `revive` | +1 HP +1 AE/turn | 4 | Resurrecting, Renewing, Warding | Surgeon, Seer, Wanderer |
+| `revive` | +2 HP +2 AE/turn | 5 | Resurrecting, Renewing, Warding | Surgeon, Seer, Wanderer |
+| `soul_harvest` | +2 XP/kill | 2 | Reaping, Thirsting, Withering | Wraith, Witch, Slayer |
+| `soul_harvest` | +4 XP/kill | 3 | Reaping, Thirsting, Withering | Wraith, Witch, Slayer |
+| `strider` | Rough terrain 1 MP | 3 | Coursing, Flickering, Blazing | Wanderer, Wayfarer, Ranger |
+| `threat_shroud` | -2 enemy detect range | 3 | Cloaking, Veiling, Flickering | Scout, Wraith, Wanderer |
+| `vigor_bonus` | +3 vigor | 2 | Thriving, Hardy, Warding | Warden, Sentinel, Surgeon |
+| `vigor_bonus` | +6 vigor | 3 | Thriving, Hardy, Warding | Warden, Sentinel, Surgeon |
+| `vigor_bonus` | +12 vigor | 4 | Thriving, Hardy, Warding | Warden, Sentinel, Surgeon |
+| `vision_bonus` | +2 vision | 2 | Watching, Piercing, Flickering | Seer, Scout, Navigator |
+| `vision_bonus` | +4 vision | 3 | Watching, Piercing, Flickering | Seer, Scout, Navigator |
+| `wraith_immune` | Wraith immune | 3 | Hallowed, Warding, Blazing | Sentinel, Warden, Technomancer |
