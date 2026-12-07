@@ -219,7 +219,7 @@ Wildlife defs are generated per run into `em.creatureDefs` (see Wildlife tiers).
 | hp, attack, defense | int | |
 | rangedAttack, range | int (optional) | Ranged iff range > 0 (`enemyIsRanged`). |
 | speed | int | Steps per turn (chaos AI). |
-| detectRange, aggroRange | int | Aggro uses aggroRange, else detectRange. |
+| aggroRange | int | The hexes at which it notices the player; every def carries it. |
 | xp, gold | int | Kill rewards (gold adds to a random base). |
 | behavior | string | chase, kite, teleport, guard, boss (chaos); wildlife, monster, ruins-guardian (wildlife). Picks the AI. |
 | chaosSpawned | bool | Chaos enemies: grant AE on kill, shatter terrain, get corrupted-terrain buffs, are revealed by reveal_maw. |
@@ -1084,7 +1084,7 @@ monster → MonsterAI, ruins-guardian → RuinsGuardianAI, anything else → Cha
 
 - Enemies know the player's exact position at all times. Aggro is a pure distance check
   (no fog, no LOS). Firing needs LOS. [D]
-- Aggro range = aggroRange or detectRange; −THREAT_SHROUD_REDUCTION (floor 1) with
+- Aggro range = aggroRange; −THREAT_SHROUD_REDUCTION (floor 1) with
   threat_shroud. Forest stealth: the player in forest lowers it by FOREST_STEALTH
   (floor 1), and Phase Wraiths lose aggro entirely, unless combatAlerted and the enemy is
   within ALERT_RADIUS.

@@ -826,6 +826,20 @@ Tuning: don't overpopulate ranged on a single map — they're a counter to slow 
 ----
 Priority:   50
 Status: Done
+ID: failfastai-ywjt
+Created: 2026-11-28T00:03:38Z
+Updated: 2026-12-07T07:07:57Z
+
+Remove the inline fallbacks in enemy_ai.js.
+
+Goal: two silent defaults break the project's fail-fast rule. baseAggro reads "def.aggroRange || def.detectRange || 0", and aiFor falls back to chaosAI for an unknown behaviour ("BEHAVIOR_AI[behavior] || chaosAI"); moveEnemyStep also has a "chase or default" tail.
+
+Settled design: every enemy def carries the fields it needs (add any missing value to ENEMY_DEFS or the creature defs with the value the fallback gives today, so behaviour does not change), baseAggro reads one field, and aiFor throws on a behaviour with no AI. No save-shape change; SAVE_VERSION stays as it is.
+
+ Done when: every test in test/ passes (for f in test/*.js; do node $f; done); neither fallback remains in enemy_ai.js.
+----
+Priority:   50
+Status: Done
 ID: statstitle-rweb
 Created: 2026-11-27T22:31:12Z
 Updated: 2026-11-28T00:03:42Z

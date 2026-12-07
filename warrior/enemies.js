@@ -3,42 +3,42 @@
 const ENEMY_DEFS = {
     [ENEMY_TYPE.VOID_STALKER]: {
         name: 'Void Stalker', label: 'V', hp: 15, attack: 5, defense: 1,
-        speed: 2, detectRange: 5, xp: 15, gold: 2, behavior: 'chase',
+        speed: 2, aggroRange: 5, xp: 15, gold: 2, behavior: 'chase',
         chaosSpawned: true
     },
     [ENEMY_TYPE.BREACH_CRAWLER]: {
         name: 'Breach Crawler', label: 'C', hp: 30, attack: 8, defense: 4,
-        speed: 1, detectRange: 3, xp: 30, gold: 4, behavior: 'chase',
+        speed: 1, aggroRange: 3, xp: 30, gold: 4, behavior: 'chase',
         chaosSpawned: true
     },
     [ENEMY_TYPE.FLUX_ARCHER]: {
         name: 'Flux Archer', label: 'A', hp: 12, attack: 6, rangedAttack: 6, defense: 1,
-        speed: 1, detectRange: 5, xp: 20, gold: 3, behavior: 'kite',
+        speed: 1, aggroRange: 5, xp: 20, gold: 3, behavior: 'kite',
         range: 4, chaosSpawned: true
     },
     [ENEMY_TYPE.PHASE_WRAITH]: {
         name: 'Phase Wraith', label: 'W', hp: 10, attack: 5, defense: 1,
-        speed: 2, detectRange: 4, aggroRange: 30, xp: 25, gold: 3, behavior: 'teleport',
+        speed: 2, aggroRange: 30, xp: 25, gold: 3, behavior: 'teleport',
         teleportRange: 3, teleportChance: 0.3, chaosSpawned: true
     },
     [ENEMY_TYPE.DRUDGE]: {
         name: 'Drudge', label: 'D', hp: 6, attack: 2, defense: 0,
-        speed: 1, detectRange: 4, xp: 8, gold: 1, behavior: 'chase',
+        speed: 1, aggroRange: 4, xp: 8, gold: 1, behavior: 'chase',
         chaosSpawned: true
     },
     [ENEMY_TYPE.BRUTE]: {
         name: 'Brute', label: 'B', hp: 20, attack: 7, defense: 1,
-        speed: 1, detectRange: 4, xp: 25, gold: 3, behavior: 'chase',
+        speed: 1, aggroRange: 4, xp: 25, gold: 3, behavior: 'chase',
         chaosSpawned: true
     },
     [ENEMY_TYPE.BREACH_GUARDIAN]: {
         name: 'Breach Guardian', label: 'G', hp: 50, attack: 10, rangedAttack: 8, defense: 5,
-        speed: 1, detectRange: 6, xp: 80, gold: 10, behavior: 'guard',
+        speed: 1, aggroRange: 6, xp: 80, gold: 10, behavior: 'guard',
         range: 5, guardRadius: 2, chaosSpawned: true
     },
     [ENEMY_TYPE.UNRAVELER]: {
         name: 'The Unraveler', label: '\u{1F480}', hp: 100, attack: 12, rangedAttack: 6, defense: 6,
-        speed: 1, detectRange: 6, xp: 200, gold: 0, behavior: 'boss',
+        speed: 1, aggroRange: 6, xp: 200, gold: 0, behavior: 'boss',
         range: 6, chaosSpawned: true
     }
 };
@@ -211,7 +211,6 @@ class EnemyManager {
             // Fields the tier's melee and ranged creatures share.
             const tierFields = {
                 speed: 1,
-                detectRange,
                 aggroRange: Rando.int(CREATURE_AGGRO_MIN, detectRange),
                 xp: attack * CREATURE_XP_PER_ATTACK,
                 gold: Math.max(1, Math.floor(attack / 3)),

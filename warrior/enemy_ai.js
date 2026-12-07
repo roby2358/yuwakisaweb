@@ -187,7 +187,7 @@ class EnemyAI {
     }
 
     baseAggro(def, gctx) {
-        let aggro = def.aggroRange || def.detectRange || 0;
+        let aggro = def.aggroRange;
         if (gctx.player.equipped('threat_shroud')) aggro = Math.max(1, aggro - THREAT_SHROUD_REDUCTION);
         return aggro;
     }
@@ -484,7 +484,7 @@ class ChaosAI extends EnemyAI {
             if (dist <= aggro) { em.moveEnemyToward(enemy, player.q, player.r, occupied, world); return true; }
             return false;
         }
-        // chase or default
+        if (def.behavior !== 'chase' && def.behavior !== 'teleport') throw new Error('No movement for behavior: ' + def.behavior);
         if (dist <= aggro) {
             em.moveEnemyToward(enemy, player.q, player.r, occupied, world);
             return true;
@@ -566,13 +566,20 @@ const ruinsGuardianAI = new RuinsGuardianAI();
 const chaosAI = new ChaosAI();
 
 const BEHAVIOR_AI = {
+    chase: chaosAI,
+    kite: chaosAI,
+    guard: chaosAI,
+    boss: chaosAI,
+    teleport: chaosAI,
     wildlife: wildlifeAI,
     monster: monsterAI,
     'ruins-guardian': ruinsGuardianAI,
 };
 
 function aiFor(behavior) {
-    return BEHAVIOR_AI[behavior] || chaosAI;
+    const ai = BEHAVIOR_AI[behavior];
+    if (!ai) throw new Error('No AI for behavior: ' + behavior);
+    return ai;
 }
 
 // ================================================================
