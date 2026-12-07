@@ -1211,6 +1211,9 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | MAX_DODGE | 90 | % | player.js |
 | Dodge skill bonus by rank | 20 / 30 / 40 / 50 / 60 | % dodge | skills.js (`SKILLS.dodge.tiers`) |
 | DODGE_MP_DIVISOR | 2 | | actions.js; a 'half' MP cost spends floor(current MP / this) |
+| TENTHS_MULT_DIVISOR | 10 | | actions.js; used in SKILL_FORMULAS.siphon_strike and execute, their previews in panels.js, and executeLoot (multiplier = effectStrength / this) |
+| WARD_CHANCE_DIVISOR | 10 | | game_engine.js; used in dealDamageToPlayer (Warp Shield and Reflect chance = effectStrength / this) |
+| RANK_MULT_DIVISOR | 5 | | actions.js; used in SKILL_FORMULAS.void_strike and dimensional_rend and their previews in panels.js (weapon multiplier = effectStrength / this) |
 | REND_HP_COST_OFFSET | 4 | HP | actions.js; used in actions.rendHpCost (Dimensional Rend's full HP cost = effectStrength − this) |
 | MAX_STUN_CHANCE | 90 | % | game_engine.js |
 | STUN_DIVISOR_PRIMARY / STUN_DIVISOR_OTHER | 40 / 60 | damage per 100% | game_engine.js |

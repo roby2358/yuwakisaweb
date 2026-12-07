@@ -19,6 +19,7 @@
 //   turnEnding()                 the player ended the turn: clear the selection, time the turn
 // A test passes a stub `ui` and plays the rules with no display.
 
+const WARD_CHANCE_DIVISOR = 10;      // Warp Shield's and Reflect's chance is their effectStrength over this
 const MAX_STUN_CHANCE = 90;
 const STUN_DIVISOR_PRIMARY = 40;
 const STUN_DIVISOR_OTHER = 60;
@@ -190,7 +191,7 @@ class GameEngine {
         }
         if (this.state.player.warpShieldTurns > 0) {
             const ws = effectiveSkill(SKILLS.warp_shield, this.state.player.rankOf('warp_shield'));
-            if (Rando.bool(ws.effectStrength / 10)) {
+            if (Rando.bool(ws.effectStrength / WARD_CHANCE_DIVISOR)) {
                 this.ui.log(say('log_warp_absorbed', {}), 'log-info');
                 return { dealt: 0, avoided: true };
             }
@@ -207,7 +208,7 @@ class GameEngine {
         let reflected = 0;
         if (this.state.player.reflectTurns > 0 && opts.attacker && !opts.isRanged) {
             const r = effectiveSkill(SKILLS.reflect, this.state.player.rankOf('reflect'));
-            if (Rando.bool(r.effectStrength / 10)) {
+            if (Rando.bool(r.effectStrength / WARD_CHANCE_DIVISOR)) {
                 reflected = Math.max(1, Math.round(dealt * r.reflectPercent / 100));
                 dealt = Math.max(1, Math.round(dealt * r.takePercent / 100));
             } else {

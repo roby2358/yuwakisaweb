@@ -31,6 +31,8 @@
 
 // Player
 const DODGE_MP_DIVISOR = 2;          // a 'half' MP cost (the Dodge skill) spends floor(current MP / this)
+const TENTHS_MULT_DIVISOR = 10;      // Siphon Strike's, Execute's and Execute Loot's multiplier is their effectStrength over this
+const RANK_MULT_DIVISOR = 5;         // Void Strike's and Dimensional Rend's weapon multiplier is their effectStrength over this
 const REND_HP_COST_OFFSET = 4;       // Dimensional Rend's full HP cost is its effectStrength minus this
 
 // Restore, sealing, corruption
@@ -134,10 +136,10 @@ const SKILL_FORMULAS = {
     aether_blast:     (e, s) => e.baseDamage + Math.floor(s.warding / 2),
     havens_light:     (e, s) => e.baseDamage + s.warding,
     // Weapon-scaling melee.
-    void_strike:      (e, s, w) => Math.round((w + s.might + s.warding) * e.effectStrength / 5),
-    siphon_strike:    (e, s, w) => Math.round((w + s.might) * e.effectStrength / 10),
-    execute:          (e, s, w) => Math.round((w + s.might) * e.effectStrength / 10),
-    dimensional_rend: (e, s, w) => Math.round(w * e.effectStrength / 5) + s.vigor,
+    void_strike:      (e, s, w) => Math.round((w + s.might + s.warding) * e.effectStrength / RANK_MULT_DIVISOR),
+    siphon_strike:    (e, s, w) => Math.round((w + s.might) * e.effectStrength / TENTHS_MULT_DIVISOR),
+    execute:          (e, s, w) => Math.round((w + s.might) * e.effectStrength / TENTHS_MULT_DIVISOR),
+    dimensional_rend: (e, s, w) => Math.round(w * e.effectStrength / RANK_MULT_DIVISOR) + s.vigor,
     sweep:            mightWeaponFormula,
     stun_blow:        mightWeaponFormula,
     immolate:         mightWeaponFormula,
@@ -1375,7 +1377,7 @@ function executeLoot(action) {
     // Chain/sweep weapon affixes extend the grab to nearby enemies,
     // each robbed for up to its own might (same roll as the primary target).
     const targets = [enemy, ...action.meleeAffixTargets(player.weapon(), enemy)];
-    const mult = action.skill.effectStrength / 10;
+    const mult = action.skill.effectStrength / TENTHS_MULT_DIVISOR;
     let total = 0;
     for (const target of targets) {
         const goldStolen = Rando.int(0, Math.floor(em.getDef(target.type).attack * mult));

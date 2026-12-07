@@ -1,19 +1,5 @@
 Priority:   50
 Status: ToDo
-ID: rendmult-zng6
-Created: 2026-11-28T00:03:38Z
-Updated: 2026-11-28T00:03:38Z
-
-Name the rank divisor in the Dimensional Rend and Void Strike formulas.
-
-Goal: SKILL_FORMULAS.dimensional_rend and void_strike in actions.js, and their previews in index.js, divide by an inline literal 5. The project rule is that tunables are named constants in config.js with the value only in ONTOLOGY's Numbers table.
-
-Settled design: one named constant in config.js (or two if the two skills' divisors are separate ideas in the code), used at every site; a Numbers row in ONTOLOGY.md. No value or behaviour change, no save change.
-
- Done when: every test in test/ passes (for f in test/*.js; do node $f; done); the literal is gone from those formulas and previews.
-----
-Priority:   50
-Status: ToDo
 ID: enemyattack-5smi
 Created: 2026-11-28T00:03:38Z
 Updated: 2026-11-28T00:03:38Z
