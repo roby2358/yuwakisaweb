@@ -1,19 +1,5 @@
 Priority:   50
 Status: ToDo
-ID: enemyattack-5smi
-Created: 2026-11-28T00:03:38Z
-Updated: 2026-11-28T00:03:38Z
-
-Fold enemyMeleeAttack and enemyRangedAttack in index.js into one function.
-
-Goal: the two are identical apart from reading def.attack or def.rangedAttack, then adding the Maw-proximity and corrupted-ground bonuses.
-
-Settled design: one shared function takes the base value; the two existing names stay as thin callers so actionCtx/enemyAiCtx and every call site keep working. No behaviour change, no save change.
-
- Done when: every test in test/ passes (for f in test/*.js; do node $f; done); the bonus arithmetic appears once.
-----
-Priority:   50
-Status: ToDo
 ID: itemsdoc-d7qg
 Created: 2026-11-28T00:03:39Z
 Updated: 2026-11-28T00:03:39Z

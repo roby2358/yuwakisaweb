@@ -129,16 +129,19 @@ class GameEngine {
         return d;
     }
 
-    enemyMeleeAttack(enemy, def) {
-        let atk = def.attack + mawProximityBonus(enemy.q, enemy.r).attack;
+    // The base attack plus the Maw-proximity and corrupted-ground bonuses; melee and ranged differ only in the base.
+    enemyAttackWithBonuses(enemy, def, base) {
+        let atk = base + mawProximityBonus(enemy.q, enemy.r).attack;
         if (this.enemyOnCorruptedTerrain(enemy, def)) atk += CORRUPT_ATTACK;
         return atk;
     }
 
+    enemyMeleeAttack(enemy, def) {
+        return this.enemyAttackWithBonuses(enemy, def, def.attack);
+    }
+
     enemyRangedAttack(enemy, def) {
-        let atk = def.rangedAttack + mawProximityBonus(enemy.q, enemy.r).attack;
-        if (this.enemyOnCorruptedTerrain(enemy, def)) atk += CORRUPT_ATTACK;
-        return atk;
+        return this.enemyAttackWithBonuses(enemy, def, def.rangedAttack);
     }
 
     dealDamageToEnemy(enemy, damage, source, opts) {
