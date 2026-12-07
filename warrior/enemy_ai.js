@@ -11,7 +11,7 @@
 //   combat math (functions): enemyMeleeAttack, enemyRangedAttack, enemyDefense,
 //                            enemyEffectiveMaxHp, enemyOnCorruptedTerrain
 //   side-effects (callbacks): dealDamageToPlayer, killEnemy, gainXP,
-//                             logCombat, render, animDelay, tickGarrisons,
+//                             logCombat, damageFloat, render, animDelay, tickGarrisons,
 //                             advanceTurn
 
 
@@ -608,11 +608,12 @@ function regenPlayerAtPhaseStart(gctx) {
 }
 
 function tickBurns(gctx) {
-    const { em, killEnemy, logCombat } = gctx;
+    const { em, killEnemy, logCombat, damageFloat } = gctx;
     for (const enemy of [...em.enemies]) {
         if (!enemy.burnDamage || enemy.burnDamage <= 0) continue;
         const bDef = em.getDef(enemy.type);
         enemy.hp -= enemy.burnDamage;
+        damageFloat(enemy.q, enemy.r, enemy.burnDamage, 'enemy');
         logCombat(say('log_burn', { dmg: enemy.burnDamage, name: bDef.name }), 'log-dmg');
         enemy.burnDamage = 0;
         if (enemy.hp <= 0) killEnemy(enemy, {});

@@ -262,6 +262,7 @@ const enemyAiCtx = {
     killEnemy: (...a) => engine.killEnemy(...a),
     gainXP: (...a) => engine.gainXP(...a),
     logCombat: (...a) => hud.log(...a),
+    damageFloat: (q, r, n, who) => view.damageFloat(q, r, n, who),
     render: () => view.render(),
     animDelay: (ms) => animDelay(ms),
     onScreen: (q, r) => view.onScreen(q, r),

@@ -221,6 +221,8 @@ class GameEngine {
         this.ui.hitFlash(this.state.player.q, this.state.player.r);
         if (reflected > 0) {
             opts.attacker.hp -= reflected;
+            this.ui.damageFloat(opts.attacker.q, opts.attacker.r, reflected, 'enemy');
+            this.ui.hitFlash(opts.attacker.q, opts.attacker.r);
             this.ui.log(say('log_reflect_hit', { dmg: reflected, name: this.state.em.getDef(opts.attacker.type).name }), 'log-dmg');
             this.ui.sound.hitEnemy();
             if (opts.attacker.hp <= 0) this.killEnemy(opts.attacker, {});
@@ -231,6 +233,8 @@ class GameEngine {
             if (thornsItem) {
                 const thornDmg = Math.round(dealt * thornsItem.thornsPercent / 100);
                 opts.attacker.hp -= thornDmg;
+                this.ui.damageFloat(opts.attacker.q, opts.attacker.r, thornDmg, 'enemy');
+                this.ui.hitFlash(opts.attacker.q, opts.attacker.r);
                 this.ui.log(say('log_thorns', { dmg: thornDmg, name: this.state.em.getDef(opts.attacker.type).name }), 'log-dmg');
                 this.ui.sound.hitEnemy();
                 if (opts.attacker.hp <= 0) this.killEnemy(opts.attacker, {});
