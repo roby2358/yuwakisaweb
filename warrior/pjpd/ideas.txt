@@ -16,6 +16,17 @@ Open questions:
 4. Does opening it pause input like a dialog, or sit beside the map like the other panels?
 5. Should it replace or absorb any of the existing one-time dialogs?
 ----
+Score:   70
+ID: mp0weapons-avwd
+Created: 2026-12-07T00:56:38Z
+Updated: 2026-12-07T00:57:37Z
+
+MP 0 weapons must go. Melee weapons keep the "0 MP" affix, but ranged weapons lose theirs. Any weapon without the affix has a minimum AP (MP) cost of 1.
+
+Why: MP 0 is tons of fun, but it is too common, and 0 MP combined with any other affix is too much. The floor of 1 still leaves room for the style: a 1 MP weapon plus Sprint or +MP armor comes close to the same thing, so nothing fun is lost.
+
+Open for fleshing out: where the ranged affix is rolled and where the cost floor is applied (item generation vs. the cost helpers in actions.js), and what happens to ranged weapons already in a save (the save version bump).
+----
 Score:   60
 ID: skill-minlvl-3i8p
 Created: 2026-11-26T16:59:39Z
