@@ -484,10 +484,11 @@ special-looking hex but hold no other prize.
   the starting kit.
 - **Magic** (`MagicItems.rollCategory(category)`; `MagicItems.roll()` picks the category at random):
   - melee: damage in MAGIC_DAMAGE range, one MELEE_EFFECTS entry, a d6 variant:
-    normal / fast (mpCost 0) / heavy (damage × 2, mpCost 'all').
+    normal / strong (damage + MELEE_STRONG_BONUS, still 1 MP) / heavy (damage × 2, mpCost 'all').
+    Only the free_action effect makes a weapon cost 0 MP.
   - ranged: damage in MAGIC_DAMAGE range, range in MAGIC_RANGE range, one RANGED_EFFECTS
-    entry, a d6 variant: normal (mpCost 2) / fast (mpCost 1) / heavy (damage × 2, mpCost
-    'all', aetherCost 2).
+    entry (never free_action, which is melee only), a d6 variant: normal (mpCost 2) / fast
+    (mpCost 1) / heavy (damage × 2, mpCost 'all', aetherCost 2).
   - armor: defense in MAGIC_DEFENSE range, one ARMOR_OR_PASSIVE entry.
   - artifact: one ARTIFACT_EFFECTS entry (PASSIVE_EFFECTS plus DODGE_BONUS_EFFECTS).
   - price: a per-category formula of damage/range/defense times the effect's `value`
@@ -1235,6 +1236,7 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | SELL_PRICE_RATIO | 0.4 | | game_engine.js |
 | SHOP_NEW_ITEM_CHANCE | 0.03 | per shop open | game_engine.js; used in GameEngine.rollShopStock |
 | MAGIC_DAMAGE / MAGIC_RANGE / MAGIC_DEFENSE | 2-6 / 3-5 / 2-6 | | magic_items.js; used in MagicItems |
+| MELEE_STRONG_BONUS | 3 | | magic_items.js; the damage a strong melee roll adds |
 | magic item price | melee (dmg+1)×60×value; ranged (dmg+range+1)×30×value; armor (def+1)×60×value; artifact (two rolls of 0-100, summed)×value | gold | config.MagicItems |
 | KILL_GOLD | 1-5 (+ def.gold) | gold | game_engine.js; used in GameEngine.killEnemy |
 | OPPORTUNIST_CHANCE / opportunist gold | 0.25 / 3-8 | chance / gold | game_engine.js (the chance); both used in GameEngine.killEnemy, the gold range a literal there |
@@ -1298,7 +1300,7 @@ The quest system's numbers (quests.js) are listed in `docs/ONTOLOGY.md` §6, not
 | DRAG_THRESHOLD | 4 | px | index.js |
 | LOG_FADE_MS | 4500 | ms | index.js |
 | TURN_METRICS_CAP | 1000 | turns | index.js |
-| SAVE_VERSION | 12 | | game_state.js |
+| SAVE_VERSION | 13 | | game_state.js |
 | Victory.WEIGHTS | per counter | points | victory.js |
 
 ---

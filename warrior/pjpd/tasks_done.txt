@@ -826,6 +826,16 @@ Tuning: don't overpopulate ranged on a single map — they're a counter to slow 
 ----
 Priority:   50
 Status: Done
+ID: mp0weapons-2dq6
+Created: 2026-12-07T08:54:08Z
+Updated: 2026-12-07T08:54:08Z
+
+Goal: no weapon costs 0 MP except through the free_action effect, and that effect rolls on melee weapons only (the 0 MP weapons were too common and 0 MP combined with another affix was too much).
+Settled design: melee roll d6 1-3 normal (1 MP), 4-5 strong (+MELEE_STRONG_BONUS = 2 damage, 1 MP), 6 heavy as before; no melee roll gives mpCost 0. Ranged keeps normal 2 MP, fast 1 MP, heavy; free_action is removed from RANGED_EFFECTS. The floor is enforced in the generator only (no clamp in weaponMpCost). SAVE_VERSION 12 -> 13.
+Done when: test/weaponmp.js passes (no rolled weapon has weaponMpCost 0 without free_action, ranged never has free_action, strong melee exceeds the normal damage maximum), the suite passes, ONTOLOGY/DYNAMICS/MAGIC_ITEMS.md match.
+----
+Priority:   50
+Status: Done
 ID: firestorm-uuth
 Created: 2026-12-07T07:46:49Z
 Updated: 2026-12-07T07:49:03Z

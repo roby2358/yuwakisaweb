@@ -13,7 +13,9 @@ const table = (pool) => {
 };
 const p = path.join(__dirname, '..', 'docs', 'MAGIC_ITEMS.md');
 const doc = fs.readFileSync(p, 'utf8');
-const head = doc.slice(0, doc.indexOf('## Weapon Effects'));
+const start = doc.indexOf('## Melee Weapon Effects');
+if (start < 0) throw new Error('no "## Melee Weapon Effects" heading in ' + p);
+const head = doc.slice(0, start);
 const out = head +
 '## Melee Weapon Effects\n\nOffensive effects that trigger when attacking in melee. Each row is one entry of `MELEE_EFFECTS` in magic_items.js; Item text is the stat line the item shows and Value is the entry\'s `value`.\n\n' + table(m.MELEE_EFFECTS) +
 '\n\n## Ranged Weapon Effects\n\nEach row is one entry of `RANGED_EFFECTS`.\n\n' + table(m.RANGED_EFFECTS) +

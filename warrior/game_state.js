@@ -6,7 +6,7 @@
 
 class GameState {
     // Bump by 1 whenever a change breaks old saves; leave it for non-breaking changes.
-    static SAVE_VERSION = 12;
+    static SAVE_VERSION = 13;
 
     // The state before any game starts: no world, player, enemies or quests yet.
     constructor() {

@@ -5,6 +5,7 @@
 const MAGIC_DAMAGE = [2, 6];
 const MAGIC_RANGE = [3, 5];
 const MAGIC_DEFENSE = [2, 6];
+const MELEE_STRONG_BONUS = 3;   // a melee weapon rolled strong (d6 4-5) hits this much harder, still for 1 MP
 
 // ---- Random Magical Item Generation ----
 
@@ -221,7 +222,6 @@ const RANGED_EFFECTS = [
     { special: 'sniper', sniperBonus: 4, value: 3 },
     { special: 'sniper', sniperBonus: 8, value: 4 },
     { special: 'splash', splashDamage: 2, value: 4 },
-    { special: 'free_action', value: 5 },
 ];
 
 // Shared by armour and artifacts, so both roll dodge at the same sizes and values
@@ -337,16 +337,16 @@ class MagicItems {
     static rollMelee(id) {
         const { value, ...effect } = Rando.choice(MELEE_EFFECTS);
         let damage = Rando.int(...MAGIC_DAMAGE);
-        // d6: 1-3 normal, 4-5 fast (0 MP), 6 heavy (all MP, 2x dmg)
+        // d6: 1-3 normal, 4-5 strong (+MELEE_STRONG_BONUS dmg), 6 heavy (all MP, 2x dmg); 0 MP comes only from free_action
         const variant = Rando.int(1, 6);
         const heavy = variant === 6;
-        const fast = variant === 4 || variant === 5;
+        const strong = variant === 4 || variant === 5;
         if (heavy) damage *= 2;
+        if (strong) damage += MELEE_STRONG_BONUS;
         const name = MagicItems.rollName(MagicItems.tierWords(MELEE_ITEMS, damage), EFFECT_NAMING[effect.special]);
         const price = (damage + 1) * 60 * value;
         const item = { id, name, type: 'melee', slot: EQUIP_SLOT.WEAPON, damage, range: 0, price, magical: true, ...effect };
         if (heavy) item.mpCost = 'all';
-        else if (fast) item.mpCost = 0;
         return item;
     }
 
