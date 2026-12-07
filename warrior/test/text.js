@@ -13,10 +13,10 @@ const fs = require('fs');
 const path = require('path');
 const { load } = require('./load.js');
 const { TEXT, TEXT_RENDER, say, sayVariant, sayCount, textVarsFrom, itemSpecialText, ALL_EQUIPMENT, MagicItems,
-    SKILLS, SETTLEMENTS, NON_MAGICAL_ITEMS, MELEE_EFFECTS, RANGED_EFFECTS, ARMOR_EFFECTS, PASSIVE_EFFECTS } = load(
+    SKILLS, SETTLEMENTS, NON_MAGICAL_ITEMS, MELEE_EFFECTS, RANGED_EFFECTS, ARMOR_EFFECTS, PASSIVE_EFFECTS, ARTIFACT_EFFECTS } = load(
     ['rando.js', 'colortheory.js', 'config.js', 'skills.js', 'magic_items.js', 'text.js'],
     ['TEXT', 'TEXT_RENDER', 'say', 'sayVariant', 'sayCount', 'textVarsFrom', 'itemSpecialText', 'ALL_EQUIPMENT', 'MagicItems',
-        'SKILLS', 'SETTLEMENTS', 'NON_MAGICAL_ITEMS', 'MELEE_EFFECTS', 'RANGED_EFFECTS', 'ARMOR_EFFECTS', 'PASSIVE_EFFECTS']);
+        'SKILLS', 'SETTLEMENTS', 'NON_MAGICAL_ITEMS', 'MELEE_EFFECTS', 'RANGED_EFFECTS', 'ARMOR_EFFECTS', 'PASSIVE_EFFECTS', 'ARTIFACT_EFFECTS']);
 
 const ROOT = path.join(__dirname, '..');
 const placeholders = s => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(',');
@@ -159,7 +159,7 @@ for (const file of ['index.js', 'actions.js', 'enemy_ai.js', 'quest_views.js', '
 // dynamic key and must be listed in DYNAMIC_STEMS.
 const GAME_FILES = ['index.js', 'actions.js', 'enemy_ai.js', 'quests.js', 'quest_views.js', 'hud.js', 'panels.js', 'game_view.js', 'game_engine.js', 'dialog.js'];   // quests.js: the keys QUEST_DEFS holds
 const DYNAMIC_STEMS = new Set(['stat_']);   // say('stat_' + s) over the four stats (index.js)
-const itemSpecials = new Set([...NON_MAGICAL_ITEMS, ...MELEE_EFFECTS, ...RANGED_EFFECTS, ...ARMOR_EFFECTS, ...PASSIVE_EFFECTS]
+const itemSpecials = new Set([...NON_MAGICAL_ITEMS, ...MELEE_EFFECTS, ...RANGED_EFFECTS, ...ARMOR_EFFECTS, ...PASSIVE_EFFECTS, ...ARTIFACT_EFFECTS]
     .map(i => i.special).filter(Boolean));
 const keyPrefix = k => k.split('_')[0];
 const textPrefixes = new Set(Object.keys(TEXT).filter(k => k.includes('_')).map(keyPrefix));

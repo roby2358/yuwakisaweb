@@ -1,19 +1,5 @@
 Priority:   50
 Status: ToDo
-ID: artifactpool-cmyi
-Created: 2026-11-28T00:03:38Z
-Updated: 2026-11-28T00:03:38Z
-
-test/text.js checks the artifact effect pool too.
-
-Goal: test/text.js builds its set of item specials from the melee, ranged, armour and passive pools but not ARTIFACT_EFFECTS, so an effect that existed only in the artifact pool would have no checked spec text.
-
-Settled design: add ARTIFACT_EFFECTS to the pools the check unions. No game code changes.
-
- Done when: every test in test/ passes (for f in test/*.js; do node $f; done); test/text.js reads ARTIFACT_EFFECTS.
-----
-Priority:   50
-Status: ToDo
 ID: rendmult-zng6
 Created: 2026-11-28T00:03:38Z
 Updated: 2026-11-28T00:03:38Z
