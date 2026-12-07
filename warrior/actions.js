@@ -82,6 +82,15 @@ function skillMpLabel(skill) {
     return mpLabel(skillMpCost(skill));
 }
 
+// The raw aether a magical ranged weapon's shot costs, apart from any skill: 1, 2 for a heavy one, and nothing for
+// a mundane weapon or one whose affix pays for the shot (free_ranged, channel, aether_siphon: a siphon bow
+// nets its +AE per hit with no tax).
+const UNTAXED_SHOT_SPECIALS = ['free_ranged', 'channel', 'aether_siphon'];
+function weaponShotAetherCost(wep) {
+    if (!wep.magical || UNTAXED_SHOT_SPECIALS.includes(wep.special)) return 0;
+    return wep.aetherCost || 1;
+}
+
 function effectiveAetherCost(player, skill) {
     const cost = skill.cost - player.sumEquipped('aether_discount', 'aetherDiscount');
     return Math.max(0, cost);
@@ -643,12 +652,9 @@ class RangedAction extends Action {
 
         new RangedStrike(this, baseDmg, say('src_ranged', {}), 'other').apply(enemy);
 
-        // Magical ranged costs 1 aether by default; heavy variant doubles it.
-        // free_ranged and channel bypass entirely.
+        // Magical ranged costs 1 aether by default; heavy variant doubles it (weaponShotAetherCost).
         const wep = player.weapon();
-        if (wep && wep.magical && wep.special !== 'free_ranged' && wep.special !== 'channel') {
-            player.aether = Math.max(0, player.aether - (wep.aetherCost || 1));
-        }
+        if (wep) player.aether = Math.max(0, player.aether - weaponShotAetherCost(wep));
         this.spendWeaponMP();
         refreshSelectionAfterAction();
     }

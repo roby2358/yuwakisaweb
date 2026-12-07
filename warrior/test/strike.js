@@ -10,9 +10,9 @@ const { load } = require('./load.js');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-const { Player, WeaponStrike, RangedStrike, Action, TERRAIN } = load(
+const { Player, WeaponStrike, RangedStrike, RangedAction, Action, TERRAIN } = load(
     scripts.slice(0, scripts.indexOf('actions.js') + 1),
-    ['Player', 'WeaponStrike', 'RangedStrike', 'Action', 'TERRAIN']);
+    ['Player', 'WeaponStrike', 'RangedStrike', 'RangedAction', 'Action', 'TERRAIN']);
 
 const melee = special => ({ id: 'm', name: 'M', type: 'melee', damage: 3, range: 0, special, magical: true });
 const ranged = special => ({ id: 'r', name: 'R', type: 'ranged', damage: 3, range: 3, special, magical: true });
@@ -43,5 +43,32 @@ assert.equal(optsOf(WeaponStrike, ranged('ignore_defense')).ignoreDefense, undef
 assert.equal(optsOf(RangedStrike, melee('ignore_defense')).ignoreDefense, undefined, 'nor a melee weapon\'s a ranged one');
 assert.equal(optsOf(RangedStrike, ranged(null), { bypassDefense: true }).ignoreDefense, true, 'a skill can bypass defense by itself');
 assert.equal(optsOf(WeaponStrike, melee(null), { bypassDefense: true }).ignoreDefense, true, 'melee or ranged');
+
+// A magical bow's shot costs aether (2 if heavy), except a siphon bow's, which only gains its +AE per hit.
+{
+    const shoot = (bow, aether) => { // starts below the cap so a gain isn't clamped
+        const player = new Player(0, 0);
+        player.aether = aether;
+        player.weapon = () => bow;
+        player.rangedDamage = () => 3;
+        const enemy = { q: 2, r: 0, hp: 1, type: 'stub' };
+        const gctx = {
+            player, world: { pois: [] }, playerTerrain: () => TERRAIN.PLAINS,
+            em: { enemies: [enemy], getDef: () => ({ name: 'Stub' }) },
+            logCombat: () => {}, setCombatAlerted: () => {}, refreshSelectionAfterAction: () => {},
+            dealDamageToEnemy: (t, dmg) => { t.hp -= dmg; return { dealt: dmg, killed: t.hp <= 0, stunned: false }; },
+        };
+        const action = new RangedAction(gctx, 2, 0);
+        action.spendWeaponMP = () => {};
+        action.execute();
+        return player.aether;
+    };
+    const bow = extra => ({ id: 'b', name: 'B', type: 'ranged', damage: 3, range: 3, magical: true, ...extra });
+    assert.equal(shoot(bow({}), 5), 4, 'a magical bow costs 1 aether');
+    assert.equal(shoot(bow({ aetherCost: 2 }), 5), 3, 'a heavy one costs 2');
+    assert.equal(shoot(bow({ special: 'aether_siphon', siphonAmount: 1 }), 5), 6, 'a siphon bow gains its aether and pays no shot cost');
+    assert.equal(shoot(bow({ special: 'aether_siphon', siphonAmount: 1, aetherCost: 2 }), 5), 6, 'even a heavy one');
+    assert.equal(shoot(bow({ special: 'free_ranged' }), 5), 5, 'free ranged costs nothing');
+}
 
 console.log('strike ok: ignore_defense for melee and ranged strikes, matched to the held weapon, and a skill\'s bypass');

@@ -183,7 +183,7 @@ class Hud {
         const rangedSlot = document.getElementById('ranged-slot');
         const wep = player.weapon();
         const hasRanged = weaponIsRanged(wep);
-        const rangedCost = hasRanged && wep.magical && wep.special !== 'free_ranged' && wep.special !== 'channel' ? 1 : 0;
+        const rangedCost = hasRanged && weaponShotAetherCost(wep) > 0 ? 1 : 0;
         const myTurn = isPlayerTurn();
         const rangedWhy = this.aetherShortfall(rangedCost);
         this.paintSkillSlot(rangedSlot, {

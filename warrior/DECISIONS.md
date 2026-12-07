@@ -1089,8 +1089,8 @@ describes the code side. Constants are named as in ONTOLOGY's Numbers table.
 19. Melee into a kill moves onto the target hex only if the player still has the MP for
     it. Melee costs the weapon's MP (normal, fast 0, heavy all). Move-and-attack first
     walks to the cheapest adjacent reachable hex.
-20. Ranged attacks: only magical ranged weapons cost Aether (1, heavy 2; free_ranged and
-    channel cost 0); mundane bows are free (SPEC: always 1). A ranged attack costs the
+20. Ranged attacks: only magical ranged weapons cost Aether (1, heavy 2; free_ranged,
+    channel and aether_siphon cost 0, so a siphon bow only gains its +AE per hit; 2026-12-07); mundane bows are free (SPEC: always 1). A ranged attack costs the
     weapon's MP (2 by default) rather than ending movement. Range adds the hills/ruins and
     garrison bonuses; the target must be visible and in LOS.
 21. All damage, player and enemy, is rolled with `Rando.bellCurve` before defense.

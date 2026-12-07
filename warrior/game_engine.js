@@ -433,7 +433,7 @@ class GameEngine {
     rangedAttackable() {
         const { player, world } = this.state;
         const wep = player.weapon();
-        const cost = (!wep.magical || wep.special === 'free_ranged' || wep.special === 'channel') ? 0 : 1;
+        const cost = weaponShotAetherCost(wep) > 0 ? 1 : 0;
         if (player.aether < cost) return new Set();
         const playerPoi = world.poiAt(player.q, player.r);
         return this.visibleRangedTargets(player.weaponRange(this.playerTerrain(), playerPoi ? playerPoi.type : null));

@@ -1086,7 +1086,7 @@ function activateMeleeAttack() {
 function activateRangedWeapon() {
     const wep = state.player.weapon();
     if (!weaponIsRanged(wep)) { hud.log(say('log_no_ranged_weapon', {}), 'log-info'); return; }
-    const cost = (!wep.magical || wep.special === 'free_ranged' || wep.special === 'channel') ? 0 : 1;
+    const cost = weaponShotAetherCost(wep) > 0 ? 1 : 0;
     if (state.player.aether < cost) { hud.log(say('log_not_enough_aether', {}), 'log-info'); return; }
     const playerPoi = state.world.poiAt(state.player.q, state.player.r);
     const validHexes = engine.visibleRangedTargets(state.player.weaponRange(engine.playerTerrain(), playerPoi ? playerPoi.type : null));

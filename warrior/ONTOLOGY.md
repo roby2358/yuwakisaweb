@@ -705,7 +705,7 @@ else:
 ### Ranged attack [D]
 *Serves:* G-3. (`RangedAction`, `computeRangedAttackable` → `visibleRangedTargets`)
 ```
-aeCost = weapon magical and not free_ranged/channel ? (aetherCost or 1) : 0
+aeCost = weapon magical and not free_ranged/channel/aether_siphon ? (aetherCost or 1) : 0   (weaponShotAetherCost; a skill's own cost is separate)
 legal: ranged weapon, aether ≥ (aeCost > 0 ? 1 : 0), target enemy visible,
        distance ≤ weaponRange(terrain, poi), LOS
 RangedStrike(base = rangedDamage(dist, chaos), bucket 'other').apply(target)
