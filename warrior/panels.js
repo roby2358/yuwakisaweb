@@ -27,6 +27,7 @@ const SKILL_POWER = {
     breach_pulse:    e => say('pow_breach_pulse', { base: e.baseDamage, range: e.range }),
     chain_lightning: e => say('pow_chain_lightning', { base: e.baseDamage, n: e.hitCount }),
     meteor:          e => say('pow_meteor', { base: e.baseDamage, radius: e.effectStrength }),
+    firestorm:       e => say('pow_firestorm', { base: e.baseDamage, radius: e.effectStrength }),
     starfall:        e => say('pow_starfall', { base: e.baseDamage, range: e.range }),
     void_salvo:      e => say('pow_void_salvo', { base: e.baseDamage, n: e.hitCount }),
     ricochet:        e => say('pow_ricochet', { base: e.baseDamage, n: e.hitCount }),

@@ -310,15 +310,6 @@ Closing a dialog always hands the phase back to the player.
 
 closeDialog() in index.js sets the phase to 'player' whatever it was. A dialog opened during the enemy phase (a level-up from a counter kill, the Unraveler dialogs) therefore returns control early, and since quest notices open whenever it is the player phase with no dialog up, a reward or lapse dialog could now open in the middle of the enemy phase. Open: whether showDialog should remember the phase it interrupted and restore it, whether enemy-phase dialogs should be deferred to the next player phase like quest notices are, and whether the enemy loop already tolerates the early hand-back.
 ----
-Score:   50
-ID: firestorm-vg38
-Created: 2026-12-07T02:18:39Z
-Updated: 2026-12-07T02:18:39Z
-
-A Firestorm skill: area-of-effect burn damage.
-
-Open for fleshing out: the shape and size of the area (a ring around a target hex, or around the player), the cost (MP and aether) and rank scaling, how much is burn over time and how much lands at once (burn already accumulates in enemy.burnDamage and ticks in tickBurns), whether it can burn the player's own side or terrain, and where the skill is found (core, optional or story scroll group in SkillLibrary).
-----
 Score:   40
 ID: text-static-7wcz
 Created: 2026-11-26T18:08:41Z
@@ -449,6 +440,15 @@ Created: 2026-11-26T22:05:38Z
 Updated: 2026-11-27T22:18:26Z
 
 (Done) The riposte weapon effect (config.js riposteDamage 1/2/3; text "+N counter-atk") reads only as a special name: actions.js halves the counter damage when the weapon is riposte (counterDmg / 2), and riposteDamage is never read. So the item that advertises a stronger counter makes the counter weaker. Talk through what riposte should do (add riposteDamage to the counter, counter on enemy melee too, something else) and fix the code or the text.
+----
+Score:   50
+ID: firestorm-vg38
+Created: 2026-12-07T02:18:39Z
+Updated: 2026-12-07T07:46:51Z
+
+(Done) A Firestorm skill: area-of-effect burn damage.
+
+Open for fleshing out: the shape and size of the area (a ring around a target hex, or around the player), the cost (MP and aether) and rank scaling, how much is burn over time and how much lands at once (burn already accumulates in enemy.burnDamage and ticks in tickBurns), whether it can burn the player's own side or terrain, and where the skill is found (core, optional or story scroll group in SkillLibrary).
 ----
 Score:   50
 ID: wardskill-ya87

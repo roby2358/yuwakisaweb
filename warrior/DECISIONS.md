@@ -641,6 +641,10 @@ its SKILL_POWER preview call.
 
 Dated changes that are history but not a single decision, newest first.
 
+### 2026-12-07 — Firestorm was added: an area burn in the Might school
+
+Optional skill (level 7, 4 AE, 2 MP, Ranged AoE range 4): every enemy within 1 → 3 of the picked hex gets burnDamage of 1 → 10 + Might, paid once by `tickBurns` like Immolate's burn. It deals no damage itself and never touches the player or terrain. Might had no area skill beside Warding's Meteor and Starfall. The optional skills went from 37 to 38; the held-out and appearing halves stay 19 and 19. Checked by `node test/firestorm.js`.
+
 ### 2026-12-05 — The Rescue quest was built: a stranded party, cleared and led home; save version 12
 
 The fetch quest with a fight at the far end (docs/ONTOLOGY.md "Fetch template", the Rescue

@@ -826,6 +826,24 @@ Tuning: don't overpopulate ranged on a single map — they're a counter to slow 
 ----
 Priority:   50
 Status: Done
+ID: firestorm-uuth
+Created: 2026-12-07T07:46:49Z
+Updated: 2026-12-07T07:49:03Z
+
+Goal: add the Firestorm skill, an area burn skill in the Might school, so Might has an area option beside Warding's Meteor and Starfall.
+
+Settled design:
+- skills.js: new optional skill 'firestorm', name 'Firestorm', cost 2 MP and 4 aether (check how Meteor's cost field and aether cost are expressed and follow it), target SKILL_TARGET.RANGED_AOE, usage ANYTIME, weaponClass 'direct', minLevel 7, scales ['baseDamage','range','effectStrength'], 5 ranks (SKILL_MAX_RANK) with tiers [baseDamage, range, effectStrength]: [1,4,1], [2,4,2], [5,4,2], [7,4,3], [10,4,3]. baseDamage is the burn base, range is a fixed 4 at every rank, effectStrength is the blast radius. Desc in the style of the others, e.g. 'Set a target hex and all enemies in its blast burning; scales with Might.' It is optional, so a hut or Skill Seek finds it; it is not a core or story-scroll skill (SkillLibrary groups).
+- It deals NO immediate damage, only burn: every enemy within the radius of the picked hex gets enemy.burnDamage += burn (stacking like Immolate's skillBurn, paid once by tickBurns on the enemy phase), logged with 'log_burning' per enemy. Burn = SKILL_FORMULAS.firestorm = (e, s) => e.baseDamage + s.might (the Meteor pattern with Might in place of Warding; check the stat key name for Might in the formulas).
+- Only enemies are affected: never the player, no terrain effect, no counter-attack.
+- Targeting reuses Meteor's: pick a visible hex in range, area by hexesInRange(targetQ, targetR, radius). Reuse the area helper (applyAoeDamageAt) or add a small sibling that applies burn instead of damage; do not copy its loop. Handle only living enemies; a hex with no enemy in the blast still spends the skill like Meteor does (follow Meteor).
+- text.js: add src_firestorm / log_firestorm ('Firestorm!') and pow_firestorm ('{base}+Might burn · blast r{radius}') keys; panels.js SKILL_POWER gets firestorm using the same SKILL_FORMULAS entry as the preview; the skill's name and desc stay in skills.js.
+- Docs: ONTOLOGY.md skill list and any Numbers rows, DYNAMICS/DECISIONS if skills are listed there; CLAUDE.md untouched unless a list names skills.
+
+Done when: node test/skillformulas.js (formulas and previews cover the same skills, firestorm included), node test/text.js, node test/skilllibrary.js and node test/scripts.js pass; a headless check (add to an existing test in test/, e.g. skillformulas.js or game_engine.js if it fits) shows a rank-1 Firestorm on a hex with two adjacent enemies gives each burnDamage = 1 + Might, a rank-5 radius 3 reaches an enemy 3 hexes away but not 4, the player's own hp is unchanged and no enemy hp changes before tickBurns.
+----
+Priority:   50
+Status: Done
 ID: itemsdoc-d7qg
 Created: 2026-11-28T00:03:39Z
 Updated: 2026-12-07T07:35:25Z

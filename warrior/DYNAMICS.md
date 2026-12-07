@@ -165,7 +165,7 @@ Enemies never walk into havens, villages or garrisons (except a swarm whose goal
 ### Enemy State
 Enemies can accumulate state from player attacks:
 - `defReduction`: permanent defense reduction from defense_shred weapon hits and Shredding Blow (min 0 effective defense)
-- `burnDamage`: damage dealt at start of next enemy phase (from burn weapon effects, Immolate skill, burning_aura armor), ignores defense
+- `burnDamage`: damage dealt at start of next enemy phase (from burn weapon effects, Immolate and Firestorm skills, burning_aura armor), ignores defense
 - `stunnedNextTurn`: the enemy skips its next turn
 
 ### Wildlife
@@ -286,7 +286,7 @@ A skill is **learned** (you know it), then **trained** (made active) in the Trai
 Each run deals the skills differently, so every game has its own flavor (SkillLibrary in `skills.js`):
 - **Core** (`core: true`): Channel Aether, Spirit Walk, Mountain Skip, Water Skip (a screwy map can always be crossed) and Renew, Retrain (the meta skills). Never held out or dealt; each rides exactly one scroll near the start settlement, and that scroll is the only way to learn it, so the player walks for the core kit. Channel Aether's scroll is always the nearest (within `CHANNEL_SCROLL_RADIUS`); the other five lie past it, within `NEAR_CORE_SCROLL_RADIUS` (half the map).
 - **Fixed**: RETURN comes only from the scroll the Maw leaves, Commune and Commission Garrison only from the Magicsmith, and Restore is the starting skill.
-- **Optional**: every other skill (37). `SKILL_HELD_OUT_FRACTION` of them (half, rounded down) are held out and can't be obtained by any channel this run; the player is not told which. Of the rest (19 of 37), `STORY_SCROLL_SKILLS` are bound to story scrolls (one each, scattered anywhere on the map reachable on foot; every scroll carries a skill, none is blank) and the other 13 are learnable via Skill Seek and Wise Man huts, one per hut; with `HUT_COUNT` huts, one of the 13 has no hut of its own this run and comes only from Skill Seek or a hut's reroll. Huts and Skill Seek only ever give optional skills. Phase Step, Mending Light and Skill Seek are optional on purpose: survival skills are earned, and a run without Skill Seek means finding skills or camping huts.
+- **Optional**: every other skill (38). `SKILL_HELD_OUT_FRACTION` of them (half, rounded down) are held out and can't be obtained by any channel this run; the player is not told which. Of the rest (19 of 38), `STORY_SCROLL_SKILLS` are bound to story scrolls (one each, scattered anywhere on the map reachable on foot; every scroll carries a skill, none is blank) and the other 13 are learnable via Skill Seek and Wise Man huts, one per hut; with `HUT_COUNT` huts, one of the 13 has no hut of its own this run and comes only from Skill Seek or a hut's reroll. Huts and Skill Seek only ever give optional skills. Phase Step, Mending Light and Skill Seek are optional on purpose: survival skills are earned, and a run without Skill Seek means finding skills or camping huts.
 
 ### Skill Usage Categories
 Each skill has a usage restriction that determines when it can be activated:
@@ -323,6 +323,7 @@ In the tables, **AE** is the Aether cost (aether_discount passives lower it), **
 | Gravity Well | 3 | 1 | AoE Self (5 → 7) | — | Anytime | 6 | Pull enemies in range one hex closer. |
 | Shredding Blow | 2 | all | Melee | Might | Anytime | 6 | weapon + Might. Permanently shred 3 → 7 enemy defense. |
 | Meteor | 4 | all | Ranged AoE (4 → 6) | Warding | Anytime | 6 | Target hex: 8 → 16 + Warding to all enemies within 1 → 2 of it. |
+| Firestorm | 4 | 2 | Ranged AoE (4) | Might | Anytime | 7 | Target hex: every enemy within 1 → 3 of it burns for 1 → 10 + Might next turn. No immediate damage. |
 | Dimensional Rend | 0 (1 → 11 HP) | all | Melee | Vigor | Anytime | 8 | (weapon × 1 → × 3) + Vigor, paid in HP. It never takes you below 1 HP: unless your HP is above the full cost you pay down to 1 HP and the whole strike is scaled by the share you paid; at 1 HP it cannot be cast. |
 | Execute | 3 | all | Melee | Might | Anytime | 8 | (weapon + Might) × 2 → × 5. Only targets enemies below 50% HP. |
 | Ricochet | 3 | all | Ranged (4) | Reflex | Anytime | 8 | 5 + Reflex, bouncing to 2 → 5 more enemies within 3 → 5 hexes. |

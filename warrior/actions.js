@@ -129,6 +129,7 @@ const SKILL_FORMULAS = {
     breach_pulse:     (e, s) => e.baseDamage + s.warding,
     chain_lightning:  (e, s) => e.baseDamage + s.warding,
     meteor:           (e, s) => e.baseDamage + s.warding,
+    firestorm:        (e, s) => e.baseDamage + s.might,         // the burn each enemy in the blast takes
     starfall:         (e, s) => e.baseDamage + s.warding * 2,
     void_salvo:       (e, s) => e.baseDamage + s.reflex,
     ricochet:         (e, s) => e.baseDamage + s.reflex,
@@ -828,6 +829,17 @@ class SkillAction extends Action {
         }
     }
 
+    // Set every living enemy within `radius` of the centre burning for `burn` (paid by tickBurns).
+    applyBurnAt(burn, centerQ, centerR, radius) {
+        const { em, logCombat } = this.gctx;
+        for (const h of hexesInRange(centerQ, centerR, radius)) {
+            const enemy = em.enemyAt(h.q, h.r);
+            if (!enemy || enemy.hp <= 0) continue;
+            enemy.burnDamage = (enemy.burnDamage || 0) + burn;
+            logCombat(say('log_burning', { name: em.getDef(enemy.type).name }), 'log-dmg');
+        }
+    }
+
     // Restore shattered hexes; decrement nearby shatteredCount; revert distressed
     // hexes whose count dropped to 0; distress restored hexes still near shatters.
     // Shared by Restore and Salvage.
@@ -1116,6 +1128,11 @@ function executeMeteor(action) {
     const { logCombat } = action.gctx;
     action.applyAoeDamageAt(say('src_meteor', {}), action.baseAmount(), action.targetQ, action.targetR, action.skill.effectStrength, 'other');
     logCombat(say('log_meteor', {}), 'log-info');
+}
+
+function executeFirestorm(action) {
+    action.applyBurnAt(action.baseAmount(), action.targetQ, action.targetR, action.skill.effectStrength);
+    action.gctx.logCombat(say('log_firestorm', {}), 'log-info');
 }
 
 function executeDimensionalRend(action) {
@@ -1502,6 +1519,7 @@ const SKILL_HANDLERS = {
     gravity_well: executeGravityWell,
     sundering_blow: executeSunderingBlow,
     meteor: executeMeteor,
+    firestorm: executeFirestorm,
     dimensional_rend: executeDimensionalRend,
     execute: executeExecute,
     ricochet: executeRicochet,

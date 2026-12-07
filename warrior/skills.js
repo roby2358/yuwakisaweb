@@ -129,6 +129,11 @@ const SKILLS = {
         id: 'meteor', name: 'Meteor', cost: 4, target: SKILL_TARGET.RANGED_AOE, usage: SKILL_USAGE.ANYTIME,
         weaponClass: 'direct', scales: ['baseDamage', 'range', 'effectStrength'], tiers: [[8, 4, 1], [10, 4, 1], [12, 5, 1], [14, 5, 2], [16, 6, 2]], desc: 'Strike a target hex and all enemies in its blast; scales with Warding.', minLevel: 6
     },
+    firestorm: {
+        id: 'firestorm', name: 'Firestorm', cost: 4, mpCost: 2, target: SKILL_TARGET.RANGED_AOE, usage: SKILL_USAGE.ANYTIME,
+        weaponClass: 'direct', scales: ['baseDamage', 'range', 'effectStrength'], tiers: [[1, 4, 1], [2, 4, 2], [5, 4, 2], [7, 4, 3], [10, 4, 3]],
+        desc: 'Set a target hex and all enemies in its blast burning; scales with Might.', minLevel: 7
+    },
     dimensional_rend: {
         id: 'dimensional_rend', name: 'Dimensional Rend', cost: 0, target: SKILL_TARGET.MELEE, usage: SKILL_USAGE.ANYTIME,
         weaponClass: 'melee', scales: ['effectStrength'], tiers: [[5], [8], [10], [12], [15]],
