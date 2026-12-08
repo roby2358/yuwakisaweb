@@ -12,6 +12,7 @@
 // ---- Display constants ----
 const COUNTER_SIZE = 28;
 const PLAYER_COLOR = '#daa520';
+const CHAOS_DOT_COLOR = '#d580ff';   // a chaos unit's dot on the world map while the "Reveals chaos" affix is worn
 const PRIZE_GLYPH = '✨'; // ✨
 const TERRAIN_COLORS = {
     [TERRAIN.WATER]: '#2a6faa',
@@ -440,10 +441,12 @@ class GameView {
 
         // Draw enemies on visible hexes
         const enemySize = Math.max(2, miniSize * 0.5);
+        const revealsChaos = !!this.state.player.equipped('reveal_maw');
         for (const enemy of this.state.em.enemies) {
             if (!this.state.world.visible.has(hexKey(enemy.q, enemy.r))) continue;
             const { x: ex, y: ey } = mini(enemy.q, enemy.r);
-            this.ctx.fillStyle = this.enemyColor(enemy.type);
+            const brightChaos = revealsChaos && this.state.em.getDef(enemy.type).chaosSpawned;
+            this.ctx.fillStyle = brightChaos ? CHAOS_DOT_COLOR : this.enemyColor(enemy.type);
             this.ctx.beginPath();
             this.ctx.arc(ex, ey, enemySize, 0, Math.PI * 2);
             this.ctx.fill();
