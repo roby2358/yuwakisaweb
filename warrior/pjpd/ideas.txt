@@ -299,6 +299,13 @@ Closing a dialog always hands the phase back to the player.
 
 closeDialog() in index.js sets the phase to 'player' whatever it was. A dialog opened during the enemy phase (a level-up from a counter kill, the Unraveler dialogs) therefore returns control early, and since quest notices open whenever it is the player phase with no dialog up, a reward or lapse dialog could now open in the middle of the enemy phase. Open: whether showDialog should remember the phase it interrupted and restore it, whether enemy-phase dialogs should be deferred to the next player phase like quest notices are, and whether the enemy loop already tolerates the early hand-back.
 ----
+Score:   50
+ID: movedattack-kbbp
+Created: 2026-12-09T07:29:39Z
+Updated: 2026-12-09T07:29:39Z
+
+A new weapon affix that adds +1, +2 or +3 attack damage per MP of movement spent this turn, the attack twin of Momentum (which adds +1/+2/+3 defense per MP moved). Reads Player.hexesMovedThisTurn, which already counts MP spent on moves (not teleports). Name and verbings/archetypes to be chosen later. Open: melee only or ranged too, which pool it joins, how it sits beside Charge (flat bonus if moved at all) and Wall of Steel (bonus if not moved), and whether adding it needs a SAVE_VERSION bump.
+----
 Score:   40
 ID: text-static-7wcz
 Created: 2026-11-26T18:08:41Z
