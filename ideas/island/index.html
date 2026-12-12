@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+ <title>Sunwake · Island Craft</title>
+ <link rel="stylesheet" href="style.css">
+</head>
+<body>
+ <canvas aria-label="Sunwake island"></canvas>
+ <div id="shade"></div>
+ <div id="clock" class="glass"><span id="sun"></span><strong id="day"></strong><span id="hour"></span></div>
+ <button id="quest" class="glass" aria-label="Open island journal"></button>
+ <div id="compass"><div id="scale"></div></div>
+ <nav></nav>
+ <div id="controls">
+  <span><kbd>WASD</kbd> Move</span>
+  <span><svg width="17" height="22" viewBox="0 0 17 22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1.5" y="1" width="14" height="20" rx="7"/><path d="M8.5 5v4"/></svg> Drag to look</span>
+  <span><kbd>E</kbd> Interact</span>
+ </div>
+ <div id="joystick"><b></b></div>
+ <div id="hotbar"></div>
+ <div id="actions"></div>
+ <button id="interact" class="glass" hidden></button>
+ <div id="toast" role="status"></div>
+ <div id="boost"></div>
+ <dialog><header><h2></h2><button id="close" aria-label="Close"></button></header><main></main></dialog>
+ <script src="three.min.js"></script>
+ <script src="core.js"></script>
+ <script src="art.js"></script>
+ <script src="island.js"></script>
+ <script src="scene.js"></script>
+ <script src="ui.js"></script>
+ <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const {pathToFileURL}=require('node:url')
+;(async()=>{
+ const browser=await chromium.launch({args:['--no-sandbox','--enable-unsafe-swiftshader']})
+ try{
+  const page=await browser.newPage({viewport:{width:1366,height:768}})
+  const errors=[]
+  page.on('pageerror',e=>{console.error(e);errors.push(e)})
+  page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())})
+  await page.goto(pathToFileURL(require('path').resolve('index.html')).href)
+  await page.waitForSelector('#hotbar button',{timeout:10000})
+  await page.screenshot({path:'/tmp/opencode/island.png'})
+  await page.keyboard.press('e')
+  for(const key of ['b','c','m','j']){
+   await page.keyboard.press(key)
+   await page.waitForSelector('dialog[open]')
+   if(key==='b')assert.equal(await page.locator('article').nth(1).locator('strong').textContent(),'2')
+   if(key==='c')await page.screenshot({path:'/tmp/opencode/crafting.png'})
+   await page.keyboard.press('Escape')
+  }
+  await page.reload()
+  await page.waitForSelector('#quest .task')
+  assert.match(await page.innerText('#quest'),/2 \/ 3/)
+  await page.setViewportSize({width:390,height:844})
+  await page.screenshot({path:'/tmp/opencode/phone.png'})
+  await page.click('[aria-label="Settings"]')
+  await page.click('#home')
+  // Supply an exact recipe so the browser test covers purchasing, saving and reloading.
+  await page.evaluate(()=>Object.assign(s.bag,plan(s,'bench').cost))
+  await page.click('[data-page="Crafting"]')
+  await page.click('[data-plan=bench]')
+  assert.equal(await page.textContent('[data-plan=bench]'),'Complete')
+  await page.reload()
+  await page.waitForSelector('#quest .task')
+  assert.equal(await page.evaluate(()=>s.made.bench),1)
+  await page.evaluate(()=>{
+   Object.assign(s.bag,plan(s,'garden').cost)
+   s.time=DAY*.58
+  })
+  await page.keyboard.press('c')
+  await page.click('[data-plan=garden]')
+  await page.keyboard.press('b')
+  await page.click('[data-track=crystal]')
+  await page.waitForFunction(()=>pip.bird.visible&&s.track==='crystal')
+  await page.setViewportSize({width:1280,height:720})
+  await page.screenshot({path:'/tmp/opencode/night.png'})
+  assert.deepEqual(errors,[])
+ }finally{await browser.close()}
+})()
