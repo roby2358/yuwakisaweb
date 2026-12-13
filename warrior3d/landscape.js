@@ -7,6 +7,8 @@ const Landscape = (() => {
     const height=hex=>heights[hex.terrain];
     const grassChance=.125;
     const rockChance=.10;
+    const prizeColor=hex=>new THREE.Color(hex).multiplyScalar(1.55);
+    const starGold=prizeColor('#ffdf52'), skillBlue=prizeColor('#76f6ff'), coinGold=prizeColor('#ffd23e');
     const villageHouse = {walls:'#f5cc92',roof:'#bc4123'};
     const wiseManHut = {walls:'#ae753e',roof:'#603719'};
     function hut(k,{walls,roof}) {
@@ -111,11 +113,11 @@ const Landscape = (() => {
         }
         if(!occupied) {
             if(prizeAngle!==null) k.at(0,.96,0,1,prizeAngle,()=>
-                k.part('prizeStar',prizeStar,'#ffbd15',0,0,0,.52,.88,.45,0));
-            else if(hex.skillGem) k.rock('#22edff',0,.55,0,.31,.54,.31);
+                k.part('prizeStar',prizeStar,starGold,0,0,0,.52,.88,.45,0));
+            else if(hex.skillGem) k.rock(skillBlue,0,.55,0,.31,.54,.31);
             else if(poi) landmark(k,poi);
             else if(hex.goldDeposit && !hex.crop) {
-                for(let i=0;i<4;i++) k.pillar('#ffbc20',0,.07+.13*i,0,.36,.36,.116,10);
+                for(let i=0;i<4;i++) k.pillar(coinGold,0,.07+.13*i,0,.36,.36,.116,10);
             } else if(!hex.crop) scatter(k,t,s);
             if(hex.crop) {
                 const x=poi?-.52:0;
