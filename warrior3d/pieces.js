@@ -62,23 +62,23 @@ class PieceLayer {
         if(!this.images.has(key)) this.images.set(key,this.studio.capture(build()));
         return this.images.get(key);
     }
-    knight() {
-        return this.image('hero',()=>{
+    knight(angle=this.angle-.73) {
+        return this.image('hero:'+angle,()=>{
             const kit=new Models.Kit();
             Models.knight(kit);
             const mesh=kit.mesh();
             mesh.scale.setScalar(.62);
-            mesh.rotation.y=this.angle-.73;
+            mesh.rotation.y=angle;
             return mesh;
         });
     }
-    beast(color,def) {
-        const key=[color,def.behavior,def.chaosSpawned,enemyIsRanged(def)].join(':');
+    beast(color,def,angle=this.angle) {
+        const key=[color,def.behavior,def.chaosSpawned,enemyIsRanged(def),angle].join(':');
         return this.image(key,()=>{
             const kit=new Models.Kit();
             Models.beast(kit,color,def);
             const mesh=kit.mesh();
-            mesh.rotation.y=this.angle;
+            mesh.rotation.y=angle;
             return mesh;
         });
     }
@@ -109,12 +109,13 @@ class PieceLayer {
             ctx.setTransform(ratio,0,0,ratio,0,0);
             ctx.imageSmoothingQuality='low';
         } else if(this.scale===scale && previous.length===items.length && items.every((p,i)=>
-            p.image===previous[i].image && p.x===previous[i].x && p.y===previous[i].y)) return;
+            p.image===previous[i].image && p.size===previous[i].size && p.x===previous[i].x && p.y===previous[i].y)) return;
         this.previous=items;
         this.scale=scale;
         ctx.clearRect(0,0,innerWidth,innerHeight);
-        for(const {image,x,y} of items.slice().sort((a,b)=>a.y-b.y)) {
-            ctx.drawImage(image,x-1.5*scale,y-2*scale,3*scale,3*scale);
+        for(const {image,x,y,size=1} of items.slice().sort((a,b)=>a.y-b.y)) {
+            const s=scale*size;
+            ctx.drawImage(image,x-1.5*s,y-2*s,3*s,3*s);
         }
     }
 }

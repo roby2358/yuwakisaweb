@@ -164,7 +164,8 @@ async function run() {
                 const {q,r}=parseHexKey(key);
                 if(state.world.hexes.get(key).poi) continue;
                 const {x,y}=view.hexToScreen(q,r);
-                return {q,r,x,y,hit:view.screenToHex(x,y)};
+                const [dx,dz]=Models.point(q-state.player.q,r-state.player.r);
+                return {q,r,x,y,angle:Math.atan2(dx,dz),hit:view.screenToHex(x,y)};
             }
         });
         assert.deepEqual(move.hit,{q:move.q,r:move.r});
@@ -178,6 +179,8 @@ async function run() {
             const hero=view.pieces.previous.at(-1);
             return !view.fx.sliding && hero.x===x && hero.y===y;
         });
+        assert.ok(await page.evaluate(angle=>
+            view.pieces.previous.at(-1).image===view.pieces.knight(angle),move.angle));
         await page.keyboard.press('m');
         await shot('overview');
         await page.keyboard.press('Escape');

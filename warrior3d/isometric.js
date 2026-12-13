@@ -2,6 +2,10 @@
 
 class IsometricView extends GameView {
     static healthBarOffset = .52;
+    // Map the base Might range from Drudge to top-tier wildlife, capping bonuses.
+    static enemyScale(might) {
+        return .5+.75*Math.max(0,Math.min(1,(might-2)/(30-2)));
+    }
     constructor(context,canvas) {
         super(context,canvas);
         this.realm = new Realm(document.querySelector('#realm'));
@@ -17,6 +21,7 @@ class IsometricView extends GameView {
         this.lastCamera = null;
         this.cursor=document.querySelector('#hex-cursor');
         this.units = new Map();
+        this.facings = new WeakMap();
         canvas.addEventListener('wheel',e=>{
             e.preventDefault();
             if(this.showingWorldMap) return;
@@ -132,9 +137,10 @@ class IsometricView extends GameView {
     }
     screenToHex(sx,sy) {
         // The upper half of a standing miniature can extend past its tile.
-        for(const enemy of this.units.keys()) {
+        for(const [enemy,{size}] of this.units) {
+            const scale=this.scale*size;
             const p=this.hexToScreen(enemy.q,enemy.r);
-            if(Math.abs(sx-p.x)<this.scale*.42 && sy<p.y && sy>p.y-this.scale*.93) {
+            if(Math.abs(sx-p.x)<scale*.42 && sy<p.y && sy>p.y-scale*.93) {
                 return {q:enemy.q,r:enemy.r};
             }
         }
@@ -173,7 +179,7 @@ class IsometricView extends GameView {
         this.cursor.textContent=[hint,stats].filter(Boolean).join(' · ');
         const pad=enemy ? Math.min(140,innerWidth/2) : 36;
         this.cursor.style.left=`${Math.max(pad,Math.min(innerWidth-pad,x))}px`;
-        let top=enemy ? y-this.scale*1.11-20 : y-this.scale*.78;
+        let top=enemy ? y-this.scale*(this.units.get(enemy)?.size ?? 1)*1.11-20 : y-this.scale*.78;
         if(enemy) {
             // Keep the warrior's bar readable when inspecting an adjacent foe.
             const {player}=this.state;
@@ -264,12 +270,25 @@ class IsometricView extends GameView {
             if(revealed.has(key)) yield key;
         }
     }
-    showUnit(unit,image,items) {
+    facing(unit) {
+        const {q,r}=unit;
+        const last=this.facings.get(unit);
+        if(last && last.q===q && last.r===r) return last.angle;
+        let angle;
+        if(last) {
+            // Both models face +Z. Use logical hexes even during an unfinished slide.
+            const [dx,dz]=Models.point(q-last.q,r-last.r);
+            angle=Math.atan2(dx,dz);
+        }
+        this.facings.set(unit,{q,r,angle});
+        return angle;
+    }
+    showUnit(unit,image,items,size=1) {
         const [tx,tz]=Models.point(unit.q,unit.r);
         const p=this.fx.tokenPos(unit,{x:tx,y:tz},SLIDE_MAX_JUMP/HEX_SIZE);
         const h=this.elevation(hexKey(unit.q,unit.r));
         const pos=this.project(p.x,p.y,h);
-        items.push({...pos,image});
+        items.push({...pos,image,size});
         this.floatGain(unit,'hp');
         return pos;
     }
@@ -285,13 +304,14 @@ class IsometricView extends GameView {
         const items=this.scenery.map(({q,r,image})=>({...this.hexToScreen(q,r),image}));
         for(const enemy of enemies) {
             const def=em.getDef(enemy.type);
-            const {x,y}=this.showUnit(enemy,this.units.get(enemy),items);
+            const {image,size}=this.units.get(enemy);
+            const {x,y}=this.showUnit(enemy,image,items,size);
             const hp=enemy.hp/this.engine.enemyEffectiveMaxHp(enemy);
             this.healthBar({x,y},hp,'#ff6357');
-            if(enemyIsRanged(def)) this.drawRangedMarker(x,y-this.scale*.63);
-            if(enemy.stunnedNextTurn) this.drawStunOverlay(x,y-this.scale*.45);
+            if(enemyIsRanged(def)) this.drawRangedMarker(x,y-this.scale*size*.63);
+            if(enemy.stunnedNextTurn) this.drawStunOverlay(x,y-this.scale*size*.45);
         }
-        const heroPos=this.showUnit(player,this.pieces.knight(),items);
+        const heroPos=this.showUnit(player,this.pieces.knight(this.facing(player)),items);
         this.pieces.paint(items,this.scale);
         this.floatGain(player,'aether');
         const border=player.warpShieldTurns>0?'#975bff':player.reflectTurns>0?'#ff994b':'#fff28f';
@@ -307,13 +327,17 @@ class IsometricView extends GameView {
     prepareEnemies({left,top,right,bottom}) {
         const {world,em}=this.state;
         const enemies=em.enemies.filter(e=>{
+            this.facing(e);
             if(!world.visible.has(hexKey(e.q,e.r))) return false;
             const {x,y}=this.hexToScreen(e.q,e.r);
             return x>=left && y>=top && x<=right && y<=bottom;
         });
         this.units.clear();
         for(const enemy of enemies) {
-            this.units.set(enemy,this.pieces.beast(this.enemyColor(enemy.type),em.getDef(enemy.type)));
+            const def=em.getDef(enemy.type);
+            const image=this.pieces.beast(this.enemyColor(enemy.type),def,this.facings.get(enemy).angle);
+            const size=IsometricView.enemyScale(this.engine.enemyMeleeAttack(enemy,def));
+            this.units.set(enemy,{image,size});
         }
         return enemies;
     }
