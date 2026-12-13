@@ -5,7 +5,8 @@ const Landscape = (() => {
     const heights=[-.18,.08,.39,.44,.14,.14,.08,.14,.39,.02,.32,.09,.11,.08,.39,.14,.14,.12,.1,.1];
     const colors=['#259ec7','#82b84b','#caa146','#837e89','#388345','#99837a','#9bc748','#4e9945','#edbb4b'];
     const height=hex=>heights[hex.terrain];
-    const grassChance=.25;
+    const grassChance=.125;
+    const rockChance=.10;
     const villageHouse = {walls:'#f5cc92',roof:'#bc4123'};
     const wiseManHut = {walls:'#ae753e',roof:'#603719'};
     function hut(k,{walls,roof}) {
@@ -63,10 +64,13 @@ const Landscape = (() => {
             }
             return;
         }
+        const rocky=[TERRAIN.HILLS,TERRAIN.SPECIAL_HILLS,TERRAIN.DISTRESSED_HILLS,
+            TERRAIN.QUARRY,TERRAIN.DISTRESSED_QUARRY].includes(t);
         for(let i=0;i<5;i++) {
+            if(rocky && noise(s+i+.5)>=rockChance) continue;
             const x=.61*Math.sin(i*2.4+s),z=.61*Math.cos(i*2.4+s);
             if(t===0) k.box('#6bdbf2',x,.01,z,.18+noise(i+s)*.28,.016,.038,0);
-            else if([2,5,8,14,16].includes(t)) k.rock('#9b8168',x,.04,z,.2,.08+.23*noise(i+s),.18);
+            else if(rocky) k.rock('#9b8168',x,.04,z,.2,.08+.23*noise(i+s),.18);
             else if(isChaosTerrain(t)) k.pillar('#b6568c',x,.16,z,0,.13,.6,5);
             else if(noise(s+i)>1-grassChance) {
                 k.pillar('#578832',x,.08,z,0,.066,.17,4);
@@ -85,7 +89,18 @@ const Landscape = (() => {
         mesh.castShadow=false;
         return mesh;
     }
-    function build(hex,visible,occupied,poi) {
+    // Upright sparkle with a faceted front facing local +Z.
+    function prizeStar() {
+        const rim=[[1,0],[.22,.22],[0,1],[-.22,.22],[-1,0],[-.22,-.22],[0,-1],[.22,-.22]];
+        const vertices=[];
+        for(let i=0;i<rim.length;i++) {
+            const [x,y]=rim[i], [u,v]=rim[(i+1)%rim.length];
+            vertices.push(0,0,.25, x,y,0, u,v,0);
+            vertices.push(0,0,-.2, u,v,0, x,y,0);
+        }
+        return new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    }
+    function build(hex,visible,occupied,poi,prizeAngle) {
         const k = new Kit(), t=hex.terrain, s=hex.q+hex.r*103;
         k.shade = (visible ? 1 : .31)*(.83+noise(s)*.26);
         k.pillar('#40394b',0,-.85,0,.993,.99,1.42,6);
@@ -95,9 +110,10 @@ const Landscape = (() => {
             k.at(-.48,0,-.33,.56,-.12,()=>landmark(k,poi));
         }
         if(!occupied) {
-            if(GameView.specialPrizeHex(hex) || hex.skillGem) {
-                k.rock(hex.skillGem && !GameView.specialPrizeHex(hex)?'#22edff':'#fff767',0,.55,0,.31,.54,.31);
-            } else if(poi) landmark(k,poi);
+            if(prizeAngle!==null) k.at(0,.96,0,1,prizeAngle,()=>
+                k.part('prizeStar',prizeStar,'#ffbd15',0,0,0,.52,.88,.45,0));
+            else if(hex.skillGem) k.rock('#22edff',0,.55,0,.31,.54,.31);
+            else if(poi) landmark(k,poi);
             else if(hex.goldDeposit && !hex.crop) {
                 for(let i=0;i<4;i++) k.pillar('#ffbc20',0,.07+.13*i,0,.36,.36,.116,10);
             } else if(!hex.crop) scatter(k,t,s);

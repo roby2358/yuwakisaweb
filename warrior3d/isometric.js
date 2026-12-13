@@ -201,14 +201,15 @@ class IsometricView extends GameView {
             active.add(key);
             const visible=world.visible.has(key), taken=occupied.has(key);
             const poi=hex.poi ? world.poiAt(q,r) : null;
-            const stamp=[hex.terrain,visible,taken,hex.poi,poi?.closed,poi?.ruinState,hex.goldDeposit,hex.crop,hex.skillGem,!!hex.magicItem].join(':');
+            const prizeAngle=!taken && GameView.specialPrizeHex(hex) ? this.angle : null;
+            const stamp=[hex.terrain,visible,taken,hex.poi,poi?.closed,poi?.ruinState,hex.goldDeposit,hex.crop,hex.skillGem,!!hex.magicItem,prizeAngle].join(':');
             const old=this.tiles.get(key);
             if(old?.stamp===stamp) {
                 this.updateOutline(key,old);
                 continue;
             }
             if(old) this.removeTile(key);
-            const mesh=Landscape.build(hex,visible,taken,poi);
+            const mesh=Landscape.build(hex,visible,taken,poi,prizeAngle);
             const [tx,tz]=Models.point(q,r);
             mesh.position.set(tx,Landscape.height(hex),tz);
             const tile={stamp,mesh,outline:null};
