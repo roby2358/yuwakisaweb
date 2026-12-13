@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<!--
+MIT License
+
+Copyright (c) 2026 Rob Young
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Warrior — The Shattered Realm</title>
+    <link rel="stylesheet" href="index.css">
+    <link rel="stylesheet" href="realm.css">
+</head>
+<body>
+    <canvas id="sky"></canvas>
+    <canvas id="realm"></canvas>
+    <canvas id="game"></canvas>
+    <div id="camera-tools">
+        <button id="left-view" title="Rotate left" aria-label="Rotate left">↶</button>
+        <button id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+        <button id="focus" title="Center warrior (Home)" aria-label="Center warrior"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg></button>
+        <button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+        <button id="right-view" title="Rotate right" aria-label="Rotate right">↷</button>
+    </div>
+    <div id="hex-cursor" hidden></div>
+
+    <!-- Top HUD -->
+    <div id="hud">
+        <div class="hud-group hud-vitals">
+            <span class="bar-wrap"><span class="bar-label">HP</span><span class="bar"><span id="hp-fill" class="bar-fill hp-fill"></span><span id="hp-text" class="bar-text">80/80</span></span></span>
+            <span class="bar-wrap"><span class="bar-label">AE</span><span class="bar"><span id="ae-fill" class="bar-fill ae-fill"></span><span id="ae-text" class="bar-text">9/9</span></span></span>
+            <span class="bar-wrap"><span class="bar-label">MP</span><span id="mp-info" class="pips"></span></span>
+        </div>
+        <div class="hud-group hud-growth">
+            <span id="level-info">Lv 1</span>
+            <span class="bar bar-thin"><span id="xp-fill" class="bar-fill xp-fill"></span></span>
+            <span id="xp-text">0/50</span>
+        </div>
+        <div class="hud-group hud-meta">
+            <span id="turn-info">Turn 1</span>
+            <span id="gold-info">0g</span>
+        </div>
+        <button id="end-turn">End Turn</button>
+        <button id="btn-char" class="panel-btn" title="Character (C)">C</button>
+        <button id="btn-skills" class="panel-btn" title="Skills (S)">S</button>
+        <button id="btn-inv" class="panel-btn" title="Inventory (I)">I</button>
+        <button id="btn-quest" class="panel-btn" title="Quest journal (J)">J</button>
+        <button id="btn-map" class="panel-btn" title="World map (M)">M</button>
+        <button id="new-game">New</button>
+        <button id="btn-collapse" class="panel-btn" title="Collapse / expand side panel">☰</button>
+    </div>
+
+    <!-- Bottom context bar -->
+    <div id="context-bar">
+        <span id="ctx-terrain">Plains</span>
+        <span id="ctx-entity"></span>
+    </div>
+
+    <!-- Skill bar -->
+    <div id="skill-bar">
+        <div class="skill-slot" id="ranged-slot"><span class="skill-key">R</span><span class="skill-icon"></span><span class="skill-name">Ranged</span><span class="skill-cost"></span></div>
+        <div class="skill-slot" data-slot="0"><span class="skill-key">1</span><span class="skill-icon"></span><span class="skill-name">-</span><span class="skill-cost"></span></div>
+        <div class="skill-slot" data-slot="1"><span class="skill-key">2</span><span class="skill-icon"></span><span class="skill-name">-</span><span class="skill-cost"></span></div>
+        <div class="skill-slot" data-slot="2"><span class="skill-key">3</span><span class="skill-icon"></span><span class="skill-name">-</span><span class="skill-cost"></span></div>
+        <div class="skill-slot" data-slot="3"><span class="skill-key">4</span><span class="skill-icon"></span><span class="skill-name">-</span><span class="skill-cost"></span></div>
+        <div class="skill-slot" data-slot="4"><span class="skill-key">5</span><span class="skill-icon"></span><span class="skill-name">-</span><span class="skill-cost"></span></div>
+    </div>
+
+    <!-- Character panel -->
+    <div id="char-panel" class="side-panel hidden">
+        <h3>Character</h3>
+        <div id="char-stats"></div>
+        <div id="char-derived"></div>
+        <div id="char-equipment"></div>
+        <div id="char-metrics"></div>
+    </div>
+
+    <!-- Skills panel -->
+    <div id="skills-panel" class="side-panel hidden">
+        <h3>Skills</h3>
+        <div id="skills-list"></div>
+    </div>
+
+    <!-- Inventory panel -->
+    <div id="inv-panel" class="side-panel hidden">
+        <h3>Inventory</h3>
+        <div id="inv-gold"></div>
+        <div id="inv-list"></div>
+    </div>
+
+    <!-- Quest journal panel -->
+    <div id="quest-panel" class="side-panel hidden">
+        <h3>Quest Journal</h3>
+        <div id="quest-active"></div>
+        <div id="quest-renown" class="quest-renown"></div>
+    </div>
+
+    <!-- Dialog overlay (haven, camp, shop, level-up, skill choice) -->
+    <div id="dialog-overlay" class="hidden">
+        <div id="dialog-box">
+            <div id="dialog-title"></div>
+            <div id="dialog-body"></div>
+            <div id="dialog-buttons"></div>
+        </div>
+    </div>
+
+    <!-- Game over / victory overlay -->
+    <div id="endgame-overlay" class="hidden">
+        <div id="endgame-box">
+            <div id="endgame-title"></div>
+            <div id="endgame-body"></div>
+            <button id="endgame-newgame">New Game</button>
+        </div>
+    </div>
+
+    <!-- Intro overlay -->
+    <div id="intro-overlay">
+        <div class="frame"></div>
+        <div class="corners">
+            <button id="audio" title="Mute sound" aria-label="Mute sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="slash" d="m16 9 6 6m0-6-6 6"/></svg></button>
+            <button id="full" title="Toggle fullscreen" aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+        </div>
+        <div id="intro-box">
+            <svg class="crest" viewBox="0 0 240 118" aria-hidden="true">
+                <defs>
+                    <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#fff5bb"/><stop offset=".52" stop-color="#f3bd5c"/><stop offset="1" stop-color="#b9762f"/></linearGradient>
+                    <g id="wing" fill="url(#metal)">
+                        <path d="M101 47 54 37 24 21 36 39 64 51 29 43 42 55 72 62 43 60 54 70 83 71 62 76 74 82 100 76Z"/>
+                        <path d="m82 41-7-21 14 9 24 35-5 5zM94 82l-20 20-4-4 20-20zM68 66l5-3 27 27-3 6z"/>
+                    </g>
+                </defs>
+                <use href="#wing"/><use href="#wing" transform="translate(240 0) scale(-1 1)"/>
+                <path fill="#101e31" stroke="url(#metal)" stroke-width="4" d="M120 23q15 12 38 12l-5 40q-8 18-33 32-25-14-33-32l-5-40q23 0 38-12Z"/>
+                <path fill="#98332c" stroke="#eead50" stroke-width="1.4" d="M120 31q13 10 30 10l-4 31q-7 16-26 27-19-11-26-27l-4-31q17 0 30-10Z"/>
+                <path fill="#581f2a" d="M120 32q13 10 29 10l-4 30q-7 15-25 26Z"/>
+                <path fill="url(#metal)" d="m120 39 6 17 14 7-14 5-6 21-6-21-14-5 14-7zM120 0l4 9 9 4-9 3-4 9-4-9-9-3 9-4Z"/>
+            </svg>
+            <h1 id="intro-title">Warrior</h1>
+            <p class="subtitle">The Shattered Realm</p>
+            <div id="intro-buttons">
+                <button id="intro-new"><svg viewBox="0 0 24 24"><path d="M3 3l4 1 12 13-2 2L4 7zM14 20l6-6m-2 4 4 4M14 8l4-4 4-1-1 4-4 4M10 15l-5 5m-2 2 2-2m-2-6 7 7"/></svg>New Game</button>
+                <button id="intro-continue" disabled>Continue</button>
+                <button id="guide"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>How to Play</button>
+            </div>
+            <div class="flourish">◆</div>
+        </div>
+        <div id="rotate"><svg viewBox="0 0 24 24"><path d="M6 9c-9 3-4 9 6 9 11 0 15-7 3-9M8 14l4 4-4 4M12 3v8"/></svg>Drag to rotate</div>
+    </div>
+    <dialog id="manual">
+        <h2>How to Play</h2>
+        <p>Use Restore to mend shattered land and seal breaches. Close the Maw, then seek the scroll it leaves behind to return home.</p>
+        <p><b>Move &amp; fight</b> · Your knight starts selected. Click an outlined hex to travel, or a marked foe to strike. Click the knight to select again. Movement points refresh each turn.</p>
+        <p><b>Explore</b> · Collect scrolls, train at havens and take quests in villages. Press Space to interact with your hex or end your turn. Turns save automatically.</p>
+        <p><b>Camera</b> · Drag to pan, scroll to zoom, Home to center. Press M for the world map, C for character, I for inventory, S for skills and J for quests.</p>
+        <form method="dialog"><button>Close</button></form>
+    </dialog>
+
+    <!-- Combat log -->
+    <div id="combat-log"></div>
+    <button id="log-pin-btn" title="Pin combat log (keep entries visible)">PIN</button>
+
+    <!-- Plain script includes (shared globals), not ES modules, so the page runs
+         when opened straight from disk. Order = dependency order. -->
+    <script src="rando.js"></script>
+    <script src="colortheory.js"></script>
+    <script src="config.js"></script>
+    <script src="skills.js"></script>
+    <script src="magic_items.js"></script>
+    <script src="hex.js"></script>
+    <script src="player.js"></script>
+    <script src="world.js"></script>
+    <script src="world_builder.js"></script>
+    <script src="enemies.js"></script>
+    <script src="text.js"></script>
+    <script src="actions.js"></script>
+    <script src="enemy_ai.js"></script>
+    <script src="quests.js"></script>
+    <script src="quest_views.js"></script>
+    <script src="hud.js"></script>
+    <script src="panels.js"></script>
+    <script src="fx.js"></script>
+    <script src="game_view.js"></script>
+    <script src="dialog.js"></script>
+    <script src="victory.js"></script>
+    <script src="game_state.js"></script>
+    <script src="game_engine.js"></script>
+    <script src="sound.js"></script>
+    <script src="sprite.js"></script>
+    <script src="persist.js"></script>
+    <script src="three.min.js"></script>
+    <script src="models.js"></script>
+    <script src="software.js"></script>
+    <script src="realm.js"></script>
+    <script src="landscape.js"></script>
+    <script src="isometric.js"></script>
+    <script src="index.js"></script>
+    <script src="menu.js"></script>
+</body>
+</html>

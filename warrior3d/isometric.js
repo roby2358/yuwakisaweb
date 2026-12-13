@@ -1,0 +1,374 @@
+'use strict';
+
+class IsometricView extends GameView {
+    static warriorBarOffset = .52;
+    constructor(context,canvas) {
+        super(context,canvas);
+        this.realm = new Realm(document.querySelector('#realm'));
+        this.scale = 34.5;
+        this.tilt = .83;
+        this.angle = Math.PI/9;
+        this.tiles = new Map();
+        this.outline = Landscape.outline();
+        this.sceneDirty = true;
+        this.cameraFrame = 0;
+        this.lastCamera = null;
+        this.cursor=document.querySelector('#hex-cursor');
+        this.units = new Map();
+        const knight = new Models.Kit();
+        Models.knight(knight);
+        this.hero = knight.mesh();
+        this.hero.scale.setScalar(.62);
+        this.hero.rotation.y = -.38;
+        canvas.addEventListener('wheel',e=>{
+            e.preventDefault();
+            if(this.showingWorldMap) return;
+            this.zoom(Math.exp(-e.deltaY*.001),e.clientX,e.clientY);
+        },{passive:false});
+        window.addEventListener('keydown',e=>{
+            if(e.key==='Home' && this.state.player && !this.showingWorldMap) {
+                this.centerOn(this.state.player);
+                this.requestCameraFrame();
+            }
+        });
+        document.querySelector('#left-view').onclick=()=>this.rotate(-1);
+        document.querySelector('#right-view').onclick=()=>this.rotate(1);
+        document.querySelector('#zoom-out').onclick=()=>this.zoom(.8,innerWidth/2,innerHeight/2);
+        document.querySelector('#zoom-in').onclick=()=>this.zoom(1.25,innerWidth/2,innerHeight/2);
+        document.querySelector('#focus').onclick=()=>{
+            this.centerOn(this.state.player);
+            this.requestCameraFrame();
+        };
+    }
+    zoom(factor,x,y) {
+        const next=Math.max(23,Math.min(82,this.scale*factor));
+        this.panX=x+(this.panX-x)*next/this.scale;
+        this.panY=y+(this.panY-y)*next/this.scale;
+        this.scale=next;
+        this.requestCameraFrame();
+    }
+    rotate(direction) {
+        const center=this.ground(innerWidth/2,innerHeight/2);
+        this.angle+=direction*Math.PI/3;
+        const p=this.project(...center,0);
+        this.panX+=innerWidth/2-p.x;
+        this.panY+=innerHeight/2-p.y;
+        this.hero.rotation.y=this.angle-.73;
+        for(const mesh of this.units.values()) mesh.rotation.y=this.angle;
+        this.requestCameraFrame();
+    }
+    // Pointer and wheel events often arrive faster than the display can paint.
+    // A camera change only affects the board, never the open panels or HUD.
+    requestCameraFrame() {
+        if(this.cameraFrame || this.showingWorldMap) return;
+        this.cameraFrame=requestAnimationFrame(()=>{
+            this.cameraFrame=0;
+            if(!this.showingWorldMap) this.drawScene();
+        });
+    }
+    // An orthographic pan is a translation. Draw a little beyond the screen
+    // and let the compositor slide that frame until we need more terrain.
+    syncCamera() {
+        const margin=80;
+        const key=[this.scale,this.angle,innerWidth,innerHeight].join(':');
+        const last=this.lastCamera;
+        if(!last || key!==last.key ||
+            Math.abs(this.panX-last.x)>margin || Math.abs(this.panY-last.y)>margin) {
+            this.lastCamera={key,x:this.panX,y:this.panY,margin};
+            this.realm.frame(this.scale,this.tilt,this.angle,...this.ground(innerWidth/2,innerHeight/2),24,margin);
+            this.sceneDirty=true;
+        }
+        const dx=this.panX-this.lastCamera.x, dy=this.panY-this.lastCamera.y;
+        this.realm.renderer.domElement.style.transform=`translate3d(${dx}px,${dy}px,0)`;
+    }
+    onScreen(q,r) {
+        const {x,y}=this.hexToScreen(q,r), pad=this.scale*2;
+        return x>=-pad && y>=-pad && x<=innerWidth+pad && y<=innerHeight+pad;
+    }
+    resize() {
+        if(!this.state.player) return;
+        this.panX+=(innerWidth-this.canvas.width)/2;
+        this.panY+=(innerHeight-this.canvas.height)/2;
+        this.fitCanvas();
+        this.render();
+    }
+    // Same basis as Realm.frame: the ground plane projects onto right and down.
+    project(x,z,h) {
+        const c=Math.cos(this.angle), s=Math.sin(this.angle);
+        return {
+            x:this.panX+this.scale*(c*x-s*z),
+            y:this.panY+this.scale*(Math.sin(this.tilt)*(s*x+c*z)-h*Math.cos(this.tilt))
+        };
+    }
+    ground(sx,sy) {
+        const a=(sx-this.panX)/this.scale, b=(sy-this.panY)/this.scale/Math.sin(this.tilt);
+        return [a*Math.cos(this.angle)+b*Math.sin(this.angle),b*Math.cos(this.angle)-a*Math.sin(this.angle)];
+    }
+    elevation(key) {
+        const world=this.state.world;
+        return world.revealed.has(key) ? Landscape.height(world.hexes.get(key)) : 0;
+    }
+    hexToScreen(q,r) {
+        return this.project(...Models.point(q,r),this.elevation(hexKey(q,r)));
+    }
+    centerOn(hex) {
+        const pos=this.hexToScreen(hex.q,hex.r);
+        this.panX+=this.canvas.width/2-pos.x;
+        this.panY+=this.canvas.height/2-pos.y;
+    }
+    screenToHex(sx,sy) {
+        // The upper half of a standing miniature can extend past its tile.
+        for(const enemy of this.units.keys()) {
+            const p=this.hexToScreen(enemy.q,enemy.r);
+            if(Math.abs(sx-p.x)<this.scale*.42 && sy<p.y && sy>p.y-this.scale*.93) {
+                return {q:enemy.q,r:enemy.r};
+            }
+        }
+        const [x,z]=this.ground(sx,sy);
+        const base=pixelToHex(x*HEX_SIZE,z*HEX_SIZE);
+        let best=base, altitude=-Infinity;
+        for(const hex of [base,...hexNeighbors(base.q,base.r)]) {
+            const h=this.elevation(hexKey(hex.q,hex.r));
+            if(h<=altitude) continue;
+            const d=h/Math.tan(this.tilt);
+            const picked=pixelToHex((x+d*Math.sin(this.angle))*HEX_SIZE,(z+d*Math.cos(this.angle))*HEX_SIZE);
+            if(picked.q===hex.q && picked.r===hex.r) {
+                best=hex;
+                altitude=h;
+            }
+        }
+        return best;
+    }
+    preview() {
+        const {hoveredHex:hex,reachable,selected,targeting,attackable}=this.vctx;
+        this.cursor.hidden=true;
+        this.canvas.style.cursor='grab';
+        if(!hex || this.showingWorldMap) return;
+        const key=hexKey(hex.q,hex.r);
+        const {x,y}=this.hexToScreen(hex.q,hex.r);
+        let hint='';
+        if(targeting?.validHexes.has(key)) hint='Target';
+        else if(!targeting) {
+            if(selected && attackable?.has(key)) hint='Attack';
+            else if(selected && reachable?.get(key)>0) hint=`${reachable.get(key)} MP`;
+            else if(!selected && hex.q===this.state.player.q && hex.r===this.state.player.r) hint='Select';
+        }
+        const {em}=this.state;
+        const enemy=this.hud.hoveredEnemy();
+        if(!hint && !enemy) return;
+        const stats=enemy ? this.hud.enemyStats(enemy,em.getDef(enemy.type)) : '';
+        this.cursor.textContent=[hint,stats].filter(Boolean).join(' · ');
+        const pad=enemy ? Math.min(140,innerWidth/2) : 36;
+        this.cursor.style.left=`${Math.max(pad,Math.min(innerWidth-pad,x))}px`;
+        let top=enemy ? y-this.scale*1.11-20 : y-this.scale*.78;
+        if(enemy) {
+            // Keep the warrior's bar readable when inspecting an adjacent foe.
+            const {player}=this.state;
+            const hero=this.hexToScreen(player.q,player.r);
+            const barY=hero.y+this.scale*IsometricView.warriorBarOffset;
+            if(Math.abs(hero.x-x)<pad+17 && Math.abs(top-barY)<20) top=barY+20;
+        }
+        this.cursor.style.top=`${top<75 ? y+this.scale*.95 : top}px`;
+        this.cursor.hidden=false;
+        if(hint) this.canvas.style.cursor='pointer';
+    }
+    ring(hex,color,width,fill) {
+        const {x,y}=this.hexToScreen(hex.q,hex.r), ctx=this.ctx;
+        ctx.beginPath();
+        for(let i=0;i<6;i++) {
+            const a=i*Math.PI/3+Math.PI/6+this.angle;
+            ctx.lineTo(x+Math.cos(a)*this.scale*.93,y+Math.sin(a)*this.scale*.93*Math.sin(this.tilt));
+        }
+        ctx.closePath();
+        ctx.fillStyle=fill;
+        ctx.fill();
+        ctx.strokeStyle=color;
+        ctx.lineWidth=width;
+        ctx.stroke();
+    }
+    showLand(occupied) {
+        const {world}=this.state;
+        const active=new Set();
+        const {margin,x:originX,y:originY}=this.lastCamera;
+        const pad=margin+2*this.scale;
+        const left=this.panX-originX-pad, top=this.panY-originY-pad;
+        const right=left+innerWidth+2*pad, bottom=top+innerHeight+2*pad;
+        for(const key of this.landKeys(left,top,right,bottom)) {
+            const hex=world.hexes.get(key);
+            if(!hex) continue;
+            const {q,r}=hex, {x,y}=this.hexToScreen(q,r);
+            if(x<left || y<top || x>right || y>bottom) continue;
+            active.add(key);
+            const visible=world.visible.has(key), taken=occupied.has(key);
+            const poi=hex.poi ? world.poiAt(q,r) : null;
+            const stamp=[hex.terrain,visible,taken,hex.poi,poi?.closed,poi?.ruinState,hex.goldDeposit,hex.crop,hex.skillGem,!!hex.magicItem].join(':');
+            const old=this.tiles.get(key);
+            if(old?.stamp===stamp) {
+                this.updateOutline(key,old);
+                continue;
+            }
+            if(old) this.removeTile(key);
+            const mesh=Landscape.build(hex,visible,taken,poi);
+            const [tx,tz]=Models.point(q,r);
+            mesh.position.set(tx,Landscape.height(hex),tz);
+            const tile={stamp,mesh,outline:null};
+            this.tiles.set(key,tile);
+            this.updateOutline(key,tile);
+            this.realm.stage.add(mesh);
+            this.sceneDirty=true;
+        }
+        for(const key of this.tiles.keys()) if(!active.has(key)) this.removeTile(key);
+    }
+    // Early on, scan the small revealed set. Later, bound the search by the
+    // viewport's four ground-plane corners, with room for tile elevation.
+    *landKeys(left,top,right,bottom) {
+        const {revealed}=this.state.world;
+        const corners=[[left,top],[left,bottom],[right,top],[right,bottom]].map(([sx,sy])=>{
+            const [x,z]=this.ground(sx,sy);
+            return pixelToHex(x*HEX_SIZE,z*HEX_SIZE);
+        });
+        const qs=corners.map(p=>p.q), rs=corners.map(p=>p.r);
+        const minQ=Math.min(...qs)-1, maxQ=Math.max(...qs)+1;
+        const minR=Math.min(...rs)-1, maxR=Math.max(...rs)+1;
+        if(revealed.size<(maxQ-minQ+1)*(maxR-minR+1)) {
+            yield* revealed;
+            return;
+        }
+        for(let q=minQ;q<=maxQ;q++) for(let r=minR;r<=maxR;r++) {
+            const key=hexKey(q,r);
+            if(revealed.has(key)) yield key;
+        }
+    }
+    updateOutline(key,tile) {
+        const {selected,targeting,reachable}=this.vctx;
+        const show=selected && !targeting && reachable?.get(key)>0;
+        if(show===!!tile.outline) return;
+        if(show) {
+            tile.outline=this.outline.clone();
+            tile.mesh.add(tile.outline);
+        } else {
+            tile.mesh.remove(tile.outline);
+            tile.outline=null;
+        }
+        this.sceneDirty=true;
+    }
+    removeTile(key) {
+        const {mesh}=this.tiles.get(key);
+        this.realm.stage.remove(mesh);
+        mesh.geometry.dispose();
+        this.tiles.delete(key);
+        this.sceneDirty=true;
+    }
+    showUnit(unit,mesh) {
+        const [tx,tz]=Models.point(unit.q,unit.r);
+        const p=this.fx.tokenPos(unit,{x:tx,y:tz},SLIDE_MAX_JUMP/HEX_SIZE);
+        const h=this.elevation(hexKey(unit.q,unit.r));
+        const pos=mesh.position;
+        if(!mesh.parent || pos.x!==p.x || pos.y!==h || pos.z!==p.y) {
+            pos.set(p.x,h,p.y);
+            if(!mesh.parent) this.realm.stage.add(mesh);
+            this.sceneDirty=true;
+        }
+        this.floatGain(unit,'hp');
+        return this.project(p.x,p.y,h);
+    }
+    healthBar(pos,ratio,offsetY,color) {
+        const x=Math.round(pos.x)-15, y=Math.round(pos.y+this.scale*offsetY);
+        this.ctx.fillStyle='#111827';
+        this.ctx.fillRect(x-2,y-2,34,8);
+        this.ctx.fillStyle=color;
+        this.ctx.fillRect(x,y,30*Math.max(0,Math.min(1,ratio)),4);
+    }
+    showArmy(enemies) {
+        const {player,em}=this.state;
+        for(const enemy of enemies) {
+            const def=em.getDef(enemy.type);
+            const mesh=this.units.get(enemy);
+            const {x,y}=this.showUnit(enemy,mesh);
+            const hp=enemy.hp/this.engine.enemyEffectiveMaxHp(enemy);
+            this.healthBar({x,y},hp,-1.11,'#ff6357');
+            if(enemyIsRanged(def)) this.drawRangedMarker(x,y-this.scale*.63);
+            if(enemy.stunnedNextTurn) this.drawStunOverlay(x,y-this.scale*.45);
+        }
+        const heroPos=this.showUnit(player,this.hero);
+        this.floatGain(player,'aether');
+        const border=player.warpShieldTurns>0?'#975bff':player.reflectTurns>0?'#ff994b':'#fff28f';
+        const {x,y}=this.hexToScreen(player.q,player.r);
+        this.ctx.save();
+        this.ctx.beginPath();
+        this.ctx.rect(x-this.scale,y,this.scale*2,this.scale);
+        this.ctx.clip();
+        this.ring(player,border,this.vctx.selected?3:1.5,'transparent');
+        this.ctx.restore();
+        this.healthBar(heroPos,player.hp/player.maxHP(),IsometricView.warriorBarOffset,'#57ef78');
+    }
+    prepareEnemies() {
+        const {world,em}=this.state;
+        const enemies=em.enemies.filter(e=>world.visible.has(hexKey(e.q,e.r)) && this.onScreen(e.q,e.r));
+        const current=new Set(enemies);
+        for(const [enemy,mesh] of this.units) {
+            if(current.has(enemy)) continue;
+            this.realm.stage.remove(mesh);
+            mesh.geometry.dispose();
+            this.units.delete(enemy);
+            this.sceneDirty=true;
+        }
+        for(const enemy of enemies) {
+            if(this.units.has(enemy)) continue;
+            const kit=new Models.Kit();
+            Models.beast(kit,this.enemyColor(enemy.type),em.getDef(enemy.type));
+            const mesh=kit.mesh();
+            mesh.rotation.y=this.angle;
+            this.units.set(enemy,mesh);
+        }
+        return enemies;
+    }
+    marks() {
+        const v=this.vctx;
+        if(v.selected && !v.targeting) {
+            for(const key of v.attackable) this.ring(parseHexKey(key),'#ff7966',2,'#ff433e44');
+        }
+        if(v.targeting) for(const key of v.targeting.validHexes) this.ring(parseHexKey(key),'#9cecff',2,'#42dfff42');
+        if(v.threatOverlay) {
+            const max=Math.max(1,...v.threatOverlay.values());
+            for(const [key,t] of v.threatOverlay) this.ring(parseHexKey(key),'transparent',1,`hsla(${220-220*t/max},90%,54%,.55)`);
+            this.ctx.fillStyle='#fff';
+            this.ctx.font='bold 15px monospace';
+            this.ctx.textAlign='center';
+            this.ctx.fillText(say('hud_threat_map',{}),innerWidth/2,84);
+        }
+        const {quests,world}=this.state;
+        if(!quests.active) return;
+        const template=questTemplate(quests.active.questId);
+        for(const {q,r} of template.markHexes(quests.active)) {
+            const {x,y}=this.hexToScreen(q,r);
+            v.questViews.drawMarks(this.ctx,x,y,this.scale,this.scale*QuestViews.MARKER_HEXES);
+        }
+        for(const {q,r} of template.figureHexes(quests.active)) {
+            if(!world.revealed.has(hexKey(q,r))) continue;
+            const {x,y}=this.hexToScreen(q,r);
+            v.questViews.drawFigure(this.ctx,x,y,this.scale);
+        }
+    }
+    drawScene() {
+        if(!this.state.player) return;
+        this.ctx.clearRect(0,0,innerWidth,innerHeight);
+        if(this.showingWorldMap) return this.renderWorldMap();
+        this.fx.beginFrame(performance.now());
+        this.preview();
+        const enemies=this.prepareEnemies();
+        const occupied=new Set([...enemies,this.state.player].map(e=>hexKey(e.q,e.r)));
+        this.syncCamera();
+        this.showLand(occupied);
+        this.marks();
+        this.showArmy(enemies);
+        if(this.sceneDirty) {
+            this.realm.draw();
+            this.sceneDirty=false;
+        }
+        this.drawHitFlashes();
+        this.drawAttackIcons();
+        this.drawFloats();
+        this.kickAnim();
+    }
+}

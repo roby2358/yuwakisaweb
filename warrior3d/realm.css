@@ -1,0 +1,96 @@
+@font-face{font-family:Cinzel;src:url(cinzel.ttf)}
+:root{--gold:#efc373;--panel:#101c2aef;--well:#162639;--edge:#746049;--edge-soft:#374559;--dim:#b3bacc}
+body{background:radial-gradient(ellipse at 50% 45%,#23415a,#080e1d 79%)}
+canvas{position:absolute;inset:0;display:block}
+#sky{width:100%;height:100%;pointer-events:none}
+body:has(#intro-overlay:not(.hidden))>:is(#game,#hud,#context-bar,#skill-bar,#log-pin-btn,#combat-log){display:none}
+body:has(#intro-overlay.hidden) #sky{display:none}
+#realm{touch-action:none;cursor:grab}
+#realm:active{cursor:grabbing}
+#game{touch-action:none}
+#intro-overlay{background:none;pointer-events:none;color:var(--gold);user-select:none}
+#intro-overlay button{pointer-events:auto;cursor:pointer}
+.frame{position:absolute;inset:17px;border:1px solid #d49d4a40}
+@media(prefers-reduced-motion:no-preference){
+    #fireflies i{position:absolute;width:3px;height:3px;border-radius:50%;background:#ffe597;box-shadow:0 0 6px 2px #ffb029a6;animation:drift 8s ease-in-out infinite}
+    @keyframes drift{0%,100%{opacity:0}35%,60%{opacity:.86}100%{transform:translate(24px,-96px)}}
+    body:has(#intro-overlay:not(.hidden)) #realm:not(:active){animation:float-island 7s ease-in-out infinite}
+    @keyframes float-island{50%{transform:translateY(-6px)}}
+}
+.frame:before,.frame:after{content:"";position:absolute;inset:-1px;background:linear-gradient(90deg,#edbb68,transparent 65px) 0 0 / 100% 1px,linear-gradient(#edbb68,transparent 65px) 0 0 / 1px 100%,linear-gradient(270deg,#edbb68,transparent 65px) 100% 100% / 100% 1px,linear-gradient(0deg,#edbb68,transparent 65px) 100% 100% / 1px 100%;background-repeat:no-repeat}
+.frame:after{transform:scaleX(-1)}
+.corners{position:absolute;right:36px;top:35px;display:flex;gap:12px}
+.corners button{color:#ffda92;background:#091422a8;display:grid;place-items:center;border:1px solid #bc9559a6;width:43px;height:43px;border-radius:50%}
+.corners button:hover{background:#374050}
+.slash,.muted .waves{display:none}
+.muted .slash{display:block}
+button svg,#rotate svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+#intro-box{position:absolute;left:27%;top:49%;transform:translate(-50%,-50%);width:48%;font-family:Cinzel,serif;text-align:center;filter:drop-shadow(0 5px 12px #04071588)}
+.crest{width:min(17vw,27vh);filter:drop-shadow(0 2px 1px #451e10)}
+#intro-title{text-transform:uppercase;font-size:min(7.55vw,13vh);line-height:1.14;letter-spacing:-.025em;font-weight:900;color:transparent;background:linear-gradient(#fffbe4 13%,#ffe6aa 47%,#edb55e 72%,#ce8539 91%);background-clip:text;filter:drop-shadow(0 2px #9f572b) drop-shadow(0 4px #4d291e) drop-shadow(0 6px 8px #050917)}
+.subtitle,.flourish{display:flex;align-items:center;justify-content:center;gap:1em}
+.subtitle{font-size:min(1.22vw,2.15vh);font-weight:700;letter-spacing:.28em;text-transform:uppercase;margin:.65em 0 0 .28em;color:#ffda98}
+.subtitle:before,.subtitle:after,.flourish:before,.flourish:after{content:"";height:1px;width:4.6em;background:linear-gradient(90deg,transparent,#dfa653)}
+.subtitle:after,.flourish:after{transform:scaleX(-1)}
+#intro-buttons{margin:clamp(26px,6vh,74px) auto 0;display:grid;gap:15px;width:clamp(240px,22vw,350px)}
+#intro-buttons button,#manual button{position:relative;display:flex;align-items:center;justify-content:center;gap:15px;padding:0 20px;height:clamp(48px,7.2vh,70px);font:700 clamp(15px,1.27vw,22px) Cinzel,serif;text-transform:uppercase;letter-spacing:.085em;background:linear-gradient(#1b2d42,#0c192b);color:#ffdc97;border:1px solid #d5a660;box-shadow:inset 0 0 0 4px #0e1726,inset 0 0 0 5px #f6ce752e;clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px);transition:filter .2s,transform .2s}
+#intro-buttons #intro-new,#manual button{color:#291a12;background:linear-gradient(175deg,#ffe7a1,#f7bf5d 58%,#cf862f);border-color:#ffeab2;box-shadow:inset 0 0 0 4px #f3be60,inset 0 0 0 5px #985b28}
+#intro-buttons button:before,#intro-buttons button:after{content:"";position:absolute;width:6px;height:6px;background:currentColor;transform:rotate(45deg);left:18px;opacity:.7}
+#intro-buttons button:after{left:auto;right:18px}
+#intro-buttons button:hover,#manual button:hover{filter:brightness(1.18);transform:translateY(-2px)}
+#intro-buttons button:disabled{display:none}
+.flourish{margin-top:4vh;color:#dba753;font-size:13px}
+.flourish:before,.flourish:after{width:6em}
+#rotate{position:absolute;bottom:6%;left:70.5%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;color:#c0ccdb;font:600 12px Cinzel,serif;text-transform:uppercase;letter-spacing:.18em;white-space:nowrap}
+#rotate svg{color:var(--gold)}
+#manual{margin:auto;padding:32px;width:min(490px,92vw);color:#ecdfce;background:#101d2f;border:1px solid #c29552;font:17px/1.5 Georgia,serif}
+#manual::backdrop{background:#020613ba;backdrop-filter:blur(6px)}
+#manual p{margin:16px 0}
+#manual button{margin:24px auto 0;width:70%;height:50px;cursor:pointer}
+#manual b,h2,#dialog-title,.side-panel h3{color:var(--gold);font-family:Cinzel,serif}
+#hud,#context-bar,.side-panel,#dialog-box{border-color:#b88d525c}
+#hud{padding:9px 14px}
+#hud #end-turn{background:#efbf67;color:#1b1510;font-weight:bold}
+#camera-tools{position:fixed;right:12px;bottom:48px;display:flex;gap:4px;z-index:12}
+#camera-tools button{width:35px;height:35px;background:var(--panel);color:var(--gold);border:1px solid var(--edge);border-radius:4px;cursor:pointer;font:21px Georgia,serif}
+#camera-tools button:hover{background:#284057}
+#focus svg{vertical-align:middle;width:19px;height:19px}
+#hex-cursor{position:absolute;pointer-events:none;transform:translate(-50%,-50%);padding:4px 8px;background:#091626ef;color:#fff2b1;border:1px solid #f3c97d;border-radius:4px;box-shadow:0 2px 9px #231a25a6;font:600 12px var(--mono);white-space:nowrap}
+body.overview #hex-cursor{display:none}
+body:has(#intro-overlay:not(.hidden)) #camera-tools,body.overview :is(#camera-tools,#skill-bar,#context-bar,#log-pin-btn,#combat-log){display:none}
+#dialog-box,#endgame-box{max-height:94dvh;overflow:auto}
+.side-panel{top:var(--hud-height,56px)}
+#context-bar{white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.pip{border-color:#ffdc90;background:#f3ba55}
+.pip.spent{border-color:#937752}
+.skill-key{color:#c5ac7f}
+@media(max-width:1070px){
+    #camera-tools{bottom:103px}
+    #camera-tools button{width:30px;height:30px}
+    #combat-log{bottom:140px;max-height:20vh}
+    #log-pin-btn{bottom:105px}
+}
+@media(max-height:540px) and (min-aspect-ratio:4/5){
+    #intro-buttons{margin-top:3vh;gap:6px}
+    #intro-buttons button{height:10vh;min-height:30px;font-size:13px}
+    .flourish{display:none}
+    .corners{top:22px;right:22px}
+    .corners button{height:30px;width:30px}
+    #rotate{font-size:9px;bottom:5%}
+}
+@media(max-aspect-ratio:4/5){
+    #intro-box{left:50%;top:73%;width:98%}
+    #intro-title{font-size:min(15vw,8.8vh)}
+    .subtitle{font-size:min(2.5vw,1.6vh)}
+    .crest,.flourish,#rotate{display:none}
+    #intro-buttons{margin-top:3vh;gap:10px}
+    #intro-buttons button{height:5.8vh}
+    .corners{top:23px;right:24px}
+    .corners button{width:36px;height:36px}
+    .frame{inset:10px}
+    #hud{gap:4px;padding:5px}
+    .hud-group{gap:4px}
+    .bar{width:66px}
+    #skill-bar .skill-slot{width:15vw;min-width:0;padding-inline:2px}
+    .skill-name{font-size:10px}
+}
