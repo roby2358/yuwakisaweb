@@ -33,6 +33,7 @@ SOFTWARE.
 <body>
     <canvas id="sky"></canvas>
     <canvas id="realm"></canvas>
+    <canvas id="pieces"></canvas>
     <canvas id="game"></canvas>
     <div id="camera-tools">
         <button id="left-view" title="Rotate left" aria-label="Rotate left">↶</button>
@@ -168,7 +169,7 @@ SOFTWARE.
     <dialog id="manual">
         <h2>How to Play</h2>
         <p>Use Restore to mend shattered land and seal breaches. Close the Maw, then seek the scroll it leaves behind to return home.</p>
-        <p><b>Move &amp; fight</b> · Your knight starts selected. Click an outlined hex to travel, or a marked foe to strike. Click the knight to select again. Movement points refresh each turn.</p>
+        <p><b>Move &amp; fight</b> · Your knight stays selected. Click an outlined hex to travel, or a marked foe to strike. Press Escape to cancel targeting and see your moves again. Movement points refresh each turn.</p>
         <p><b>Explore</b> · Collect scrolls, train at havens and take quests in villages. Press Space to interact with your hex or end your turn. Turns save automatically.</p>
         <p><b>Camera</b> · Drag to pan, scroll to zoom, Home to center. Press M for the world map, C for character, I for inventory, S for skills and J for quests.</p>
         <form method="dialog"><button>Close</button></form>
@@ -211,6 +212,7 @@ SOFTWARE.
     <script src="software.js"></script>
     <script src="realm.js"></script>
     <script src="landscape.js"></script>
+    <script src="pieces.js"></script>
     <script src="isometric.js"></script>
     <script src="index.js"></script>
     <script src="menu.js"></script>

@@ -296,7 +296,13 @@ class Hud {
         entry.className = 'log-entry ' + (cls || '');
         entry.textContent = msg;
         log.appendChild(entry);
-        log.scrollTop = log.scrollHeight;
+        // A single kill can append several rewards. Read layout once per frame.
+        if (!this.logScrollFrame) {
+            this.logScrollFrame = requestAnimationFrame(() => {
+                this.logScrollFrame = 0;
+                log.scrollTop = log.scrollHeight;
+            });
+        }
         if (!this.logPinned) this.armLogEntryFade(entry);
     }
 

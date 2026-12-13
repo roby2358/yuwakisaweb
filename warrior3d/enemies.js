@@ -344,14 +344,13 @@ class EnemyManager {
         if (this.wildlifeMight() >= WILDLIFE_MIGHT_CAP) return;
         if (!Rando.bool(WILDLIFE_SPAWN_CHANCE)) return;
         if (Object.keys(this.creatureDefs).length === 0) return;
-        const pool = world.passableHexes().filter(h => {
-            if (this.enemyAt(h.q, h.r)) return false;
-            if (world.poiAt(h.q, h.r)) return false;
-            if (hexDistance(h.q, h.r, playerQ, playerR) <= SPAWN_SAFE_DISTANCE) return false;
-            const hex = world.getHex(h.q, h.r);
-            if (hex && UNSHATTERED_VERSION[hex.terrain] !== undefined) return false;
-            return true;
-        });
+        // Index occupied cells once instead of searching both lists per hex.
+        const blocked = new Set();
+        for (const e of this.enemies) blocked.add(world.getHex(e.q, e.r));
+        for (const poi of world.pois) blocked.add(world.getHex(poi.q, poi.r));
+        const pool = world.passableHexes().filter(h =>
+            !blocked.has(h) && UNSHATTERED_VERSION[h.terrain] === undefined &&
+            hexDistance(h.q, h.r, playerQ, playerR) > SPAWN_SAFE_DISTANCE);
         if (pool.length === 0) return;
         const spot = Rando.choice(pool);
         const { type, packSize } = pickPack(spot.q, spot.r);

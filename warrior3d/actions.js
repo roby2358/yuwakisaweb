@@ -14,7 +14,7 @@
 //     closeBreach, endGame, offerSettlementReward,
 //     showDialog, showOnceDialog, showSkillChoiceDialog, showLevelUpDialog
 //   selection / movement helpers:
-//     deselectPlayer, refreshSelectionAfterAction, playerMoveCost
+//     playerMoveCost
 //   module-level state setters:
 //     setCombatAlerted, setThreatOverlay
 //   misc:
@@ -585,7 +585,7 @@ class MoveAction extends Action {
     }
 
     execute() {
-        const { player, victory, sound, refreshVision, checkHexEntry, deselectPlayer } = this.gctx;
+        const { player, victory, sound, refreshVision, checkHexEntry } = this.gctx;
         victory.distanceTraveled += hexDistance(player.q, player.r, this.q, this.r);
         player.q = this.q;
         player.r = this.r;
@@ -595,7 +595,6 @@ class MoveAction extends Action {
         player.hexesMovedThisTurn += this.cost;
         refreshVision();
         checkHexEntry();
-        deselectPlayer();
     }
 }
 
@@ -646,7 +645,7 @@ class RangedAction extends Action {
 
     execute() {
         const gctx = this.gctx;
-        const { player, em, refreshSelectionAfterAction } = gctx;
+        const { player, em } = gctx;
         gctx.setCombatAlerted(true);
 
         const enemy = em.enemies.find(e => e.q === this.targetQ && e.r === this.targetR);
@@ -660,7 +659,6 @@ class RangedAction extends Action {
         const wep = player.weapon();
         if (wep) player.aether = Math.max(0, player.aether - weaponShotAetherCost(wep));
         this.spendWeaponMP();
-        refreshSelectionAfterAction();
     }
 }
 
@@ -679,7 +677,7 @@ class MoveAndAttackAction extends Action {
 
     execute() {
         const gctx = this.gctx;
-        const { player, world, em, logCombat, refreshVision, checkHexEntry, refreshSelectionAfterAction, playerMoveCost, reachable } = gctx;
+        const { player, world, em, logCombat, refreshVision, checkHexEntry, playerMoveCost, reachable } = gctx;
         const enemy = em.enemies.find(e => e.q === this.enemyQ && e.r === this.enemyR);
         if (!enemy) return;
 
@@ -713,7 +711,6 @@ class MoveAndAttackAction extends Action {
                             checkHexEntry();
                         }
                     }
-                    refreshSelectionAfterAction();
                     return;
                 }
             }
@@ -755,8 +752,6 @@ class MoveAndAttackAction extends Action {
                 }
             }
         }
-
-        refreshSelectionAfterAction();
     }
 }
 

@@ -60,7 +60,6 @@ let sprites = new Sprites(mainSheet, guardianSheet);
 
 // ---- Game state ----
 const state = new GameState();   // the run: world, player, enemies, quests, turn (game_state.js); a new game or a load replaces its contents
-let selected = false;
 let reachable = null;       // Map<string, cost>
 let attackable = null;      // Set<string> — enemy hexes within melee reach
 let phase = 'player';       // 'player' | 'enemy' | 'animating' | 'dialog'
@@ -123,8 +122,6 @@ const actionCtx = {
     invokeSanctuary: () => engine.invokeSanctuary(),
     showTrainDialog: () => new TrainDialog(dialogCtx).open(),
     // selection / movement
-    deselectPlayer: () => deselectPlayer(),
-    refreshSelectionAfterAction: () => refreshSelectionAfterAction(),
     playerMoveCost: (h) => engine.playerMoveCost(h),
     playerTerrain: () => engine.playerTerrain(),
     // module-state setters
@@ -200,7 +197,7 @@ const engineUi = {
     showBreachLoot: (loot) => new BreachLootDialog(dialogCtx, loot).open(),
     render: () => view.render(),
     checkQuests: () => { questViews.checkGoal(); questViews.checkTimeout(); },
-    turnEnding: () => { recordTurnTime(); deselectPlayer(); },
+    turnEnding: recordTurnTime,
     refreshSkills: () => { hud.updateSkillBar(); skillsPanel.update(); },
 };
 const engine = new GameEngine(state, engineUi);
@@ -213,7 +210,7 @@ const panelCtx = {
     isPlayerTurn: () => isPlayerTurn(),
     checkSkillUsage: (skill) => checkSkillUsage(skill),
     activateSkill: (skillId) => activateSkill(skillId),
-    render: () => view.render(),
+    render: () => { computeReachable(); view.render(); },
     turnTimes: { all: turnTimesAll, nonPoi: turnTimesNonPoi },
 };
 const skillSummaries = new SkillSummaries(panelCtx);
@@ -283,7 +280,7 @@ const viewCtx = {
     hud,
     questViews,
     get sprites() { return sprites; },
-    get selected() { return selected; },
+    get selected() { return isPlayerTurn() && !targeting && reachable !== null; },
     get hoveredHex() { return hoveredHex; },
     get reachable() { return reachable; },
     get attackable() { return attackable; },
@@ -332,15 +329,11 @@ function formatLootHtml(introHtml, loot) {
     return body;
 }
 
-function refreshSelectionAfterAction() {
-    if (state.player.mp > 0) computeReachable();
-    else deselectPlayer();
-}
-
 // Every player action (move, attack, skill) runs through here: the active
 // quest's progress and goal are checked once it is done, and the screen redrawn if it changed.
 function playerAct(action) {
     action.execute();
+    computeReachable();
     if (questViews.checkGoal()) view.render();
 }
 
@@ -555,19 +548,8 @@ function getSkillTargets(skillId) {
 // MOVEMENT & TURN LOGIC
 // ================================================================
 
-function selectPlayer() {
-    if (!isPlayerTurn()) return;
-    selected = true;
-    computeReachable();
-}
-
-function deselectPlayer() {
-    selected = false;
-    reachable = null;
-    attackable = null;
-}
-
-
+// Movement is the default input mode. Targeting temporarily masks these
+// options without discarding the routes needed by move-and-attack skills.
 function computeReachable() {
     const reach = engine.reach();
     reachable = reach.reachable;
@@ -618,7 +600,9 @@ function startPlayerTurn() {
     engine.startPlayerTurn();
     turnStartTime = performance.now();
     view.startTurnGains();
-    selectPlayer();
+    targeting = null;
+    computeReachable();
+    hud.updateSkillBar();
     view.render();
 }
 
@@ -655,7 +639,6 @@ function loadGame() {
     engine.resolveEndTurn();
 
     state.replaceWith(saved.gameState);
-    selected = false;
     reachable = null;
     attackable = null;
     targeting = null;
@@ -689,7 +672,6 @@ function initGame() {
     engine.resolveEndTurn();
 
     state.replaceWith(new GameState());
-    selected = false;
     reachable = null;
     attackable = null;
     targeting = null;
@@ -790,7 +772,9 @@ function dialogIsOpen() { return !document.getElementById('dialog-overlay').clas
 // that was on display has now been read; the next one owed is shown.
 function closeDialog() {
     document.getElementById('dialog-overlay').classList.add('hidden');
+    targeting = null;
     changePhase('player');
+    hud.updateSkillBar();
     questViews.dialogClosed();
 }
 
@@ -811,6 +795,7 @@ function showDialog(title, bodyHtml, buttons) {
         btn.addEventListener('click', () => {
             closeDialog();
             if (action) action();
+            computeReachable();
             view.render();
             hud.update();
             checkEndTurn();
@@ -939,23 +924,13 @@ function handleClick(e) {
             return;
         }
 
-        if (selected) {
-            if (hex.q === state.player.q && hex.r === state.player.r) {
-                deselectPlayer();
-            } else if (attackable && attackable.has(key)) {
-                const wep = state.player.weapon();
-                if (weaponIsRanged(wep)) rangedAttack(hex.q, hex.r);
-                else moveAndAttack(hex.q, hex.r);
-            } else if (reachable && reachable.has(key)) {
-                movePlayer(hex.q, hex.r);
-            } else {
-                deselectPlayer();
-            }
-        } else {
-            if (hex.q === state.player.q && hex.r === state.player.r) {
-                selectPlayer();
-            }
-        }
+        if (attackable?.has(key)) {
+            const wep = state.player.weapon();
+            if (weaponIsRanged(wep)) rangedAttack(hex.q, hex.r);
+            else moveAndAttack(hex.q, hex.r);
+        } else if (reachable?.has(key)) {
+            movePlayer(hex.q, hex.r);
+        } else return;
         view.render();
         hud.updateSkillBar();
         checkEndTurn();
@@ -1056,7 +1031,7 @@ window.addEventListener('keydown', e => {
         hexAction();
     } else if (e.key === 'Escape') {
         if (targeting) { targeting = null; view.render(); hud.updateSkillBar(); }
-        else { deselectPlayer(); hud.closeAllPanels(); view.render(); }
+        else { hud.closeAllPanels(); view.render(); }
     } else if (e.key === 'c' || e.key === 'C') {
         hud.showPanel('char-panel');
     } else if (e.key === 's' || e.key === 'S') {
@@ -1081,8 +1056,6 @@ function activateMeleeAttack() {
     computeReachable();
     const validHexes = engine.meleeAttackable(reachable);
     if (validHexes.size === 0) return;
-    selected = false;
-    attackable = null;
     targeting = { skill: '__melee__', validHexes };
     view.render();
     hud.updateSkillBar();
@@ -1097,7 +1070,6 @@ function activateRangedWeapon() {
     const validHexes = engine.visibleRangedTargets(state.player.weaponRange(engine.playerTerrain(), playerPoi ? playerPoi.type : null));
     if (validHexes.size === 0) { hud.log(say('log_no_targets_in_range', {}), 'log-info'); return; }
     targeting = { skill: '__ranged__', validHexes };
-    deselectPlayer();
     view.render();
     hud.updateSkillBar();
 }
@@ -1119,10 +1091,6 @@ function activateSkill(skillId) {
 
     if (skill.target === SKILL_TARGET.SELF || skill.target === SKILL_TARGET.AOE_SELF) {
         executeSkill(skillId, state.player.q, state.player.r);
-        // Sprint grants extra MP — open the move/attack display so the player
-        // can immediately spend it, same as clicking the player counter.
-        if (skillId === 'sprint') selectPlayer();
-        else if (selected) computeReachable();
         view.render();
         hud.updateSkillBar();
         skillsPanel.update();
@@ -1137,8 +1105,6 @@ function activateSkill(skillId) {
     const validHexes = getSkillTargets(skillId);
     if (validHexes.size === 0) { hud.log(say('log_no_valid_targets', {}), 'log-info'); return; }
     targeting = { skill: skillId, validHexes };
-    if (isMeleeSkill(skill)) selected = false; // hide selection box; keep reachable for the move step
-    else deselectPlayer();
     view.render();
     hud.updateSkillBar();
 }

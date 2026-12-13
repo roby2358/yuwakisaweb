@@ -4,7 +4,7 @@ Double-click `index.html` in a modern browser. All scripts, models, fonts and
 textures are local. Saves use the browser storage key `warrior3d_save`.
 
 Drag the title island to spin it. In play, click a gold-outlined hex to move,
-or a marked enemy to attack. Click the knight to reselect. Space interacts
+or a marked enemy to attack. The knight stays selected. Space interacts
 with your location or ends the turn. Drag to pan, scroll to zoom, use the
 curved arrows to rotate, Home to recenter, and M for the overview.
 Use C, S, I and J for character, skills, inventory and the journal.

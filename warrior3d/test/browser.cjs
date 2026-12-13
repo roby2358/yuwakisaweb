@@ -13,7 +13,7 @@ async function measureField(page) {
         view.render();
         const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
         await nextFrame();
-        const tiles=new Set([...view.tiles.values()].map(t=>t.mesh));
+        const tiles=new Set(view.tiles.values());
         const draw=view.realm.draw.bind(view.realm);
         let draws=0;
         const renderer=view.realm.renderer;
@@ -39,10 +39,10 @@ async function measureField(page) {
             return {ms:Math.round((performance.now()-start)/10),draws:draws-initial};
         }
         const selection=await sample(i=>{
-            if(i%2) selectPlayer(); else deselectPlayer();
+            targeting=i%2 ? null : {skill:'__melee__',validHexes:attackable};
             view.render();
         });
-        const rebuilt=[...view.tiles.values()].filter(t=>!tiles.has(t.mesh)).length;
+        const rebuilt=[...view.tiles.values()].filter(t=>!tiles.has(t)).length;
         const shortPans=()=>sample(i=>{
             view.panTo(view.panX+(i%2? -5:5),view.panY);
             view.requestCameraFrame();
@@ -52,6 +52,44 @@ async function measureField(page) {
         state.world.revealed=new Set(state.world.hexes.keys());
         view.render();
         await nextFrame();
+        // Time removal and restoration of the hex under a defeated unit,
+        // including GPU completion, with a full terrain buffer.
+        const {player,em,world}=state;
+        const spot=hexNeighbors(player.q,player.r).find(({q,r})=>
+            world.visible.has(hexKey(q,r)) && !em.enemies.some(e=>e.q===q && e.r===r));
+        const piecePixels=()=>view.pieces.ctx.getImageData(0,0,innerWidth,innerHeight).data;
+        const before=piecePixels(), initialDraws=draws;
+        const foe=em.spawn(ENEMY_TYPE.DRUDGE,spot.q,spot.r,spot.q,spot.r);
+        view.render();
+        if(!piecePixels().some((v,i)=>v!==before[i])) throw Error('Missing enemy artwork');
+        const key=hexKey(foe.q,foe.r), occupied=view.tiles.get(key);
+        const deathStart=performance.now();
+        em.enemies.splice(em.enemies.indexOf(foe),1);
+        view.render();
+        const deathMs=Math.round(performance.now()-deathStart);
+        if(view.units.has(foe) || view.tiles.get(key)!==occupied || draws!==initialDraws)
+            throw Error('Enemy removal should reuse the terrain');
+        const changed=piecePixels().reduce((n,v,i)=>n+(Math.abs(v-before[i])>4),0);
+        if(changed) throw Error(`Stale defeated unit: ${changed} channels`);
+        // Fog changes still affect the terrain. Check a patched chunk against
+        // the same view redrawn from scratch.
+        world.visible.delete(key);
+        view.render();
+        const {width,height}=renderer.domElement;
+        function snapshot() {
+            if(!gl) return renderer.ctx.getImageData(0,0,width,height).data;
+            const data=new Uint8Array(width*height*4);
+            gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,data);
+            return data;
+        }
+        const partial=snapshot();
+        view.lastCamera=null;
+        view.render();
+        const full=snapshot();
+        const differences=partial.reduce((n,value,i)=>n+(Math.abs(value-full[i])>1),0);
+        if(differences) throw Error(`Fog redraw differs from full render: ${differences} channels`);
+        world.visible.add(key);
+        view.render();
         const largePan=await shortPans();
         const drag=await sample(i=>{
             view.panTo(view.panX+(i<5?45:-45),view.panY);
@@ -66,7 +104,7 @@ async function measureField(page) {
         view.scale=original;
         view.centerOn(state.player);
         view.render();
-        return {idleDraws,idleMs,rebuilt,pan,largePan,selection,drag,zoom};
+        return {idleDraws,idleMs,rebuilt,deathMs,pan,largePan,selection,drag,zoom};
     });
     console.log('12 stationary renders; mean ms/frame and total 3D draws per 10 frames:',metrics);
     assert.equal(metrics.idleDraws,0);
@@ -132,15 +170,22 @@ async function run() {
         assert.deepEqual(move.hit,{q:move.q,r:move.r});
         await page.mouse.click(move.x,move.y);
         assert.deepEqual(await page.evaluate(()=>[state.player.q,state.player.r]),[move.q,move.r]);
+        assert.ok(await page.evaluate(()=>view.vctx.selected && reachable.size>0 &&
+            !reachable.has(hexKey(state.player.q,state.player.r)) &&
+            [...reachable.values()].every(cost=>cost<=state.player.mp)));
         await page.waitForFunction(()=>{
-            const [x,z]=Models.point(state.player.q,state.player.r);
-            return !view.fx.sliding && view.hero.position.x===x && view.hero.position.z===z;
+            const {x,y}=view.hexToScreen(state.player.q,state.player.r);
+            const hero=view.pieces.previous.at(-1);
+            return !view.fx.sliding && hero.x===x && hero.y===y;
         });
         await page.keyboard.press('m');
         await shot('overview');
         await page.keyboard.press('Escape');
+        await page.mouse.click(move.x,move.y);
+        await page.keyboard.press('Escape');
+        assert.ok(await page.evaluate(()=>view.vctx.selected && reachable.size>0));
         const turn=await page.evaluate(()=>state.turn);
-        if(process.env.MEASURE) await page.evaluate(async()=>{
+        if(process.env.MEASURE) await page.evaluate(async largeField=>{
             // Exercise a crowded turn even when the starting area is quiet.
             const {player,world,em}=state;
             const spots=hexesInRange(player.q,player.r,3).filter(({q,r})=>
@@ -149,9 +194,16 @@ async function run() {
                 !em.enemies.some(e=>e.q===q && e.r===r));
             if(spots.length<4) throw Error('Not enough free hexes for turn benchmark');
             const squad=spots.slice(0,4).map(({q,r})=>em.spawn(ENEMY_TYPE.DRUDGE,q,r,q,r));
+            if(largeField) world.revealed=new Set(world.hexes.keys());
             view.render();
+            const renderer=view.realm.renderer;
+            const gl=renderer.isWebGLRenderer && renderer.getContext();
+            function finishTerrain() {
+                if(gl) gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+            }
+            finishTerrain();
             await new Promise(resolve=>requestAnimationFrame(resolve));
-            window.turnStats={saveMs:0,draws:0};
+            window.turnStats={saveMs:0,draws:0,slideFrames:0};
             const save=saves.save.bind(saves), draw=view.realm.draw.bind(view.realm);
             saves.save=(...args)=>{
                 const start=performance.now();
@@ -163,11 +215,17 @@ async function run() {
                 const start=performance.now();
                 requestAnimationFrame(function ready(){
                     if(phase!=='player') return requestAnimationFrame(ready);
+                    turnStats.inputReadyMs ??= Math.round(performance.now()-start);
+                    if(view.fx.sliding) {
+                        turnStats.slideFrames++;
+                        return requestAnimationFrame(ready);
+                    }
+                    if(turnStats.draws) finishTerrain();
                     turnStats.turnMs=Math.round(performance.now()-start);
                     turnStats.moved=squad.filter((e,i)=>e.q!==spots[i].q || e.r!==spots[i].r).length;
                 });
             },{capture:true});
-        });
+        },!!process.env.LARGE_FIELD);
         await page.click('#end-turn');
         await page.waitForFunction(t=>localStorage.warrior3d_save && state.turn===t+1 && phase==='player',turn);
         if(process.env.MEASURE) {
@@ -197,13 +255,17 @@ async function run() {
             view.render();
             if(view.units.has(e)) throw Error('enemy visible in fog');
             state.world.visible.add(key);
-            selectPlayer();
+            computeReachable();
             view.render();
             if(!view.units.has(e)) throw Error('enemy missing from view');
             const def=state.em.getDef(e.type);
             return {...view.hexToScreen(q,r),id:e.id,hp:e.hp,
                 stats:`Might ${engine.enemyMeleeAttack(e,def)} · Defense ${engine.enemyDefense(e,def)}`};
         });
+        await page.keyboard.press('a');
+        assert.ok(await page.evaluate(()=>targeting?.skill==='__melee__' && !view.vctx.selected));
+        await page.keyboard.press('Escape');
+        assert.ok(await page.evaluate(()=>view.vctx.selected && reachable.size>0));
         await page.mouse.move(foe.x,foe.y-26);
         assert.equal(await page.textContent('#hex-cursor'),`Attack · ${foe.stats}`);
         assert.ok((await page.textContent('#ctx-entity')).includes(foe.stats));

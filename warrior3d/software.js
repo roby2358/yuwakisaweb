@@ -13,9 +13,14 @@ class SoftwareRenderer {
         this.pixels=this.ctx.createImageData(w,h);
         this.depth=new Float32Array(w*h);
     }
-    render(scene,camera) {
-        this.pixels.data.fill(0);
-        this.depth.fill(Infinity);
+    render(scene,camera,clip) {
+        this.clip=clip;
+        const {left,top,right,bottom}=clip;
+        for(let y=top;y<bottom;y++) {
+            const row=y*this.pixels.width;
+            this.pixels.data.fill(0,4*(row+left),4*(row+right));
+            this.depth.fill(Infinity,row+left,row+right);
+        }
         scene.updateMatrixWorld();
         camera.updateMatrixWorld();
         const projection=new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
@@ -40,17 +45,18 @@ class SoftwareRenderer {
                 this.triangle(a,b,c,color.array,i*3,brightness);
             }
         });
-        this.ctx.putImageData(this.pixels,0,0);
+        this.ctx.putImageData(this.pixels,0,0,left,top,right-left,bottom-top);
     }
     triangle(a,b,c,rgb,idx,light) {
         const dx=b.x-a.x,dy=b.y-a.y,ex=c.x-a.x,ey=c.y-a.y;
         const det=dx*ey-dy*ex;
         if(det>=0) return;
-        const {width,height,data}=this.pixels;
-        const left=Math.max(0,Math.ceil(Math.min(a.x,b.x,c.x)));
-        const right=Math.min(width-1,Math.max(a.x,b.x,c.x));
-        const top=Math.max(0,Math.ceil(Math.min(a.y,b.y,c.y)));
-        const bottom=Math.min(height-1,Math.max(a.y,b.y,c.y));
+        const {width,data}=this.pixels;
+        const left=Math.max(this.clip.left,Math.ceil(Math.min(a.x,b.x,c.x)));
+        const right=Math.min(this.clip.right-1,Math.max(a.x,b.x,c.x));
+        const top=Math.max(this.clip.top,Math.ceil(Math.min(a.y,b.y,c.y)));
+        const bottom=Math.min(this.clip.bottom-1,Math.max(a.y,b.y,c.y));
+        if(left>right || top>bottom) return;
         const r=255*Math.pow(rgb[idx]*light,.455);
         const g=255*Math.pow(rgb[idx+1]*light,.455);
         const blue=255*Math.pow(rgb[idx+2]*light,.455);

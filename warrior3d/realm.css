@@ -7,6 +7,8 @@ body:has(#intro-overlay:not(.hidden))>:is(#game,#hud,#context-bar,#skill-bar,#lo
 body:has(#intro-overlay.hidden) #sky{display:none}
 #realm{touch-action:none;cursor:grab}
 #realm:active{cursor:grabbing}
+#pieces{pointer-events:none}
+.overview #pieces{display:none}
 #game{touch-action:none}
 #intro-overlay{background:none;pointer-events:none;color:var(--gold);user-select:none}
 #intro-overlay button{pointer-events:auto;cursor:pointer}

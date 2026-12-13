@@ -2,7 +2,8 @@
 
 class Realm {
     constructor(canvas) {
-        const context = canvas.getContext('webgl2',{alpha:true,antialias:true});
+        // Keep the field outside the scissor when a patch of fog changes.
+        const context = canvas.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true});
         if(context) {
             this.renderer = new THREE.WebGLRenderer({canvas,context,alpha:true,antialias:true});
             this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -23,16 +24,20 @@ class Realm {
         this.scene.add(this.sun,this.sun.target,rim,new THREE.HemisphereLight('#e2ecff','#bfa3ed',1.56));
         this.stage = new THREE.Group();
         this.scene.add(this.stage);
+        this.damage = new THREE.Box2();
     }
     frame(scale,tilt,angle,x,z,shadow,margin) {
         const width=innerWidth+2*margin, height=innerHeight+2*margin;
+        this.setCamera(scale,tilt,angle,x,z,shadow,width,height);
+        const style=this.renderer.domElement.style;
+        style.left=style.top=`${-margin}px`;
+    }
+    setCamera(scale,tilt,angle,x,z,shadow,width,height) {
         const w = width/scale/2, h = height/scale/2;
         if (this.width!==width || this.height!==height) {
             this.width=width;
             this.height=height;
             this.renderer.setSize(width,height);
-            const style=this.renderer.domElement.style;
-            style.left=style.top=`${-margin}px`;
         }
         const cam = this.camera;
         Object.assign(cam,{left:-w,right:w,top:h,bottom:-h});
@@ -41,25 +46,57 @@ class Realm {
         cam.position.z += z;
         cam.lookAt(x,0,z);
         cam.updateProjectionMatrix();
+        cam.updateMatrixWorld();
+        this.scale=scale;
+        this.damage.set(new THREE.Vector2(0,0),new THREE.Vector2(width,height));
         this.sun.position.set(x-16,26,z+9);
         this.sun.target.position.set(x,0,z);
         const s = this.sun.shadow.camera;
         Object.assign(s,{left:-shadow,right:shadow,top:shadow,bottom:-shadow,far:90});
         s.updateProjectionMatrix();
     }
-    // A slow GPU can have several obsolete slide positions queued before the
-    // browser shows the first one. Check completion without blocking input.
-    frameReady() {
-        if(!this.fence) return true;
-        const gl=this.renderer.getContext();
-        return gl.clientWaitSync(this.fence,0,0)!==gl.TIMEOUT_EXPIRED;
+    // Coordinates in the buffered canvas, independent of CSS pan/zoom.
+    screenPoint(position) {
+        const p=position.clone().project(this.camera);
+        return new THREE.Vector2((1+p.x)*this.width/2,(1-p.y)*this.height/2);
     }
+    invalidate(position) {
+        this.damage.expandByPoint(this.screenPoint(position));
+    }
+    get needsDraw() { return !this.damage.isEmpty(); }
     draw() {
+        if(!this.needsDraw) return;
+        // Allow for elevated scenery, cliff faces and cast shadows on both
+        // sides of the boundary: what changed, then what can overlap it.
+        const pad=4*this.scale;
+        const region=this.damage.clone().expandByScalar(pad);
+        const left=Math.max(0,Math.floor(region.min.x)), top=Math.max(0,Math.floor(region.min.y));
+        const right=Math.min(this.width,Math.ceil(region.max.x)), bottom=Math.min(this.height,Math.ceil(region.max.y));
+        this.damage.makeEmpty();
+        if(right<=left || bottom<=top) return;
+        const partial=left>0 || top>0 || right<this.width || bottom<this.height;
+        if(partial) {
+            region.min.set(left-pad,top-pad);
+            region.max.set(right+pad,bottom+pad);
+            for(const mesh of this.stage.children) {
+                if(!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+                const sphere=mesh.geometry.boundingSphere;
+                const center=mesh.localToWorld(sphere.center.clone());
+                mesh.visible=region.distanceToPoint(this.screenPoint(center))<=sphere.radius*this.scale;
+            }
+        }
+        const clip={left,top,right,bottom,partial};
+        if(this.renderer.isWebGLRenderer) this.drawWebGL(clip);
+        else this.renderer.render(this.scene,this.camera,clip);
+        if(partial) for(const mesh of this.stage.children) mesh.visible=true;
+    }
+    drawWebGL({left,top,right,bottom,partial}) {
+        if(partial) {
+            this.renderer.setScissor(left,this.height-bottom,right-left,bottom-top);
+            this.renderer.setScissorTest(true);
+        }
         this.renderer.render(this.scene,this.camera);
-        if(!this.renderer.isWebGLRenderer) return;
-        const gl=this.renderer.getContext();
-        if(this.fence) gl.deleteSync(this.fence);
-        this.fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+        if(partial) this.renderer.setScissorTest(false);
     }
 }
 

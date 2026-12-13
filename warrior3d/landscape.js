@@ -50,13 +50,14 @@ const Landscape = (() => {
                 break;
         }
     }
+    const forests=new Set([TERRAIN.FOREST,TERRAIN.SPECIAL_FOREST,TERRAIN.DISTRESSED_FOREST]);
     function scatter(k,t,s) {
         if(t===TERRAIN.MOUNTAIN) {
             k.pillar('#888493',0,.68,0,0,.89,1.46,6);
             k.pillar('#eefaff',0,1.16,0,0,.33,.54,6);
             return;
         }
-        if([TERRAIN.FOREST,TERRAIN.SPECIAL_FOREST,TERRAIN.DISTRESSED_FOREST].includes(t)) {
+        if(forests.has(t)) {
             const trees=1+Math.floor(noise(s+.5)*3);
             const radius=trees===1 ? 0 : .4;
             for(let i=0;i<trees;i++) {
@@ -92,12 +93,19 @@ const Landscape = (() => {
         }
         return new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
     }
-    function build(hex,visible,occupied,poi,prizeAngle) {
-        const k = new Kit(), t=hex.terrain, s=hex.q+hex.r*103;
-        k.shade = (visible ? 1 : .31)*(.83+noise(s)*.26);
+    function shade(hex) {
+        return .83+noise(hex.q+hex.r*103)*.26;
+    }
+    function ground(k,tile) {
+        const {hex,visible}=tile, t=hex.terrain;
+        k.shade = (visible ? 1 : .31)*shade(hex);
         k.pillar('#40394b',0,-.85,0,.993,.99,1.42,6);
         k.pillar(t===0?'#197197':'#906044',0,-.24,0,.995,.995,.24,6);
         k.pillar(colors[t] || TERRAIN_COLORS[t],0,-.085,0,.976,.995,.17,6);
+        if(!visible) scenery(k,tile,false);
+        else if(!forests.has(t)) scatter(k,t,hex.q+hex.r*103);
+    }
+    function scenery(k,{hex,poi,prizeAngle,visible},occupied) {
         if(occupied && poi && (poi.type===POI.HAVEN || poi.type===POI.VILLAGE)) {
             k.at(-.48,0,-.33,.56,-.12,()=>landmark(k,poi));
         }
@@ -108,14 +116,71 @@ const Landscape = (() => {
             else if(poi) landmark(k,poi);
             else if(hex.goldDeposit && !hex.crop) {
                 for(let i=0;i<4;i++) k.pillar(coinGold,0,.07+.13*i,0,.36,.36,.116,10);
-            } else if(!hex.crop) scatter(k,t,s);
+            } else if(!hex.crop && (!visible || forests.has(hex.terrain))) scatter(k,hex.terrain,hex.q+hex.r*103);
             if(hex.crop) {
                 const x=poi?-.52:0;
                 k.rock('#ff8120',x,.38,.32,.32,.31,.32);
                 k.rock('#479436',x,.72,.32,.18,.11,.12);
             }
         }
-        return k.mesh();
     }
-    return {height,build};
+    function decoration(tile,occupied) {
+        const k=new Kit();
+        k.shade=shade(tile.hex);
+        scenery(k,tile,occupied);
+        return k.xyz.length ? k.mesh() : null;
+    }
+    function hasDecoration({hex,poi,prizeAngle}) {
+        return poi || prizeAngle!==null || hex.skillGem || hex.goldDeposit || hex.crop || forests.has(hex.terrain);
+    }
+    return {height,ground,decoration,hasDecoration};
 })();
+
+// Ground, low details and fogged scenery stay in spatial batches.
+// Visible trees, buildings and rewards can yield to a unit independently.
+class LandBatches {
+    static side=4;
+    constructor(realm) {
+        this.realm=realm;
+        this.groups=new Map();
+        this.dirty=new Set();
+    }
+    change(key,tile,active) {
+        const {hex}=tile;
+        const side=LandBatches.side;
+        const q=Math.floor(hex.q/side)*side, r=Math.floor(hex.r/side)*side;
+        const id=hexKey(q,r);
+        let group=this.groups.get(id);
+        if(!group) {
+            const [x,z]=Models.point(q+(side-1)/2,r+(side-1)/2);
+            group={id,x,z,tiles:new Map(),mesh:null};
+            this.groups.set(id,group);
+        }
+        if(active) group.tiles.set(key,tile);
+        else group.tiles.delete(key);
+        this.dirty.add(group);
+        const [x,z]=Models.point(hex.q,hex.r);
+        this.realm.invalidate(new THREE.Vector3(x,Landscape.height(hex),z));
+    }
+    flush() {
+        for(const group of this.dirty) {
+            if(group.mesh) {
+                this.realm.stage.remove(group.mesh);
+                group.mesh.geometry.dispose();
+            }
+            if(!group.tiles.size) {
+                this.groups.delete(group.id);
+                continue;
+            }
+            const kit=new Models.Kit();
+            for(const tile of group.tiles.values()) {
+                const {hex}=tile, [x,z]=Models.point(hex.q,hex.r);
+                kit.at(x-group.x,Landscape.height(hex),z-group.z,1,0,()=>Landscape.ground(kit,tile));
+            }
+            group.mesh=kit.mesh();
+            group.mesh.position.set(group.x,0,group.z);
+            this.realm.stage.add(group.mesh);
+        }
+        this.dirty.clear();
+    }
+}
