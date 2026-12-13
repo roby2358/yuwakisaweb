@@ -262,14 +262,14 @@ async function run() {
             view.render();
             if(!view.units.has(e)) throw Error('enemy missing from view');
             const def=state.em.getDef(e.type);
-            return {...view.hexToScreen(q,r),id:e.id,hp:e.hp,
+            return {...view.hexToScreen(q,r),id:e.id,hp:e.hp,hoverOffset:view.scale*view.units.get(e).size*.5,
                 stats:`Might ${engine.enemyMeleeAttack(e,def)} · Defense ${engine.enemyDefense(e,def)}`};
         });
         await page.keyboard.press('a');
         assert.ok(await page.evaluate(()=>targeting?.skill==='__melee__' && !view.vctx.selected));
         await page.keyboard.press('Escape');
         assert.ok(await page.evaluate(()=>view.vctx.selected && reachable.size>0));
-        await page.mouse.move(foe.x,foe.y-26);
+        await page.mouse.move(foe.x,foe.y-foe.hoverOffset);
         assert.equal(await page.textContent('#hex-cursor'),`Attack · ${foe.stats}`);
         assert.ok((await page.textContent('#ctx-entity')).includes(foe.stats));
         await shot('fight');
