@@ -81,16 +81,6 @@ const Landscape = (() => {
             }
         }
     }
-    // One reusable mesh for all reachable tiles; changing range never rebuilds scenery.
-    function outline() {
-        const k=new Kit();
-        for(let i=0;i<6;i++) k.at(0,0,0,1,i*Math.PI/3,()=>{
-            k.box('#ffe088',.811,.012,0,.042,.018,.95,0);
-        });
-        const mesh=k.mesh();
-        mesh.castShadow=false;
-        return mesh;
-    }
     // Upright sparkle with a faceted front facing local +Z.
     function prizeStar() {
         const rim=[[1,0],[.22,.22],[0,1],[-.22,.22],[-1,0],[-.22,-.22],[0,-1],[.22,-.22]];
@@ -127,5 +117,5 @@ const Landscape = (() => {
         }
         return k.mesh();
     }
-    return {height,build,outline};
+    return {height,build};
 })();

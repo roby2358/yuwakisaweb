@@ -265,9 +265,6 @@ const enemyAiCtx = {
     gainXP: (...a) => engine.gainXP(...a),
     logCombat: (...a) => hud.log(...a),
     damageFloat: (q, r, n, who) => view.damageFloat(q, r, n, who),
-    render: () => view.render(),
-    animDelay: (ms) => animDelay(ms),
-    onScreen: (q, r) => view.onScreen(q, r),
     enemyActing: (e) => sprites.dropFace(e),
     // round bookkeeping
     tickGarrisons: () => engine.tickGarrisons(),
@@ -617,11 +614,6 @@ function hexAction() {
     engine.endTurn();
 }
 
-async function runEnemyPhase() {
-    await runEnemyAiPhase(enemyAiCtx);
-}
-
-
 function startPlayerTurn() {
     engine.startPlayerTurn();
     turnStartTime = performance.now();
@@ -644,12 +636,10 @@ async function gameLoop() {
         view.floatTurnGains();
         saves.save(state, sprites);
         changePhase('enemy');
-        await runEnemyPhase();
+        runEnemyAiPhase(enemyAiCtx);
     }
     if (state.gameOver) saves.delete();
 }
-
-function animDelay(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 // ================================================================
 // SAVE / LOAD

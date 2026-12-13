@@ -22,8 +22,11 @@ With Playwright and Chromium installed, set `CHROMIUM_PATH` to the executable
 and `TMPDIR` to a screenshot directory. Run `node test/browser.cjs` and
 `SOFTWARE=1 node test/browser.cjs`. Without `CHROMIUM_PATH` the Linux test
 runner uses `@sparticuz/chromium`. No test dependencies are needed to play.
-Set `MEASURE=1` to report stationary redraws, terrain rebuilds after changing
-selection, and short pan frame times with the starting and fully explored maps.
+Set `MEASURE=1` to report stationary redraws, terrain rebuilds, and frame times
+for selection, panning, dragging and zooming. The benchmark waits for WebGL
+draws to finish so queued GPU work is included in the timings. It also adds
+four nearby enemies and times End Turn through the first frame with player
+control restored, including autosave but not the rest of the movement animation.
 
 Warrior by Rob Young and Three.js are MIT licensed. Cinzel is distributed
 under the SIL Open Font License. See the local license files.

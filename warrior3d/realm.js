@@ -47,7 +47,20 @@ class Realm {
         Object.assign(s,{left:-shadow,right:shadow,top:shadow,bottom:-shadow,far:90});
         s.updateProjectionMatrix();
     }
-    draw() { this.renderer.render(this.scene,this.camera); }
+    // A slow GPU can have several obsolete slide positions queued before the
+    // browser shows the first one. Check completion without blocking input.
+    frameReady() {
+        if(!this.fence) return true;
+        const gl=this.renderer.getContext();
+        return gl.clientWaitSync(this.fence,0,0)!==gl.TIMEOUT_EXPIRED;
+    }
+    draw() {
+        this.renderer.render(this.scene,this.camera);
+        if(!this.renderer.isWebGLRenderer) return;
+        const gl=this.renderer.getContext();
+        if(this.fence) gl.deleteSync(this.fence);
+        this.fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    }
 }
 
 function skyIsland() {

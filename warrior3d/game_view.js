@@ -567,12 +567,14 @@ class GameView {
 
     // Keep redrawing the map (not the HUD or panels) while anything is in motion.
     kickAnim() {
-        if (this.animFrame || !this.fx.busy) return;
+        if (this.animFrame || (!this.fx.busy && !this.hitFlashes.length)) return;
         this.animFrame = requestAnimationFrame(() => {
             this.animFrame = 0;
-            if (!this.showingWorldMap) this.drawScene();
+            if (!this.showingWorldMap) this.drawAnimationFrame();
         });
     }
+
+    drawAnimationFrame() { this.drawScene(); }
 
     drawHitBang(cx, cy, color, rot, points) {
         const outer = HEX_SIZE * 0.5, inner = HEX_SIZE * 0.2, N = points;
@@ -598,8 +600,7 @@ class GameView {
             points: Rando.int(6, 8),
             color: Rando.choice(HIT_BANG_COLORS),
         });
-        this.render();                        // show it now...
-        setTimeout(() => this.render(), HIT_FLASH_MS + 16);  // ...and clear it after it expires
+        this.kickAnim();
     }
 
     drawHitFlashes() {

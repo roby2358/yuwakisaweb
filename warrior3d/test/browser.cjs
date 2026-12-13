@@ -16,42 +16,64 @@ async function measureField(page) {
         const tiles=new Set([...view.tiles.values()].map(t=>t.mesh));
         const draw=view.realm.draw.bind(view.realm);
         let draws=0;
-        view.realm.draw=()=>{draws++;draw();};
+        const renderer=view.realm.renderer;
+        const gl=renderer.isWebGLRenderer && renderer.getContext();
+        const pixel=new Uint8Array(4);
+        view.realm.draw=()=>{
+            draws++;
+            draw();
+            // Include GPU completion; submission alone can hide a long backlog.
+            if(gl) gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+        };
         const start=performance.now();
         for(let i=0;i<12;i++) view.render();
         const idleMs=Math.round(performance.now()-start);
         const idleDraws=draws;
-        deselectPlayer();
-        view.render();
-        selectPlayer();
-        view.render();
-        const rebuilt=[...view.tiles.values()].filter(t=>!tiles.has(t.mesh)).length;
-        await nextFrame();
-        async function shortPans() {
-            const before=performance.now();
+        async function sample(action) {
+            await nextFrame();
+            const start=performance.now(), initial=draws;
             for(let i=0;i<10;i++) {
-                view.panTo(view.panX+(i%2? -5:5),view.panY);
-                view.drawScene();
+                action(i);
                 await nextFrame();
             }
-            return Math.round((performance.now()-before)/10);
+            return {ms:Math.round((performance.now()-start)/10),draws:draws-initial};
         }
-        const panMs=await shortPans();
+        const selection=await sample(i=>{
+            if(i%2) selectPlayer(); else deselectPlayer();
+            view.render();
+        });
+        const rebuilt=[...view.tiles.values()].filter(t=>!tiles.has(t.mesh)).length;
+        const shortPans=()=>sample(i=>{
+            view.panTo(view.panX+(i%2? -5:5),view.panY);
+            view.requestCameraFrame();
+        });
+        const pan=await shortPans();
         const explored=state.world.revealed;
         state.world.revealed=new Set(state.world.hexes.keys());
         view.render();
         await nextFrame();
-        const largePanMs=await shortPans();
+        const largePan=await shortPans();
+        const drag=await sample(i=>{
+            view.panTo(view.panX+(i<5?45:-45),view.panY);
+            view.requestCameraFrame();
+        });
+        const zoom=await sample(()=>view.zoom(1.015,720,450));
+        const beforeSettle=draws;
+        await new Promise(resolve=>setTimeout(resolve,150));
+        if(view.lastCamera.scale!==view.scale || draws-beforeSettle!==1) throw Error('zoom did not settle once');
         state.world.revealed=explored;
         view.realm.draw=draw;
         view.scale=original;
         view.centerOn(state.player);
         view.render();
-        return {idleDraws,idleMs,rebuilt,panMs,largePanMs};
+        return {idleDraws,idleMs,rebuilt,pan,largePan,selection,drag,zoom};
     });
-    console.log('12 stationary renders, selection toggle, mean pan frame:',metrics);
+    console.log('12 stationary renders; mean ms/frame and total 3D draws per 10 frames:',metrics);
     assert.equal(metrics.idleDraws,0);
     assert.equal(metrics.rebuilt,0);
+    assert.equal(metrics.selection.draws,0);
+    assert.equal(metrics.drag.draws,0);
+    assert.equal(metrics.zoom.draws,0);
 }
 async function run() {
     const browser = await chromium.launch({
@@ -110,11 +132,50 @@ async function run() {
         assert.deepEqual(move.hit,{q:move.q,r:move.r});
         await page.mouse.click(move.x,move.y);
         assert.deepEqual(await page.evaluate(()=>[state.player.q,state.player.r]),[move.q,move.r]);
+        await page.waitForFunction(()=>{
+            const [x,z]=Models.point(state.player.q,state.player.r);
+            return !view.fx.sliding && view.hero.position.x===x && view.hero.position.z===z;
+        });
         await page.keyboard.press('m');
         await shot('overview');
         await page.keyboard.press('Escape');
+        const turn=await page.evaluate(()=>state.turn);
+        if(process.env.MEASURE) await page.evaluate(async()=>{
+            // Exercise a crowded turn even when the starting area is quiet.
+            const {player,world,em}=state;
+            const spots=hexesInRange(player.q,player.r,3).filter(({q,r})=>
+                hexDistance(q,r,player.q,player.r)===3 && world.visible.has(hexKey(q,r)) &&
+                world.isPassable(world.getHex(q,r)) && !world.poiAt(q,r) &&
+                !em.enemies.some(e=>e.q===q && e.r===r));
+            if(spots.length<4) throw Error('Not enough free hexes for turn benchmark');
+            const squad=spots.slice(0,4).map(({q,r})=>em.spawn(ENEMY_TYPE.DRUDGE,q,r,q,r));
+            view.render();
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+            window.turnStats={saveMs:0,draws:0};
+            const save=saves.save.bind(saves), draw=view.realm.draw.bind(view.realm);
+            saves.save=(...args)=>{
+                const start=performance.now();
+                save(...args);
+                turnStats.saveMs=Math.round(performance.now()-start);
+            };
+            view.realm.draw=()=>{turnStats.draws++;draw();};
+            document.querySelector('#end-turn').addEventListener('click',()=>{
+                const start=performance.now();
+                requestAnimationFrame(function ready(){
+                    if(phase!=='player') return requestAnimationFrame(ready);
+                    turnStats.turnMs=Math.round(performance.now()-start);
+                    turnStats.moved=squad.filter((e,i)=>e.q!==spots[i].q || e.r!==spots[i].r).length;
+                });
+            },{capture:true});
+        });
         await page.click('#end-turn');
-        await page.waitForFunction(()=>localStorage.warrior3d_save);
+        await page.waitForFunction(t=>localStorage.warrior3d_save && state.turn===t+1 && phase==='player',turn);
+        if(process.env.MEASURE) {
+            await page.waitForFunction(()=>turnStats.turnMs!==undefined);
+            const stats=await page.evaluate(()=>turnStats);
+            console.log('End turn:',stats);
+            assert.ok(stats.moved>=2,'Multiple enemies should move in the benchmark');
+        }
         assert.equal(await page.evaluate(()=>localStorage.getItem('warrior_save')),null);
         await page.reload();
         await page.click('#intro-continue');

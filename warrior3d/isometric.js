@@ -9,9 +9,9 @@ class IsometricView extends GameView {
         this.tilt = .83;
         this.angle = Math.PI/9;
         this.tiles = new Map();
-        this.outline = Landscape.outline();
         this.sceneDirty = true;
         this.cameraFrame = 0;
+        this.cameraSettle = 0;
         this.lastCamera = null;
         this.cursor=document.querySelector('#hex-cursor');
         this.units = new Map();
@@ -63,18 +63,38 @@ class IsometricView extends GameView {
         if(this.cameraFrame || this.showingWorldMap) return;
         this.cameraFrame=requestAnimationFrame(()=>{
             this.cameraFrame=0;
-            if(!this.showingWorldMap) this.drawScene();
+            if(this.showingWorldMap) return;
+            if(!this.previewCamera()) this.drawScene();
         });
     }
-    // An orthographic pan is a translation. Draw a little beyond the screen
-    // and let the compositor slide that frame until we need more terrain.
+    // Orthographic zoom and pan are exact 2D transforms until the viewport
+    // reaches the edge of the buffered terrain. Keep labels at native size.
+    previewCamera() {
+        const last=this.lastCamera;
+        if(!last || last.angle!==this.angle || this.fx.busy || this.sceneDirty) return false;
+        const ratio=this.scale/last.scale;
+        const dx=this.panX-last.x*ratio, dy=this.panY-last.y*ratio;
+        const pad=last.margin*ratio;
+        const outside=dx>pad || dy>pad || dx+innerWidth*ratio+pad<innerWidth ||
+            dy+innerHeight*ratio+pad<innerHeight;
+        if(outside && !last.complete) return false;
+        const style=this.realm.renderer.domElement.style;
+        style.transformOrigin=`${last.margin}px ${last.margin}px`;
+        style.transform=`translate3d(${dx}px,${dy}px,0) scale(${ratio})`;
+        this.ctx.clearRect(0,0,innerWidth,innerHeight);
+        this.fx.beginFrame(performance.now());
+        this.preview();
+        this.drawOverlay(this.units.keys());
+        clearTimeout(this.cameraSettle);
+        if(ratio!==1) this.cameraSettle=setTimeout(()=>this.drawScene(),100);
+        return true;
+    }
     syncCamera() {
-        const margin=80;
+        const margin=Math.round(Math.min(256,Math.max(96,innerWidth/6)));
         const key=[this.scale,this.angle,innerWidth,innerHeight].join(':');
         const last=this.lastCamera;
-        if(!last || key!==last.key ||
-            Math.abs(this.panX-last.x)>margin || Math.abs(this.panY-last.y)>margin) {
-            this.lastCamera={key,x:this.panX,y:this.panY,margin};
+        if(!last || key!==last.key || Math.abs(this.panX-last.x)>margin || Math.abs(this.panY-last.y)>margin) {
+            this.lastCamera={key,x:this.panX,y:this.panY,margin,angle:this.angle,scale:this.scale};
             this.realm.frame(this.scale,this.tilt,this.angle,...this.ground(innerWidth/2,innerHeight/2),24,margin);
             this.sceneDirty=true;
         }
@@ -186,39 +206,43 @@ class IsometricView extends GameView {
         ctx.lineWidth=width;
         ctx.stroke();
     }
-    showLand(occupied) {
-        const {world}=this.state;
-        const active=new Set();
+    bufferedBounds() {
         const {margin,x:originX,y:originY}=this.lastCamera;
         const pad=margin+2*this.scale;
         const left=this.panX-originX-pad, top=this.panY-originY-pad;
         const right=left+innerWidth+2*pad, bottom=top+innerHeight+2*pad;
+        return {left,top,right,bottom};
+    }
+    showLand(occupied,bounds) {
+        const {world}=this.state;
+        const active=new Set();
+        const {left,top,right,bottom}=bounds;
+        // A small explored island can slide freely if no geometry is clipped.
+        const inset=5*this.scale;
+        let complete=true;
         for(const key of this.landKeys(left,top,right,bottom)) {
             const hex=world.hexes.get(key);
             if(!hex) continue;
             const {q,r}=hex, {x,y}=this.hexToScreen(q,r);
             if(x<left || y<top || x>right || y>bottom) continue;
+            if(x<left+inset || y<top+inset || x>right-inset || y>bottom-inset) complete=false;
             active.add(key);
             const visible=world.visible.has(key), taken=occupied.has(key);
             const poi=hex.poi ? world.poiAt(q,r) : null;
             const prizeAngle=!taken && GameView.specialPrizeHex(hex) ? this.angle : null;
             const stamp=[hex.terrain,visible,taken,hex.poi,poi?.closed,poi?.ruinState,hex.goldDeposit,hex.crop,hex.skillGem,!!hex.magicItem,prizeAngle].join(':');
             const old=this.tiles.get(key);
-            if(old?.stamp===stamp) {
-                this.updateOutline(key,old);
-                continue;
-            }
+            if(old?.stamp===stamp) continue;
             if(old) this.removeTile(key);
             const mesh=Landscape.build(hex,visible,taken,poi,prizeAngle);
             const [tx,tz]=Models.point(q,r);
             mesh.position.set(tx,Landscape.height(hex),tz);
-            const tile={stamp,mesh,outline:null};
-            this.tiles.set(key,tile);
-            this.updateOutline(key,tile);
+            this.tiles.set(key,{stamp,mesh});
             this.realm.stage.add(mesh);
             this.sceneDirty=true;
         }
         for(const key of this.tiles.keys()) if(!active.has(key)) this.removeTile(key);
+        this.lastCamera.complete=complete && active.size===world.revealed.size;
     }
     // Early on, scan the small revealed set. Later, bound the search by the
     // viewport's four ground-plane corners, with room for tile elevation.
@@ -239,19 +263,6 @@ class IsometricView extends GameView {
             const key=hexKey(q,r);
             if(revealed.has(key)) yield key;
         }
-    }
-    updateOutline(key,tile) {
-        const {selected,targeting,reachable}=this.vctx;
-        const show=selected && !targeting && reachable?.get(key)>0;
-        if(show===!!tile.outline) return;
-        if(show) {
-            tile.outline=this.outline.clone();
-            tile.mesh.add(tile.outline);
-        } else {
-            tile.mesh.remove(tile.outline);
-            tile.outline=null;
-        }
-        this.sceneDirty=true;
     }
     removeTile(key) {
         const {mesh}=this.tiles.get(key);
@@ -303,9 +314,13 @@ class IsometricView extends GameView {
         this.ctx.restore();
         this.healthBar(heroPos,player.hp/player.maxHP(),IsometricView.warriorBarOffset,'#57ef78');
     }
-    prepareEnemies() {
+    prepareEnemies({left,top,right,bottom}) {
         const {world,em}=this.state;
-        const enemies=em.enemies.filter(e=>world.visible.has(hexKey(e.q,e.r)) && this.onScreen(e.q,e.r));
+        const enemies=em.enemies.filter(e=>{
+            if(!world.visible.has(hexKey(e.q,e.r))) return false;
+            const {x,y}=this.hexToScreen(e.q,e.r);
+            return x>=left && y>=top && x<=right && y<=bottom;
+        });
         const current=new Set(enemies);
         for(const [enemy,mesh] of this.units) {
             if(current.has(enemy)) continue;
@@ -327,6 +342,9 @@ class IsometricView extends GameView {
     marks() {
         const v=this.vctx;
         if(v.selected && !v.targeting) {
+            for(const [key,cost] of v.reachable) {
+                if(cost>0) this.ring(parseHexKey(key),'#ffe088',this.scale*.042,'transparent');
+            }
             for(const key of v.attackable) this.ring(parseHexKey(key),'#ff7966',2,'#ff433e44');
         }
         if(v.targeting) for(const key of v.targeting.validHexes) this.ring(parseHexKey(key),'#9cecff',2,'#42dfff42');
@@ -352,15 +370,29 @@ class IsometricView extends GameView {
         }
     }
     drawScene() {
+        clearTimeout(this.cameraSettle);
         if(!this.state.player) return;
         this.ctx.clearRect(0,0,innerWidth,innerHeight);
         if(this.showingWorldMap) return this.renderWorldMap();
         this.fx.beginFrame(performance.now());
         this.preview();
-        const enemies=this.prepareEnemies();
-        const occupied=new Set([...enemies,this.state.player].map(e=>hexKey(e.q,e.r)));
         this.syncCamera();
-        this.showLand(occupied);
+        const bounds=this.bufferedBounds();
+        const enemies=this.prepareEnemies(bounds);
+        const occupied=new Set([...enemies,this.state.player].map(e=>hexKey(e.q,e.r)));
+        this.showLand(occupied,bounds);
+        this.drawOverlay(enemies);
+    }
+    drawAnimationFrame() {
+        if(this.fx.sliding && !this.realm.frameReady()) {
+            this.kickAnim();
+            return;
+        }
+        this.ctx.clearRect(0,0,innerWidth,innerHeight);
+        this.fx.beginFrame(performance.now());
+        this.drawOverlay(this.units.keys());
+    }
+    drawOverlay(enemies) {
         this.marks();
         this.showArmy(enemies);
         if(this.sceneDirty) {
