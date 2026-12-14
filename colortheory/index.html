@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color Theory</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; height:100vh; height:100dvh; display:flex; flex-direction:column; background:white; color:#202320; font:14px Arial,sans-serif }
+main { flex:1; min-height:0; position:relative }
+canvas { position:absolute; width:100%; height:100% }
+footer, h1, label, button, #swatches { display:flex; align-items:center }
+footer { padding:20px 3vw; gap:24px; background:white; border-top:1px solid #0001 }
+h1 { font-size:22px; letter-spacing:-1px; margin:0 auto 0 0; gap:10px }
+#swatches { gap:4px }
+i { width:25px; height:25px; border-radius:50% }
+label { gap:10px; font-weight:600 }
+select, button { background:white; color:inherit; font:inherit; height:44px; border:1px solid #dadbd7; border-radius:10px; padding:0 12px; cursor:pointer }
+select { font-weight:400 }
+button { background:#202320; color:white; border:0; gap:10px; padding:0 20px; font-weight:bold; justify-content:center }
+button:hover { background:#414540 }
+select:hover { border-color:#777 }
+@media(max-width:1480px){
+footer { gap:14px }
+label { flex-direction:column; align-items:start; gap:5px; font-size:12px }
+select { font-size:14px }
+i { width:18px; height:18px }
+}
+@media(max-width:1150px){
+footer { display:grid; grid-template-columns:1fr 1fr; padding:14px; gap:12px }
+#swatches { justify-self:end }
+button { align-self:end; padding:0 4px; gap:4px; font-size:13px }
+select { width:100%; min-width:0; padding:0 5px }
+label { min-width:0 }
+h1 { font-size:19px }
+}
+</style>
+</head>
+<body>
+<main><canvas aria-label="Packed circles colored with the selected palette"></canvas></main>
+<footer>
+<h1><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="10" r="9"/><circle cx="10" cy="21" r="9"/><circle cx="22" cy="21" r="9"/></svg>Color Theory</h1>
+<div id="swatches"></div>
+<label>Palette<select id="palette"><option value="">Random</option></select></label>
+<label>Fill<select id="fill"><option value="random">Random</option><option value="up">Bottom to top</option><option value="radial">Radial from center</option></select></label>
+<label>Background<select id="background">
+  <option value="white">White</option>
+  <option value="black">Black</option>
+  <option value="dark">Dark palette</option>
+  <option value="light">Light palette</option>
+</select></label>
+<button><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h2c6 0 8 12 14 12h2m-4-4 4 4-4 4M3 18h2q2 0 4-3m5-7q2-2 5-2h2m-4-4 4 4-4 4"/></svg>Random palette</button>
+</footer>
+<script src="colortheory.js"></script>
+<script>
+const canvas = document.querySelector('canvas');
+const ctx = canvas.getContext('2d');
+const palette = document.querySelector('#palette');
+const fill = document.querySelector('#fill');
+const background = document.querySelector('#background');
+const swatches = document.querySelector('#swatches');
+const generators = ColorTheory.SchemeGenerators;
+for (const key of Object.keys(generators)) {
+  const name = key[0].toUpperCase() + key.slice(1).replace(/[A-Z]/g, c => ' ' + c.toLowerCase());
+  palette.add(new Option(name, key));
+}
+
+let colors = ['#173c49','#21968e','#f4bc45','#ff986e','#eb5040'];
+let circles = [], width, height;
+
+function pack(w, h) {
+  const gap = 3;
+  const radius = () => 20 + Math.random() * 20;
+  const result = [];
+  const pairs = [];
+  function add(x, y, r, neighbors) {
+    const circle = { x, y, r, sample:Math.random() };
+    for (const other of neighbors) {
+      if (Math.hypot(x-other.x, y-other.y) <= r + other.r + gap + .01)
+        pairs.push([other, circle]);
+    }
+    result.push(circle);
+  }
+  const first = radius(), second = radius();
+  add(w/2, h/2, first, []);
+  add(w/2 + first + second + gap, h/2, second, result);
+
+  // Grow outward by placing a circle tangent to both ends of each pair.
+  for (let i=0; i<pairs.length; i++) {
+    const [a,b] = pairs[i];
+    const dx = b.x-a.x, dy = b.y-a.y, d = Math.hypot(dx,dy);
+    const nearby = result.filter(c => Math.abs(c.x-a.x)<170 && Math.abs(c.y-a.y)<170);
+    for (const side of [-1,1]) {
+      for (let r=radius(); r>=20; r=r===20 ? 0 : Math.max(20,r-5)) {
+        const da = a.r+r+gap, db = b.r+r+gap;
+        const along = (da*da-db*db+d*d)/(2*d);
+        const across = side*Math.sqrt(da*da-along*along);
+        const x = a.x+(dx*along-dy*across)/d;
+        const y = a.y+(dy*along+dx*across)/d;
+        if (x < -r || x > w+r || y < -r || y > h+r) continue;
+        if (nearby.some(c => (x-c.x)**2+(y-c.y)**2 < (r+c.r+gap-.001)**2)) continue;
+        add(x,y,r,nearby);
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+function draw() {
+  const bg = backgroundColor();
+  canvas.style.backgroundColor = bg;
+  const circleColors = colors.filter(color => color !== bg);
+  ctx.clearRect(0,0,width,height);
+  for (const {x,y,r,sample} of circles) {
+    let t = sample;
+    if (fill.value === 'up') t = 1-y/height;
+    if (fill.value === 'radial') t = Math.hypot(x-width/2,y-height/2)/Math.hypot(width/2,height/2);
+    ctx.fillStyle = circleColors[Math.min(circleColors.length-1,Math.max(0,Math.floor(t*circleColors.length)))];
+    ctx.beginPath();
+    ctx.arc(x,y,r,0,2*Math.PI);
+    ctx.fill();
+  }
+}
+
+function backgroundColor() {
+  const luminance = hex => ColorTheory.rgbLuminance(
+    hex.slice(1).match(/../g).map(channel => parseInt(channel, 16) / 255)
+  );
+  const sorted = [...colors].sort((a,b) => luminance(a) - luminance(b));
+  const options = { white:'white', black:'black', dark:sorted[0], light:sorted[sorted.length-1] };
+  return options[background.value];
+}
+
+function showPalette() {
+  swatches.replaceChildren(...colors.map(color => {
+    const dot = document.createElement('i');
+    dot.style.background = dot.title = color;
+    return dot;
+  }));
+  draw();
+}
+
+function randomize() {
+  const generate = generators[palette.value];
+  const rgb = generate
+    ? generate({a:Math.random(), r:ColorTheory.randomR(Math.random)}, Math.random)
+    : ColorTheory.randomScheme(Math.random);
+  colors = rgb.map(c => ColorTheory.rgbToHex(...c));
+  showPalette();
+}
+
+function resize() {
+  width = canvas.clientWidth;
+  height = canvas.clientHeight;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width*scale);
+  canvas.height = Math.round(height*scale);
+  ctx.setTransform(scale,0,0,scale,0,0);
+  circles = pack(width,height);
+  draw();
+}
+palette.onchange = randomize;
+fill.onchange = draw;
+background.onchange = draw;
+document.querySelector('button').onclick = randomize;
+showPalette();
+new ResizeObserver(resize).observe(canvas.parentElement);
+</script>
+</body>
+</html>
