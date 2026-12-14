@@ -44,7 +44,7 @@ test('lamp opens offline and discs circulate in both directions', async t => {
   await mode.click();
   assert.ok(await snapshot() === original);
   await mode.click();
-  const generate = page.getByRole('button',{name:'Random palette'});
+  const generate = page.locator('nav').getByRole('button',{name:'Random palette'});
   await generate.click();
   const first = await page.evaluate(()=>colors);
   assert.equal(first.length,8);
