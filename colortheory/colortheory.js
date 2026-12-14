@@ -11,7 +11,7 @@
 //   const { r, g, b } = colormap.apply(t);   // t in [0, 1]
 //
 // Conversions:
-//   const [r, g, b] = ColorTheory.hslToRgb(h, s, l);
+//   const [r, g, b] = ColorTheory.oklchToRgb(lightness, chroma, hueTurns);
 //   const hex = ColorTheory.rgbToHex(r, g, b);
 
 class ColorTheory {
@@ -25,74 +25,40 @@ class ColorTheory {
         return Math.max(0, Math.min(1, value));
     }
 
-    static sqr(x) {
-        return x * x;
+    static oklabToLinearRgb(L, a, b) {
+        const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+        const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+        const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+        return [
+            4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+            -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+            -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
+        ];
     }
 
-    static hslToRgb(h, s, l) {
-        s = ColorTheory.clamp01(s);
-        l = ColorTheory.clamp01(l);
-        const chroma = (1 - Math.abs(2 * l - 1)) * s;
-        const hp = ColorTheory.mod1(h) * 6;
-        const x = chroma * (1 - Math.abs((hp % 2) - 1));
-
-        let r1, g1, b1;
-        const sector = Math.floor(hp);
-        switch (sector) {
-            case 0:
-                [r1, g1, b1] = [chroma, x, 0];
-                break;
-            case 1:
-                [r1, g1, b1] = [x, chroma, 0];
-                break;
-            case 2:
-                [r1, g1, b1] = [0, chroma, x];
-                break;
-            case 3:
-                [r1, g1, b1] = [0, x, chroma];
-                break;
-            case 4:
-                [r1, g1, b1] = [x, 0, chroma];
-                break;
-            case 5:
-                [r1, g1, b1] = [chroma, 0, x];
-                break;
-            default:
-                [r1, g1, b1] = [chroma, 0, x];
+    // Search along a fixed hue and lightness for the highest in-gamut chroma.
+    static fitChroma(chroma, linearAt) {
+        const fits = rgb => rgb.every(v => v >= 0 && v <= 1);
+        let low = 0;
+        let high = Math.max(0, chroma);
+        const rgb = linearAt(high);
+        if (fits(rgb)) return rgb;
+        for (let i = 0; i < 16; i++) {
+            const mid = (low + high) / 2;
+            if (fits(linearAt(mid))) low = mid;
+            else high = mid;
         }
-        const m = l - chroma / 2;
-        return [r1 + m, g1 + m, b1 + m];
+        return linearAt(low);
     }
 
-    static rgbToHsl(r, g, b) {
-        const cmax = Math.max(r, Math.max(g, b));
-        const cmin = Math.min(r, Math.min(g, b));
-        const d = cmax - cmin;
-
-        const l = (cmax + cmin) / 2;
-
-        const s = (d === 0) ? 0 : d / (1 - Math.abs(2 * l - 1));
-
-        let h;
-        if (d === 0) {
-            h = 0;
-        } else if (cmax === r) {
-            h = (g - b) / d;
-        } else if (cmax === g) {
-            h = (b - r) / d + 2;
-        } else {
-            h = (r - g) / d + 4;
-        }
-
-        return [ColorTheory.mod1(h / 6), s, l];
-    }
-
-    static pixToRGBLuminosity(radial) {
-        return ColorTheory.hslToRgb(radial.a, 1, ColorTheory.sqr(1 - radial.r));
-    }
-
-    static pixToRGBSaturation(radial) {
-        return ColorTheory.hslToRgb(radial.a, radial.r, 0.5);
+    static oklchToRgb(lightness, chroma, hueTurns) {
+        const L = ColorTheory.clamp01(lightness);
+        if (L === 0 || L === 1) return [L, L, L];
+        const angle = ColorTheory.mod1(hueTurns) * 2 * Math.PI;
+        const x = Math.cos(angle);
+        const y = Math.sin(angle);
+        const rgb = ColorTheory.fitChroma(chroma, c => ColorTheory.oklabToLinearRgb(L, c * x, c * y));
+        return rgb.map(v => v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
     }
 
     // --- Schemes ---
@@ -104,7 +70,9 @@ class ColorTheory {
     }
 
     static rgbLuminance(color) {
-        const [r, g, b] = color;
+        const [r, g, b] = color.map(v =>
+            v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+        );
         return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     }
 
@@ -112,91 +80,57 @@ class ColorTheory {
         return [...colors].sort((a, b) => ColorTheory.rgbLuminance(a) - ColorTheory.rgbLuminance(b));
     }
 
-    static monochromatic(radial, randomFn) {
-        const radials = [];
-        for (let i = 0; i < 5; i++) {
-            radials.push(ColorTheory.randomR(randomFn));
+    static paletteFromSpokes(radial, randomFn, offsets) {
+        const spokes = [...offsets];
+        // Shuffle hue assignments so each hue can play a light or dark role.
+        for (let i = spokes.length - 1; i > 0; i--) {
+            const j = Math.floor(randomFn() * (i + 1));
+            [spokes[i], spokes[j]] = [spokes[j], spokes[i]];
         }
-        radials.sort((a, b) => a - b);
-        const palette = radials.map(r => ColorTheory.pixToRGBLuminosity({ a: radial.a, r: r }));
-        return ColorTheory.sortPaletteByLuminance(palette);
+
+        // A shared intensity keeps the palette cohesive. Give midtones the
+        // most chroma and leave room for a tinted highlight and deep shadow.
+        const intensity = 0.12 + 0.13 * ColorTheory.clamp01(radial.r / 0.8);
+        const tones = [0.28, 0.43, 0.59, 0.74, 0.89];
+        const weights = [0.58, 0.85, 1, 0.9, 0.55];
+        const colors = spokes.map((offset, i) => {
+            const lightness = tones[i] + (randomFn() - 0.5) * 0.06;
+            const hue = radial.a + offset * ColorTheory.OneSpoke;
+            return ColorTheory.oklchToRgb(lightness, intensity * weights[i], hue);
+        });
+        return ColorTheory.sortPaletteByLuminance(colors);
+    }
+
+    static monochromatic(radial, randomFn) {
+        return ColorTheory.paletteFromSpokes(radial, randomFn, [0, 0, 0, 0, 0]);
     }
 
     static analogous(radial, randomFn) {
-        const palette = [
-            { a: radial.a, r: radial.r },
-            { a: radial.a, r: ColorTheory.randomR(randomFn) },
-            { a: ColorTheory.mod1(radial.a + ColorTheory.OneSpoke), r: radial.r },
-            { a: ColorTheory.mod1(radial.a + ColorTheory.OneSpoke), r: ColorTheory.randomR(randomFn) },
-            { a: ColorTheory.mod1(radial.a - ColorTheory.OneSpoke), r: radial.r }
-        ].map(rd => ColorTheory.pixToRGBLuminosity(rd));
-        return ColorTheory.sortPaletteByLuminance(palette);
+        return ColorTheory.paletteFromSpokes(radial, randomFn, [0, 0, 1, 1, -1]);
     }
 
     static triad(radial, randomFn) {
-        const palette = [
-            { a: radial.a, r: radial.r },
-            { a: radial.a, r: ColorTheory.randomR(randomFn) },
-            { a: ColorTheory.mod1(radial.a + 4 * ColorTheory.OneSpoke), r: radial.r },
-            { a: ColorTheory.mod1(radial.a + 4 * ColorTheory.OneSpoke), r: ColorTheory.randomR(randomFn) },
-            { a: ColorTheory.mod1(radial.a - 4 * ColorTheory.OneSpoke), r: radial.r }
-        ].map(rd => ColorTheory.pixToRGBLuminosity(rd));
-        return ColorTheory.sortPaletteByLuminance(palette);
+        return ColorTheory.paletteFromSpokes(radial, randomFn, [0, 0, 4, 4, -4]);
     }
 
     static complementary(radial, randomFn) {
-        const palette = [
-            { a: radial.a, r: radial.r },
-            { a: radial.a, r: ColorTheory.clamp01(radial.r - 0.1) },
-            { a: radial.a, r: ColorTheory.clamp01(radial.r + 0.1) },
-            { a: ColorTheory.mod1(radial.a + 6 * ColorTheory.OneSpoke), r: radial.r },
-            { a: ColorTheory.mod1(radial.a + 6 * ColorTheory.OneSpoke), r: ColorTheory.randomR(randomFn) }
-        ].map(rd => ColorTheory.pixToRGBLuminosity(rd));
-        return ColorTheory.sortPaletteByLuminance(palette);
+        return ColorTheory.paletteFromSpokes(radial, randomFn, [0, 0, 0, 6, 6]);
     }
 
     static splitComplementary(radial, randomFn) {
-        const palette = [
-            { a: radial.a, r: radial.r },
-            { a: ColorTheory.mod1(radial.a + 5 * ColorTheory.OneSpoke), r: radial.r },
-            { a: ColorTheory.mod1(radial.a + 5 * ColorTheory.OneSpoke), r: ColorTheory.randomR(randomFn) },
-            { a: ColorTheory.mod1(radial.a - 5 * ColorTheory.OneSpoke), r: radial.r },
-            { a: ColorTheory.mod1(radial.a - 5 * ColorTheory.OneSpoke), r: ColorTheory.randomR(randomFn) }
-        ].map(rd => ColorTheory.pixToRGBLuminosity(rd));
-        return ColorTheory.sortPaletteByLuminance(palette);
+        return ColorTheory.paletteFromSpokes(radial, randomFn, [0, 5, 5, -5, -5]);
     }
 
     static doubleSplitComplementary(radial, randomFn) {
-        const palette = [
-            { a: radial.a, r: radial.r },
-            { a: ColorTheory.mod1(radial.a + 1 * ColorTheory.OneSpoke), r: radial.r },
-            { a: ColorTheory.mod1(radial.a - 1 * ColorTheory.OneSpoke), r: radial.r },
-            { a: ColorTheory.mod1(radial.a + 5 * ColorTheory.OneSpoke), r: radial.r },
-            { a: ColorTheory.mod1(radial.a - 5 * ColorTheory.OneSpoke), r: radial.r }
-        ].map(rd => ColorTheory.pixToRGBLuminosity(rd));
-        return ColorTheory.sortPaletteByLuminance(palette);
+        return ColorTheory.paletteFromSpokes(radial, randomFn, [0, 1, -1, 5, -5]);
     }
 
     static square(radial, randomFn) {
-        const palette = [
-            { a: radial.a, r: radial.r },
-            { a: radial.a, r: ColorTheory.randomR(randomFn) },
-            { a: ColorTheory.mod1(radial.a + 3 * ColorTheory.OneSpoke), r: radial.r },
-            { a: ColorTheory.mod1(radial.a - 3 * ColorTheory.OneSpoke), r: radial.r },
-            { a: ColorTheory.mod1(radial.a + 6 * ColorTheory.OneSpoke), r: radial.r }
-        ].map(rd => ColorTheory.pixToRGBLuminosity(rd));
-        return ColorTheory.sortPaletteByLuminance(palette);
+        return ColorTheory.paletteFromSpokes(radial, randomFn, [0, 0, 3, -3, 6]);
     }
 
     static compound(radial, randomFn) {
-        const palette = [
-            { a: radial.a, r: radial.r },
-            { a: ColorTheory.mod1(radial.a - 1 * ColorTheory.OneSpoke), r: radial.r },
-            { a: ColorTheory.mod1(radial.a - 1 * ColorTheory.OneSpoke), r: ColorTheory.randomR(randomFn) },
-            { a: ColorTheory.mod1(radial.a - 5 * ColorTheory.OneSpoke), r: radial.r },
-            { a: ColorTheory.mod1(radial.a - 5 * ColorTheory.OneSpoke), r: ColorTheory.randomR(randomFn) }
-        ].map(rd => ColorTheory.pixToRGBLuminosity(rd));
-        return ColorTheory.sortPaletteByLuminance(palette);
+        return ColorTheory.paletteFromSpokes(radial, randomFn, [0, -1, -1, -5, -5]);
     }
 
     static SchemeGenerators = {
@@ -215,6 +149,21 @@ class ColorTheory {
         const i = Math.floor(randomFn() * schemes.length);
         const radial = { a: randomFn(), r: ColorTheory.randomR(randomFn) };
         return schemes[i](radial, randomFn);
+    }
+
+    // Return CSS-ready #rrggbb colors ordered from darkest to lightest. An empty scheme picks one at random.
+    static hexPalette(scheme, randomFn) {
+        if (typeof scheme !== 'string' || typeof randomFn !== 'function') {
+            throw new TypeError('Expected a scheme string and a random function');
+        }
+        const generate = ColorTheory.SchemeGenerators[scheme];
+        if (scheme && !Object.hasOwn(ColorTheory.SchemeGenerators, scheme)) {
+            throw new RangeError('Unknown palette scheme');
+        }
+        const rgb = scheme
+            ? generate({ a: randomFn(), r: ColorTheory.randomR(randomFn) }, randomFn)
+            : ColorTheory.randomScheme(randomFn);
+        return rgb.map(color => ColorTheory.rgbToHex(...color));
     }
 
     // --- Helpers ---
@@ -245,9 +194,13 @@ class ColorTheory {
         };
     }
 
+    static bandIndex(t, count) {
+        return Math.min(count - 1, Math.floor(ColorTheory.clamp01(t) * count));
+    }
+
     static bands(colors) {
         return (v) => {
-            const i = Math.min(colors.length - 1, Math.floor(v * colors.length));
+            const i = ColorTheory.bandIndex(v, colors.length);
             const [r, g, b] = colors[i];
             return { r, g, b };
         };
