@@ -28,22 +28,27 @@ test('GPU attention, circulation and instanced rendering',async t=>{
     // Two tokens isolate both branches of the overlap law, without any
     // order-dependent interactions from the sequential reference solver.
     const comparisons=[];
-    for(const distance of [150,95,45]){
-      discs=original.slice(0,2).map((d,i)=>({...d,x:400+i*distance,y:300,
-        r:50,restArea:Math.PI*2500,heat:0,contacts:new Float32Array(40)}));
-      time=0;
-      gpu.reset(false);
-      advance(tick);
-      const positions=gpu.read(), velocities=gpu.read(1);
-      time=0;
-      step(tick);
-      for(const [i,d] of discs.entries()){
-        const j=i*4;
-        comparisons.push(Math.abs(d.x-positions[j]),Math.abs(d.y-positions[j+1]),
-          Math.abs(d.r-positions[j+2]),Math.abs(d.heat-positions[j+3]),
-          Math.abs(d.vx-velocities[j])*tick,Math.abs(d.vy-velocities[j+1])*tick);
+    const softness=$('soft').value;
+    for(const setting of [0,70,100]){
+      $('soft').value=setting;
+      for(const distance of [150,100,99.9,95,68,67,45]){
+        discs=original.slice(0,2).map((d,i)=>({...d,x:400+i*distance,y:300,
+          r:50,restArea:Math.PI*2500,heat:0,contacts:new Float32Array(40)}));
+        time=0;
+        gpu.reset(false);
+        advance(tick);
+        const positions=gpu.read(), velocities=gpu.read(1);
+        time=0;
+        step(tick);
+        for(const [i,d] of discs.entries()){
+          const j=i*4;
+          comparisons.push(Math.abs(d.x-positions[j]),Math.abs(d.y-positions[j+1]),
+            Math.abs(d.r-positions[j+2]),Math.abs(d.heat-positions[j+3]),
+            Math.abs(d.vx-velocities[j])*tick,Math.abs(d.vy-velocities[j+1])*tick);
+        }
       }
     }
+    $('soft').value=softness;
     discs=original;
     time=0;
     gpu.reset();
@@ -71,18 +76,22 @@ test('GPU attention, circulation and instanced rendering',async t=>{
     $('perDisc').click();
     draw();
     const changed=before!==canvas.toDataURL();
+    const tinted=canvas.toDataURL();
+    $('randomPalette').click();
+    draw();
+    const recolored=tinted!==canvas.toDataURL();
     $('count').value=90;
     populate();
     advance(tick);
     draw();
-    return {settled,error:ctx.getError(),max:Math.max(...comparisons),valid,changed,
+    return {settled,error:ctx.getError(),max:Math.max(...comparisons),valid,changed,recolored,
       count:gpu.read().length/4,moving:travel.filter(v=>Math.min(...v)>height*.25).length};
   });
   t.diagnostic(JSON.stringify(result));
   assert.ok(result.settled);
   assert.ok(result.max<.001);
   assert.ok(result.moving>20);
-  assert.ok(result.valid && result.changed);
+  assert.ok(result.valid && result.changed && result.recolored);
   assert.equal(result.count,90);
   assert.equal(result.error,0);
   // Pick using the live texture after movement, then follow the pointer.

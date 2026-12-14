@@ -78,14 +78,13 @@ function transformer(gl,fragment){
         if(i==j) continue;
         vec4 b=token(j);
         vec2 d=a.xy-b.xy;
-        float dist=max(.001,length(d));
-        vec2 relativeValue=.5*d/dist;
-        // Fold the fixed query/key projections into two relative scores.
-        float w=.68-correction;
-        float overlap=a.z+b.z-dist;
-        float excess=dot(vec2(w*a.z,w),vec2(1.,b.z))-(1.-correction)*dist;
-        shift+=correction*max(overlap,0.)*relativeValue;
-        shift+=max(excess,0.)*relativeValue;
+        float sumR=a.z+b.z, d2=dot(d,d);
+        if(d2>=sumR*sumR) continue;
+        float dist=max(.001,sqrt(d2));
+        // Both heads share a direction. Fuse their weights before scaling it.
+        float overlap=sumR-dist;
+        float weight=max(correction*overlap,overlap-.32*sumR);
+        shift+=weight*(.5*d/dist);
       }
       vec2 pos=bound(a.xy+shift,a.z);
       vec2 old=texelFetch(motion,ivec2(i,0),0).xy;
@@ -126,8 +125,10 @@ function transformer(gl,fragment){
         if(j==i) continue;
         vec4 b=token(j);
         vec2 d=b.xy-a.xy;
-        float dist=max(.001,length(d));
-        contact(d/dist,1.-dist/(radius+b.z));
+        float sumR=radius+b.z, reach=1.17*sumR, d2=dot(d,d);
+        if(d2>=reach*reach) continue;
+        float dist=max(.001,sqrt(d2));
+        contact(d/dist,1.-dist/sumR);
       }
       p=(vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.)*1.16;
       gl_Position=vec4(((a.xy+p*radius)/size*2.-1.)*vec2(1,-1),0,1);
@@ -218,6 +219,7 @@ function transformer(gl,fragment){
     gl.uniform1f(attend.correction,.04*Math.exp(-.035*$('soft').value));
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
+  let uploadedPalette;
   function draw(){
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.viewport(0,0,canvas.width,canvas.height);
@@ -227,7 +229,10 @@ function transformer(gl,fragment){
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(render.p);
     gl.uniform1f(render.clockTime,time);
-    gl.uniform3fv(render.spectrum,colors.flatMap(hex=>hex.match(/../g).map(v=>parseInt(v,16)/255)));
+    if(colors!==uploadedPalette){
+      gl.uniform3fv(render.spectrum,colors.flatMap(hex=>hex.match(/../g).map(v=>parseInt(v,16)/255)));
+      uploadedPalette=colors;
+    }
     gl.uniform1i(render.perDisc,perDisc);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);
   }

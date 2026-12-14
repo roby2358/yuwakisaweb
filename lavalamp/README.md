@@ -29,7 +29,8 @@ The two heads combine to give
     c [s - d]+ + [(0.68 - c) s - (1 - c) d]+
     = max(0, c (s - d), s - d - 0.32 s)
 
-Each value is half the unit vector pointing away from the neighbor.
+The shader skips non-overlapping pairs using squared distance and evaluates
+the fused maximum for the remaining pairs. Each value is half the unit vector pointing away from the neighbor.
 The sum of weighted values moves the disc. This reproduces the pair
 correction with a custom attention rule. Simultaneous updates and float32
 arithmetic cause trajectories to diverge from the sequential CPU solver.
