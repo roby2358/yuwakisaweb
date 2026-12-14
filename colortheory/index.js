@@ -104,12 +104,18 @@ const fillPositions = {
     radial: circle => Math.hypot(circle.x - width / 2, circle.y - height / 2) / centerToCorner
 };
 
+const backgroundGradients = {
+    gradient: () => ctx.createLinearGradient(0, 0, width, height),
+    radialGradient: () => ctx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, centerToCorner)
+};
+
 function selectedBackground() {
     // ColorTheory returns the palette in increasing luminance order.
     const dark = colors[0];
     const light = colors[colors.length - 1];
-    if (background.value === 'gradient') {
-        const gradient = ctx.createLinearGradient(0, 0, width, height);
+    const createGradient = backgroundGradients[background.value];
+    if (createGradient) {
+        const gradient = createGradient();
         gradient.addColorStop(0, light);
         gradient.addColorStop(1, dark);
         return { backgroundStyle: gradient, foreground: colors.slice(1, -1) };

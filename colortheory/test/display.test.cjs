@@ -54,7 +54,7 @@ test('local page packs circles and respects every fill and background', { skip }
     });
     for (const mode of ['random', 'up', 'radial']) {
         await page.check(`input[name="fill"][value="${mode}"]`);
-        for (const bg of ['white', 'black', 'dark', 'light', 'gradient']) {
+        for (const bg of ['white', 'black', 'dark', 'light', 'gradient', 'radialGradient']) {
             await page.evaluate(() => { painted.length = 0; });
             await page.check(`input[name="background"][value="${bg}"]`);
             const result = await page.evaluate(() => ({
@@ -63,15 +63,18 @@ test('local page packs circles and respects every fill and background', { skip }
             const { width, height } = result;
             const dark = [28, 17, 105, 255];
             const light = [147, 255, 191, 255];
-            const gradient = bg === 'gradient';
+            const gradientPixels = {
+                gradient: [light, [88, 136, 148, 255], dark],
+                radialGradient: [dark, light, dark]
+            }[bg];
             const solid = { dark, light, white: [255, 255, 255, 255], black: [0, 0, 0, 255] };
-            const pixels = gradient ? [light, [88, 136, 148, 255], dark] : Array(3).fill(solid[bg]);
+            const pixels = gradientPixels ?? Array(3).fill(solid[bg]);
             for (const [i, pixel] of pixels.entries()) {
                 assert.ok(pixel.every((channel, j) => Math.abs(channel - result.samples[i][j]) <= 1),
                     `${bg} sample ${i}: ${result.samples[i]} expected ${pixel}`);
             }
             const reserved = { dark: initial.colors[0], light: initial.colors[4] }[bg];
-            const palette = gradient ? initial.colors.slice(1, -1) : initial.colors.filter(c => c !== reserved);
+            const palette = gradientPixels ? initial.colors.slice(1, -1) : initial.colors.filter(c => c !== reserved);
             const expected = initial.circles.map(({ x, y, sample }) => {
                 const position = {
                     random: sample,
