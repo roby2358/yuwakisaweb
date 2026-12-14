@@ -43,10 +43,10 @@ test('local page packs circles and respects every fill and background', { skip }
         };
     });
     for (const mode of ['random', 'up', 'radial']) {
-        await page.selectOption('#fill', mode);
+        await page.check(`input[name="fill"][value="${mode}"]`);
         for (const bg of ['white', 'black', 'dark', 'light']) {
             await page.evaluate(() => { painted.length = 0; });
-            await page.selectOption('#background', bg);
+            await page.check(`input[name="background"][value="${bg}"]`);
             const result = await page.evaluate(() => ({
                 painted, bg: canvas.style.backgroundColor, width, height
             }));
@@ -67,6 +67,22 @@ test('local page packs circles and respects every fill and background', { skip }
             assert.deepEqual(result.painted, expected);
         }
     }
+    assert.equal(await page.locator('input[name="palette"]').count(), 9);
+    await page.check('input[value="triad"]');
+    const triad = await page.evaluate(() => colors);
+    assert.notDeepEqual(triad, initial.colors);
     await page.click('button');
-    assert.notDeepEqual(await page.evaluate(() => colors), initial.colors);
+    assert.notDeepEqual(await page.evaluate(() => colors), triad);
+    for (const viewport of [{ width: 960, height: 720 }, { width: 375, height: 600 }]) {
+        await page.setViewportSize(viewport);
+        const sidebar = page.locator('aside');
+        const panel = await sidebar.boundingBox();
+        const canvas = await page.locator('canvas').boundingBox();
+        assert.equal(panel.x, 0);
+        assert.equal(canvas.x, panel.width);
+        assert.ok(canvas.width > viewport.width / 2);
+        assert.ok(await sidebar.evaluate(el => el.scrollWidth <= el.clientWidth));
+        await page.check('input[value="dark"]');
+        await page.check('input[value="light"]');
+    }
 });

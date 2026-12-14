@@ -1,15 +1,21 @@
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d');
-const palette = document.querySelector('#palette');
-const fill = document.querySelector('#fill');
-const background = document.querySelector('#background');
+const controls = document.querySelector('form');
+const schemes = document.querySelector('#schemes');
 const swatches = document.querySelector('#swatches');
 const generators = ColorTheory.SchemeGenerators;
 for (const key of Object.keys(generators)) {
     const name = key[0].toUpperCase() + key.slice(1).replace(/[A-Z]/g, c => ' ' + c.toLowerCase());
-    palette.add(new Option(name, key));
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'palette';
+    radio.value = key;
+    label.append(radio, name);
+    schemes.append(label);
 }
 
+const { palette, fill, background } = controls.elements;
 let colors;
 let circles = [], width, height, centerToCorner;
 
@@ -146,9 +152,10 @@ function resize() {
     draw();
 }
 
-palette.onchange = randomize;
-fill.onchange = draw;
-background.onchange = draw;
+controls.onchange = event => {
+    if (event.target.name === 'palette') randomize();
+    else draw();
+};
 document.querySelector('button').onclick = randomize;
 randomize();
 new ResizeObserver(resize).observe(canvas.parentElement);
