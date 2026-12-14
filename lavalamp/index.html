@@ -2,15 +2,15 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Flux — Photoelastic Lava Lamp</title>
+<title>Lava Lamp</title>
 <meta property="og:type" content="website">
-<meta property="og:title" content="Flux — Photoelastic Lava Lamp">
+<meta property="og:title" content="Lava Lamp">
 <meta property="og:description" content="Drag glowing discs, change the palette, and watch colors ripple as the discs squeeze together in this interactive lava lamp.">
 <meta property="og:url" content="https://yuwakisa.com/lavalamp/">
 <meta property="og:image" content="https://yuwakisa.com/lavalamp/preview.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Glowing discs with turquoise centers and pink, gold, and blue edges press together against a black background in Flux.">
+<meta property="og:image:alt" content="Deep purple discs with glowing lavender edges press together against a dark background in Lava Lamp.">
 <meta name="twitter:card" content="summary_large_image">
 <style>
 * { box-sizing:border-box }
@@ -20,8 +20,8 @@ canvas:active { cursor:grabbing }
 #cpu { position:fixed; right:max(10px,env(safe-area-inset-right)); bottom:max(8px,env(safe-area-inset-bottom)); pointer-events:none;
   padding:2px 5px; border-radius:5px; background:#03040a99; color:#ffffffcf; font:600 10px/1.2 system-ui,sans-serif; letter-spacing:1px }
 header,footer { position:fixed; left:0; right:0; display:flex; align-items:center; pointer-events:none }
-header { top:0; padding:24px 30px 60px; gap:10px; background:linear-gradient(#0009,transparent) }
-h1 { margin:0 auto 0 0; display:flex; gap:10px; align-items:center; font-size:28px; letter-spacing:-1.3px; font-weight:620; text-shadow:0 1px 8px #0008 }
+header { top:0; justify-content:flex-end; padding:24px 30px 60px; gap:10px; background:linear-gradient(#0009,transparent) }
+h1 { position:absolute; left:30px; bottom:37px; margin:0; display:flex; gap:10px; align-items:center; font-size:28px; letter-spacing:-1.3px; font-weight:620; text-shadow:0 1px 8px #0008 }
 svg { width:20px; height:20px; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round }
 h1 svg { width:36px; height:36px; stroke-width:1.55 }
 footer { bottom:0; flex-direction:column; padding:65px 0 26px; background:linear-gradient(transparent,#0008) }
@@ -31,8 +31,15 @@ button[hidden] { display:none }
 button:hover,button[aria-expanded=true] { background:#343440df }
 nav { display:flex; align-items:center; gap:4px; padding:6px }
 nav i { height:22px; width:1px; background:#ffffff35; margin:0 4px }
-#palette { padding:0 13px }
-#palette svg { width:15px; opacity:.8 }
+nav [aria-controls="about"] { padding:0 14px; gap:8px }
+#about { width:min(336px, calc(100vw - 24px)); padding:20px }
+#about h2 { margin:0; font-size:19px }
+#about h3 { margin:15px 0 4px; font-size:15px }
+#about p { margin:0; color:#dedee9; font-size:14px; line-height:1.45 }
+#about p + p { margin-top:12px; color:#bcbccc; font-size:13px }
+#settings #palette { margin:0 0 6px; padding:0 13px; justify-content:flex-start }
+#palette[aria-expanded=true] svg { transform:rotate(180deg) }
+#palette svg { margin-left:auto; width:15px; opacity:.8 }
 .swatch { display:block; width:22px; height:22px; border-radius:50%; box-shadow:inset 0 0 0 1px #ffffff38 }
 section { position:absolute; bottom:96px; width:276px; padding:16px 20px }
 section.glass { max-height:calc(100dvh - 112px); overflow:auto; border-radius:22px; background:#101018ee }
@@ -46,17 +53,35 @@ section.glass { max-height:calc(100dvh - 112px); overflow:auto; border-radius:22
 label { display:block; padding:6px 0; font-size:14px }
 output { float:right; color:#ccc }
 input { width:100%; margin:14px 0 4px; accent-color:white }
-@media(max-width:600px){ header { padding:16px 16px 45px } footer { padding-bottom:18px } }
+@media(max-width:760px){
+  header { padding:16px 16px 45px }
+  h1 { left:16px; bottom:12px; font-size:21px; gap:6px; letter-spacing:-.8px }
+  h1 svg { width:26px; height:26px }
+  footer { padding-bottom:50px }
+  section { bottom:120px }
+  section.glass { max-height:calc(100dvh - 136px) }
+}
 </style>
 <canvas aria-label="Photoelastic lava lamp. Drag a disc to move it."></canvas>
 <header>
-  <h1><svg viewBox="0 0 36 36" aria-hidden="true"><g transform="rotate(35 18 18)"><ellipse cx="12" cy="18" rx="8" ry="15"/><ellipse cx="18" cy="18" rx="8" ry="15"/><ellipse cx="24" cy="18" rx="8" ry="15"/></g></svg>Flux</h1>
   <button class="glass" id="play" title="Pause (Space)" aria-label="Pause"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
   <button class="glass" id="full" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
 </header>
 <footer>
-  <section class="glass" id="colors" hidden></section>
+  <h1><svg viewBox="0 0 36 36" aria-hidden="true"><g transform="rotate(35 18 18)"><ellipse cx="12" cy="18" rx="8" ry="15"/><ellipse cx="18" cy="18" rx="8" ry="15"/><ellipse cx="24" cy="18" rx="8" ry="15"/></g></svg>Lava Lamp</h1>
+  <section class="glass" id="about" aria-label="About Lava Lamp" hidden>
+    <h2>How Lava Lamp works</h2>
+    <h3>Transformer on the GPU</h3>
+    <p>Each disc is a token. As it heats and cools, it expands or shrinks, rises or sinks. Attention measures overlap with nearby discs and nudges them apart.</p>
+    <h3>GPU rendering</h3>
+    <p>Separate shaders find where discs touch, flatten their edges and draw ripples of color where they squeeze together.</p>
+    <h3>CPU</h3>
+    <p>JavaScript sets the starting positions, times each step, handles dragging and controls, and generates palettes.</p>
+    <p>On systems without the required GPU support, the simulation runs on the CPU.</p>
+  </section>
   <section class="glass" id="settings" hidden>
+    <button id="palette" aria-controls="colors" aria-expanded="false"><span class="swatch"></span><span>Spectrum</span><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button>
+    <div id="colors" hidden></div>
     <label>Flow speed <output></output><input id="speed" type="range" min="0.2" max="3" step=".1" value="1"></label>
     <label>Buoyancy <output></output><input id="lift" type="range" min="20" max="200" value="100"></label>
     <label>Cooling rate <output></output><input id="cooling" type="range" min="10" max="200" step="5" value="50"></label>
@@ -66,7 +91,7 @@ input { width:100%; margin:14px 0 4px; accent-color:white }
     <button id="randomPalette"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3"/></svg>Random palette</button>
   </section>
   <nav class="glass">
-    <button id="palette" aria-controls="colors" aria-expanded="false"><span class="swatch"></span><span>Spectrum</span><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button>
+    <button aria-controls="about" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>About</button>
     <i></i>
     <button title="Settings" aria-label="Settings" aria-controls="settings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.3"/><circle cx="15" cy="17" r="2.3"/></svg></button>
     <button id="reset" title="Shuffle discs" aria-label="Shuffle discs"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6"/></svg></button>
@@ -350,16 +375,25 @@ function resize(){
   canvas.width=width*scale; canvas.height=height*scale;
   populate();
 }
-function select(name,close=true){
+function select(name){
   colors=palettes[name];
   const button=$('colors').querySelector(`[data-name="${name}"]`);
   $('palette').firstElementChild.style.background=button.firstElementChild.style.background;
   $('palette').children[1].textContent=name;
   for(const b of $('colors').children) b.setAttribute('aria-pressed',b===button);
-  if(close) panel(null);
+  if(!$('colors').hidden){
+    showColors(false);
+    $('palette').focus();
+  }
 }
+function showColors(open){
+  $('colors').hidden=!open;
+  $('palette').setAttribute('aria-expanded',open);
+}
+$('palette').onclick=()=>showColors($('colors').hidden);
 function panel(active){
-  for(const b of document.querySelectorAll('[aria-controls]')){
+  showColors(false);
+  for(const b of document.querySelectorAll('nav [aria-controls]')){
     $(b.getAttribute('aria-controls')).hidden=b!==active;
     b.setAttribute('aria-expanded',b===active);
   }
@@ -386,9 +420,9 @@ $('randomPalette').onclick=()=>{
   palettes.Random=[...scheme,...scheme.slice(1,-1).reverse()];
   randomButton?.remove();
   randomButton=paletteButton('Random',palettes.Random);
-  select('Random',false);
+  select('Random');
 };
-for(const b of document.querySelectorAll('[aria-controls]'))
+for(const b of document.querySelectorAll('nav [aria-controls]'))
   b.onclick=()=>panel(b.getAttribute('aria-expanded')==='true'?null:b);
 for(const input of document.querySelectorAll('input')){
   const suffix={speed:'×',lift:'%',cooling:'%',soft:'%',count:''}[input.id];
@@ -406,7 +440,10 @@ $('play').onclick=()=>{
 $('full').hidden=!document.fullscreenEnabled;
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 window.onkeydown=e=>{
-  if(e.code==='Escape') panel(null);
+  if(e.code==='Escape'){
+    if($('colors').hidden) panel(null);
+    else { showColors(false); $('palette').focus() }
+  }
   if(e.code==='Space'&&e.target===document.body) $('play').click();
 };
 canvas.onpointerdown=e=>{

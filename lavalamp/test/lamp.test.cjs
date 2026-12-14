@@ -25,7 +25,15 @@ test('lamp opens offline and discs circulate in both directions', async t => {
   await page.click('#play');
   assert.equal(await page.evaluate(() => paused), true);
   if (process.env.SNAPSHOT) await page.screenshot({path:process.env.SNAPSHOT});
+  await page.getByRole('button',{name:'About'}).click();
+  assert.equal(await page.locator('#about').isVisible(),true);
   await page.click('[aria-controls="settings"]');
+  assert.equal(await page.locator('#about').isVisible(),false);
+  await page.click('#settings #palette');
+  await page.click('#colors [data-name="Orchid"]');
+  assert.equal(await page.locator('#palette').textContent(),'Orchid');
+  assert.equal(await page.locator('#colors').isVisible(),false);
+  assert.equal(await page.locator('#settings').isVisible(),true);
   const mode = page.getByRole('button',{name:'One color per disc'});
   const snapshot = () => page.evaluate(()=>{draw();return canvas.toDataURL()});
   const original = await snapshot();

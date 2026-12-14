@@ -1,4 +1,4 @@
-# Flux
+# Lava Lamp
 
 Open `index.html` directly. The default engine uses WebGL 2 with
 `EXT_color_buffer_float`. Inspect `document.querySelector('canvas').dataset.engine`
