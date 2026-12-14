@@ -1,0 +1,26 @@
+Priority:   50
+Status: ToDo
+ID: palette-tk6v
+Created: 2026-12-13T18:39:38Z
+Updated: 2026-12-13T18:40:00Z
+
+Refactor color scheme generators in colortheory.js
+Extract a shared helper that converts spoke offsets and optional radii into RGB colors and handles luminance sorting. Express each scheme using its offsets and radii. Preserve public generator names, geometry, random draw order and five-color output. Compare seeded outputs before and after the refactor for every scheme.
+----
+Priority:   50
+Status: ToDo
+ID: palette-ff6p
+Created: 2026-12-13T18:40:05Z
+Updated: 2026-12-13T18:41:51Z
+
+Improve visual quality of generated palettes in colortheory.js
+Compute relative luminance from linearized sRGB and make luminance sorting optional, enabled by default. Reduce near-duplicates through minimum color separation and improve contrast with a spread of dark, midtone and light colors. Preserve seeded reproducibility and five normalized RGB triples per palette. Check separation, lightness range and channel bounds across schemes and compare seeded results in the mirrored eight-stop cycle in index.html.
+----
+Priority:   50
+Status: ToDo
+ID: oklch-xftb
+Created: 2026-12-13T18:41:51Z
+Updated: 2026-12-13T18:41:51Z
+
+Evaluate OKLCH palette generation in colortheory.js
+Compare OKLCH with the current HSL generator using matching seeds across schemes. Assess perceived lightness consistency across hues in the mirrored eight-stop visualization in index.html. Check sRGB gamut handling and preserve five normalized RGB triples per palette. Document findings and recommend whether to adopt OKLCH.
