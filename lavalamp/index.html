@@ -3,11 +3,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flux — Photoelastic Lava Lamp</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Flux — Photoelastic Lava Lamp">
+<meta property="og:description" content="Drag glowing discs, change the palette, and watch colors ripple as the discs squeeze together in this interactive lava lamp.">
+<meta property="og:url" content="https://yuwakisa.com/lavalamp/">
+<meta property="og:image" content="https://yuwakisa.com/lavalamp/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Glowing discs with turquoise centers and pink, gold, and blue edges press together against a black background in Flux.">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 * { box-sizing:border-box }
 body { margin:0; background:#03040a; color:white; font:15px system-ui,sans-serif; overflow:hidden }
 canvas { position:fixed; inset:0; width:100%; height:100%; touch-action:none; cursor:grab }
 canvas:active { cursor:grabbing }
+#cpu { position:fixed; right:max(10px,env(safe-area-inset-right)); bottom:max(8px,env(safe-area-inset-bottom)); pointer-events:none;
+  padding:2px 5px; border-radius:5px; background:#03040a99; color:#ffffffcf; font:600 10px/1.2 system-ui,sans-serif; letter-spacing:1px }
 header,footer { position:fixed; left:0; right:0; display:flex; align-items:center; pointer-events:none }
 header { top:0; padding:24px 30px 60px; gap:10px; background:linear-gradient(#0009,transparent) }
 h1 { margin:0 auto 0 0; display:flex; gap:10px; align-items:center; font-size:28px; letter-spacing:-1.3px; font-weight:620; text-shadow:0 1px 8px #0008 }
@@ -61,12 +72,14 @@ input { width:100%; margin:14px 0 4px; accent-color:white }
     <button id="reset" title="Shuffle discs" aria-label="Shuffle discs"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6"/></svg></button>
   </nav>
 </footer>
+<span id="cpu" hidden>CPU</span>
 <script id="fragment" type="x-shader/x-fragment">
 precision highp float;
 varying vec2 p;
 uniform vec4 contacts[10];
 uniform float phase, heat, radius, bulge;
 uniform vec3 spectrum[8], tint;
+// Shared shading
 uniform bool perDisc;
 
 vec3 dye(float t) {
@@ -117,11 +130,12 @@ void main(){
   gl_FragColor=vec4(col,alpha+.24*rim);
 }
 </script>
+<script src="transformer.js"></script>
 <script src="colortheory.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const canvas = document.querySelector('canvas');
+let canvas = document.querySelector('canvas');
 const palettes = {
   Spectrum: ['201052','2334ac','1677cd','1eeace','ffe275','ff5632','fa198e','8c23ee'],
   Ember: ['290931','790f53','df154d','ff6019','fff399','ffac30','fc3040','951268'],
@@ -144,8 +158,7 @@ function populate(){
   const count=+$('count').value;
   discs=Array.from({length:count},()=>({
     x:random()*width,y:random()*height,r:.52+random()**1.3,
-    vx:0,vy:0,heat:random()*2-1,rate:.65+random(),phase:random()*6.28,
-    contacts:new Float32Array(40),used:0
+    vx:0,vy:0,heat:random()*2-1,rate:.65+random(),phase:random()*6.28
   }));
   const area=discs.reduce((sum,d)=>sum+Math.PI*d.r*d.r,0);
   meanArea=.76*width*height/count;
@@ -153,7 +166,8 @@ function populate(){
     d.restArea=Math.PI*d.r*d.r*meanArea*count/area;
     updateArea(d);
   }
-  // Relax initial overlaps before showing the lamp.
+  if(gpu) return gpu.reset();
+  for(const d of discs) d.contacts=new Float32Array(40);
   for(let i=0;i<160;i++) collide(.65);
   collide(0);
 }
@@ -233,15 +247,7 @@ function step(dt){
 }
 
 function renderer(gl){
-  const program=gl.createProgram();
-  function attach(type,source){
-    const shader=gl.createShader(type);
-    gl.shaderSource(shader,source);
-    gl.compileShader(shader);
-    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
-    gl.attachShader(program,shader);
-  }
-  attach(gl.VERTEX_SHADER,`
+  const u=shaderProgram(gl,`
     attribute vec2 corner;
     uniform vec2 size,center;
     uniform float radius;
@@ -250,19 +256,13 @@ function renderer(gl){
       p=corner*1.16;
       vec2 pos=(center+p*radius)/size;
       gl_Position=vec4(pos*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
-    }`);
-  attach(gl.FRAGMENT_SHADER,$('fragment').textContent);
-  gl.linkProgram(program);
-  if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
-  gl.useProgram(program);
-  const corner=gl.getAttribLocation(program,'corner');
+    }`,$('fragment').textContent);
+  gl.useProgram(u.p);
+  const corner=gl.getAttribLocation(u.p,'corner');
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
   gl.enableVertexAttribArray(corner);
   gl.vertexAttribPointer(corner,2,gl.FLOAT,false,0,0);
-  const u={};
-  for(const name of ['size','center','radius','bulge','contacts','phase','heat','spectrum','perDisc','tint'])
-    u[name]=gl.getUniformLocation(program,name);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   gl.clearColor(.009,.012,.032,1);
@@ -322,8 +322,28 @@ function fallback(){
     }
   }
 }
-const gl=canvas.getContext('webgl',{alpha:false,antialias:false});
-const draw=gl?renderer(gl):fallback;
+let gpu;
+const options={alpha:false,antialias:false};
+if(new URLSearchParams(location.search).get('engine')!=='cpu'){
+  const context=canvas.getContext('webgl2',options);
+  if(context){
+    try{
+      if(context.getExtension('EXT_color_buffer_float'))
+        gpu=transformer(context,$('fragment').textContent);
+    }catch(error){console.warn('Transformer unavailable',error)}
+    if(!gpu){
+      // A canvas cannot switch context types after WebGL 2 initialization.
+      const replacement=canvas.cloneNode();
+      canvas.replaceWith(replacement);
+      canvas=replacement;
+    }
+  }
+}
+const gl=gpu?null:canvas.getContext('webgl',options);
+const draw=gpu?gpu.draw:gl?renderer(gl):fallback;
+const advance=gpu?gpu.advance:step;
+$('cpu').hidden=!!gpu;
+canvas.dataset.engine=gpu?'transformer':gl?'cpu-webgl':'cpu-canvas';
 function resize(){
   width=innerWidth; height=innerHeight;
   scale=Math.min(devicePixelRatio,1.5);
@@ -391,7 +411,12 @@ window.onkeydown=e=>{
 };
 canvas.onpointerdown=e=>{
   panel(null);
-  const disc=discs.find(d=>Math.hypot(d.x-e.clientX,d.y-e.clientY)<d.r);
+  const state=gpu?.read();
+  const disc=discs.find((d,i)=>{
+    const j=4*i;
+    const x=state?.[j]??d.x, y=state?.[j+1]??d.y;
+    return Math.hypot(x-e.clientX,y-e.clientY)<(state?.[j+2]??d.r);
+  });
   if(!disc) return;
   canvas.setPointerCapture(e.pointerId);
   drag={disc,x:e.clientX,y:e.clientY};
@@ -404,7 +429,7 @@ let last=performance.now(),remaining=0;
 function frame(now){
   if(!paused) remaining+=Math.min(.05,(now-last)/1000)*$('speed').value;
   last=now;
-  while(remaining>=tick){ step(tick); remaining-=tick }
+  while(remaining>=tick){ advance(tick); remaining-=tick }
   draw();
   requestAnimationFrame(frame);
 }

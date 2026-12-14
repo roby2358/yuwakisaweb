@@ -18,7 +18,9 @@ test('lamp opens offline and discs circulate in both directions', async t => {
     let seed=42;
     Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/2**32);
   });
-  await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href);
+  await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href+'?engine=cpu');
+  assert.match(await page.locator('canvas').getAttribute('data-engine'), /^cpu-/);
+  assert.equal(await page.locator('#cpu').isVisible(), true);
   assert.deepEqual(errors, []);
   await page.click('#play');
   assert.equal(await page.evaluate(() => paused), true);
