@@ -80,6 +80,9 @@ function transformer(gl,fragment){
         vec2 d=a.xy-b.xy;
         float sumR=a.z+b.z, d2=dot(d,d);
         if(d2>=sumR*sumR) continue;
+        // Coincident centers have no direction. Give the pair opposite
+        // nudges along the longer axis, even when both hit the same wall.
+        if(d2==0.) d=(i<j?-.001:.001)*(size.x>=size.y?vec2(1,0):vec2(0,1));
         float dist=max(.001,sqrt(d2));
         // Both heads share a direction. Fuse their weights before scaling it.
         float overlap=sumR-dist;
@@ -92,8 +95,11 @@ function transformer(gl,fragment){
       nextMotion=dt==0.?vec2(0.):(pos-old)*(exp(-3.*dt)/dt);
     }`);
 
-  // Reuse the original shading equations. Contact planes are now produced
-  // per vertex instead of uploaded from JavaScript for every disc.
+  // Both triangles end at vertex 2, which supplies all flat varyings.
+  // Only that corner needs to scan neighbors for contact planes.
+  const indices=gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indices);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array([0,1,2, 1,3,2]),gl.STATIC_DRAW);
   const varyings=`
     flat out vec4 contacts[10];
     flat out float phase,heat,radius,bulge;
@@ -110,8 +116,12 @@ function transformer(gl,fragment){
     }
     void main(){
       int i=gl_InstanceID;
-      vec4 a=token(i), k=params(i);
+      vec4 a=token(i);
       radius=a.z;
+      p=(vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.)*1.16;
+      gl_Position=vec4(((a.xy+p*radius)/size*2.-1.)*vec2(1,-1),0,1);
+      if(gl_VertexID!=2) return;
+      vec4 k=params(i);
       heat=a.w;
       phase=k.y+clockTime*.22*k.z;
       tint=spectrum[i%8];
@@ -130,8 +140,6 @@ function transformer(gl,fragment){
         float dist=max(.001,sqrt(d2));
         contact(d/dist,1.-dist/sumR);
       }
-      p=(vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.)*1.16;
-      gl_Position=vec4(((a.xy+p*radius)/size*2.-1.)*vec2(1,-1),0,1);
     }`,varyings.replaceAll('flat out','flat in')+`
     in vec2 p;
     out vec4 pixel;
@@ -234,7 +242,7 @@ function transformer(gl,fragment){
       uploadedPalette=colors;
     }
     gl.uniform1i(render.perDisc,perDisc);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);
+    gl.drawElementsInstanced(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0,count);
   }
   // Only for pointer picking and tests. No readback in the frame loop.
   function read(attachment=0){

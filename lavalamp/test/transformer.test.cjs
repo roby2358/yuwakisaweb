@@ -49,6 +49,11 @@ test('GPU attention, circulation and instanced rendering',async t=>{
       }
     }
     $('soft').value=softness;
+    // Identical tokens must separate even with time frozen.
+    discs=[0,1].map(()=>({...discs[0],x:500,y:325,r:50}));
+    gpu.reset();
+    const pair=gpu.read();
+    const separation=Math.hypot(pair[0]-pair[4],pair[1]-pair[5]);
     discs=original;
     time=0;
     gpu.reset();
@@ -84,11 +89,12 @@ test('GPU attention, circulation and instanced rendering',async t=>{
     populate();
     advance(tick);
     draw();
-    return {settled,error:ctx.getError(),max:Math.max(...comparisons),valid,changed,recolored,
+    return {settled,separation,error:ctx.getError(),max:Math.max(...comparisons),valid,changed,recolored,
       count:gpu.read().length/4,moving:travel.filter(v=>Math.min(...v)>height*.25).length};
   });
   t.diagnostic(JSON.stringify(result));
   assert.ok(result.settled);
+  assert.ok(Math.abs(result.separation-100)<.001);
   assert.ok(result.max<.001);
   assert.ok(result.moving>20);
   assert.ok(result.valid && result.changed && result.recolored);

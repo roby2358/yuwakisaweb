@@ -31,13 +31,15 @@ The two heads combine to give
 
 The shader skips non-overlapping pairs using squared distance and evaluates
 the fused maximum for the remaining pairs. Each value is half the unit vector pointing away from the neighbor.
-The sum of weighted values moves the disc. This reproduces the pair
+If two centers coincide, token order gives them opposite directions along
+the longer canvas axis. The sum of weighted values moves the disc. This reproduces the pair
 correction with a custom attention rule. Simultaneous updates and float32
 arithmetic cause trajectories to diverge from the sequential CPU solver.
 
 One instanced draw reads the updated positions, derives up to ten contact
 planes per disc in the vertex shader, and shares the original fragment
-shading. Pointer picking reads back positions on press. The normal frame
+shading. Both triangles use the same last vertex, so only that vertex
+scans neighbors and supplies the flat contact data. Pointer picking reads back positions on press. The normal frame
 loop keeps token state on the GPU. Both attention and contact discovery
 still examine all pairs, so work scales quadratically with disc count.
 
