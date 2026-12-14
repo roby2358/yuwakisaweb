@@ -103,3 +103,52 @@ test('bottom heating drops immediately with inverse-square distance from the off
   assert.equal(heat(.2),.25);
   assert.ok(Math.abs(heat(.6)-.0625)<1e-12);
 });
+
+test('settings and the last random palette survive reload until Reset',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--disable-webgl']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:667}});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href);
+  const settings='[aria-controls="settings"]';
+  const state=()=>page.evaluate(()=>({
+    sliders:sliders.map(i=>i.valueAsNumber),count:discs.length,paused,perDisc,
+    palette:selectedPalette,colors,random:palettes.Random
+  }));
+  const defaults=await state();
+  await page.click('#play');
+  await page.click('#randomPalette');
+  await page.click(settings);
+  for(const [id,n] of Object.entries({speed:2,lift:120,cooling:65,soft:33,count:25}))
+    await page.fill('#'+id,String(n));
+  await page.click('#perDisc');
+  const custom=await state();
+  assert.equal(custom.count,25);
+  await page.reload();
+  assert.deepEqual(await state(),custom);
+  await page.click(settings);
+  await page.click('#palette');
+  await page.click('[data-name="Lagoon"]');
+  await page.reload();
+  assert.equal((await state()).palette,'Lagoon');
+  await page.click(settings);
+  await page.click('#palette');
+  await page.click('[data-name="Random"]');
+  assert.deepEqual(await state(),custom);
+  await page.click('#defaults');
+  assert.deepEqual(await state(),defaults);
+  await page.reload();
+  assert.deepEqual(await state(),defaults);
+  await page.evaluate(()=>localStorage.setItem(storageKey,'{"random":["bad"],"palette":"Random","count":999}'));
+  await page.reload();
+  assert.deepEqual(await state(),defaults);
+  await page.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw Error('blocked')}}));
+  await page.reload();
+  await page.click('#randomPalette');
+  assert.equal((await state()).palette,'Random');
+  await page.click(settings);
+  await page.click('#defaults');
+  assert.deepEqual(await state(),defaults);
+  assert.deepEqual(errors,[]);
+});

@@ -88,6 +88,7 @@ input { width:100%; margin:14px 0 4px; accent-color:white }
     <label>Softness <output></output><input id="soft" type="range" min="0" max="100" value="70"></label>
     <label>Disc count <output></output><input id="count" type="range" min="10" max="90" value="42"></label>
     <button id="perDisc" aria-pressed="false">One color per disc</button>
+    <button id="defaults" title="Restore default settings and clear the saved palette">Reset</button>
   </section>
   <nav class="glass">
     <button aria-controls="about" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>About</button>
@@ -375,7 +376,9 @@ function resize(){
   canvas.width=width*scale; canvas.height=height*scale;
   populate();
 }
+let selectedPalette;
 function select(name){
+  selectedPalette=name;
   colors=palettes[name];
   const button=$('colors').querySelector(`[data-name="${name}"]`);
   $('palette').firstElementChild.style.background=button.firstElementChild.style.background;
@@ -403,40 +406,82 @@ function paletteButton(name,stops){
   b.dataset.name=name;
   b.innerHTML=`<span class="swatch"></span>${name}`;
   b.firstChild.style.background=`conic-gradient(#${stops.join(',#')},#${stops[0]})`;
-  b.onclick=()=>select(name);
+  b.onclick=()=>{select(name);saveSettings()};
   $('colors').append(b);
   return b;
 }
 for(const [name,stops] of Object.entries(palettes)) paletteButton(name,stops);
-let perDisc=false;
-$('perDisc').onclick=()=>{
-  perDisc=!perDisc;
-  $('perDisc').setAttribute('aria-pressed',perDisc);
-};
-let randomButton;
+let perDisc=false, randomButton;
+function setRandomPalette(stops){
+  randomButton?.remove();
+  delete palettes.Random;
+  if(stops){
+    palettes.Random=stops;
+    randomButton=paletteButton('Random',stops);
+  }
+}
 $('randomPalette').onclick=()=>{
   const scheme=ColorTheory.hexPalette('',random).map(hex=>hex.slice(1));
   // Mirror the middle colors to close the shader's eight-stop cycle.
-  palettes.Random=[...scheme,...scheme.slice(1,-1).reverse()];
-  randomButton?.remove();
-  randomButton=paletteButton('Random',palettes.Random);
+  setRandomPalette([...scheme,...scheme.slice(1,-1).reverse()]);
   select('Random');
+  saveSettings();
 };
 for(const b of document.querySelectorAll('nav [aria-controls]'))
   b.onclick=()=>panel(b.getAttribute('aria-expanded')==='true'?null:b);
-for(const input of document.querySelectorAll('input')){
-  const suffix={speed:'×',lift:'%',cooling:'%',soft:'%',count:''}[input.id];
-  input.oninput=()=>input.previousElementSibling.value=input.value+suffix;
-  input.oninput();
+
+const storageKey='lavalamp.settings.v1';
+const sliders=[...document.querySelectorAll('#settings input')];
+function loadSettings(){
+  try { return JSON.parse(localStorage.getItem(storageKey)) || {} }
+  catch { return {} }
 }
+function saveSettings(){
+  const values=Object.fromEntries(sliders.map(input=>[input.id,input.valueAsNumber]));
+  try {
+    localStorage.setItem(storageKey,JSON.stringify({
+      ...values,perDisc,paused,palette:selectedPalette,random:palettes.Random
+    }));
+  } catch { /* Storage may be disabled or full. Keep the controls usable. */ }
+}
+function updateLabel(input){
+  const suffix={speed:'×',lift:'%',cooling:'%',soft:'%',count:''}[input.id];
+  input.previousElementSibling.value=input.value+suffix;
+}
+function applySettings(saved){
+  for(const input of sliders){
+    const n=saved[input.id];
+    input.value=Number.isFinite(n) && n>=+input.min && n<=+input.max ? n : input.defaultValue;
+    updateLabel(input);
+  }
+  const stops=saved.random;
+  setRandomPalette(Array.isArray(stops) && stops.length===8 &&
+    stops.every(c=>typeof c==='string' && /^[0-9a-f]{6}$/i.test(c)) ? stops : null);
+  select(Object.keys(palettes).includes(saved.palette)?saved.palette:'Spectrum');
+  perDisc=saved.perDisc===true;
+  $('perDisc').setAttribute('aria-pressed',perDisc);
+  setPaused(saved.paused===true);
+}
+for(const input of sliders) input.oninput=()=>{updateLabel(input);saveSettings()};
 $('count').onchange=populate;
+$('perDisc').onclick=()=>{
+  perDisc=!perDisc;
+  $('perDisc').setAttribute('aria-pressed',perDisc);
+  saveSettings();
+};
+$('defaults').onclick=()=>{
+  try { localStorage.removeItem(storageKey) } catch { /* Storage disabled. */ }
+  applySettings({});
+  populate();
+};
 $('reset').onclick=()=>{panel(null);populate()};
-$('play').onclick=()=>{
-  paused=!paused;
+function setPaused(value){
+  paused=value;
   $('play').querySelector('path').setAttribute('d',paused?'M6 3v18l14-9z':'M6 4h4v16H6zM14 4h4v16h-4z');
   $('play').title=paused?'Resume':'Pause';
   $('play').setAttribute('aria-label',$('play').title);
-};
+}
+$('play').onclick=()=>{setPaused(!paused);saveSettings()};
 $('full').hidden=!document.fullscreenEnabled;
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 window.onkeydown=e=>{
@@ -470,7 +515,7 @@ function frame(now){
   draw();
   requestAnimationFrame(frame);
 }
-select('Spectrum');
+applySettings(loadSettings());
 window.onresize=resize;
 resize();
 requestAnimationFrame(frame);
