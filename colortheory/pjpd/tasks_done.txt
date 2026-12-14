@@ -1,0 +1,8 @@
+Priority:   50
+Status: Done
+ID: oklch-xftb
+Created: 2026-12-13T18:41:51Z
+Updated: 2026-12-14T05:50:04Z
+
+Evaluate OKLCH palette generation in colortheory.js
+Compare OKLCH with the current HSL generator using matching seeds across schemes. Assess perceived lightness consistency across hues in the mirrored eight-stop visualization in index.html. Check sRGB gamut handling and preserve five normalized RGB triples per palette. Document findings and recommend whether to adopt OKLCH.

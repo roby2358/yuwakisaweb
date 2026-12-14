@@ -1,0 +1,12 @@
+Score:   50
+ID: theme-d349
+Created: 2026-12-14T05:51:26Z
+Updated: 2026-12-14T05:52:44Z
+
+Add optional advanced palette controls for theme, lightness and contrast
+Keep the quick controls and add an expandable Advanced section in the left sidebar with three radio groups.
+Theme — Auto, Pastel, Muted, Natural, Vivid, Stark
+Lightness — Auto, Very dark, Dark, Balanced, Light, Bright
+Contrast — Auto, Subtle, Moderate, Strong, Extreme
+Default all groups to Auto for the existing generation behavior. Each theme sets coordinated OKLCH chroma, lightness and contrast defaults. Let explicit lightness and contrast selections override the theme independently. Returning either to Auto restores that theme default. Support combinations such as Dark Pastel, Bright Muted and Dark Vivid.
+Keep the seed and hue relationships stable when changing settings so users can compare variations. Random Palette generates a new seed while retaining all preferences. Keep reusable palette logic in colortheory.js and interaction in index.js.

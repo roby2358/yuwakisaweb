@@ -12,20 +12,39 @@ canvas { position:absolute; inset:0; width:100%; height:100% }
 aside { width:min(278px, 48vw); overflow:auto; padding:22px 20px; background:white }
 h1, label, button, #swatches { display:flex; align-items:center }
 h1 { font-size:22px; letter-spacing:-1px; margin:0; gap:10px }
-#swatches { gap:6px; margin:18px 0 14px }
-i { flex:1; aspect-ratio:1; border-radius:50% }
+#swatches { gap:6px; margin:18px 0 14px; padding:0; background:transparent }
+#swatches:hover { outline:3px solid #ebefea; outline-offset:3px }
+dialog { width:300px; border:0; border-radius:16px; padding:22px; color:inherit }
+dialog::backdrop { background:#10151066 }
+h2 { font-size:19px; margin:0 }
+dialog header, #values li { display:flex; align-items:center; gap:14px }
+dialog header { justify-content:space-between }
+#close { width:32px; min-height:32px; background:#ebefea; color:inherit; font-size:20px }
+#values { padding:0; margin:16px 0; font:16px monospace }
+#values li { padding:5px 0 }
+#values i { flex:0 0 34px }
+#status:empty { display:none }
+#status { margin:10px 0 0; text-align:center }
+i { flex:1; box-shadow:inset 0 0 0 1px #0001; aspect-ratio:1; border-radius:50% }
 button { width:100%; min-height:42px; border:0; border-radius:10px; cursor:pointer; background:#202320; color:white; gap:8px; font:inherit; font-weight:bold; justify-content:center }
 button:hover { background:#414540 }
-fieldset { min-width:0; border:0; border-top:1px solid #e4e6e3; margin:18px 0 0; padding:0 }
-legend { padding:0 10px 0 0; margin-bottom:6px; font-size:12px; letter-spacing:1px; text-transform:uppercase; font-weight:bold; color:#585d58 }
+details { margin-top:10px }
+summary { display:grid; grid-template-columns:8px auto 1fr; align-items:center; column-gap:10px; padding:7px 6px; cursor:pointer; border-radius:7px; font-size:12px; letter-spacing:1px; text-transform:uppercase; font-weight:bold; color:#585d58 }
+summary::-webkit-details-marker { display:none }
+summary::before { content:""; width:6px; height:6px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(-45deg) }
+details[open] > summary::before { transform:translateY(-2px) rotate(45deg) }
+summary span { grid-area:2 / 2 / 3 / -1; margin-top:7px; font-size:14px; text-transform:none; letter-spacing:normal; color:#202320; overflow-wrap:anywhere }
+details[open] summary span { display:none }
+summary::after { content:""; border-top:1px solid #e4e6e3 }
+fieldset { min-width:0; border:0; padding:0; margin:0 }
 label { padding:5px 7px; gap:9px; min-height:30px; cursor:pointer; border-radius:7px; overflow-wrap:anywhere }
-label:hover { background:#f5f6f4 }
+summary:hover, label:hover { background:#f5f6f4 }
 label:has(:checked) { background:#ebefea; font-weight:bold }
 input { margin:0; width:15px; height:15px; flex:none; accent-color:#202320; cursor:pointer }
 @media(max-height:810px) {
     aside { padding-block:12px }
     #swatches { margin:10px 0 }
-    fieldset { margin-top:12px }
+    details { margin-top:4px }
     label { min-height:26px; padding-block:3px }
 }
 @media(max-width:560px) {
@@ -40,28 +59,44 @@ input { margin:0; width:15px; height:15px; flex:none; accent-color:#202320; curs
 <body>
 <aside>
 <h1><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="10" r="9"/><circle cx="10" cy="21" r="9"/><circle cx="22" cy="21" r="9"/></svg>Color Theory</h1>
-<div id="swatches"></div>
-<button><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h2c6 0 8 12 14 12h2m-4-4 4 4-4 4M3 18h2q2 0 4-3m5-7q2-2 5-2h2m-4-4 4 4-4 4"/></svg>Random palette</button>
+<button id="swatches" aria-label="View palette hex values" aria-haspopup="dialog" title="View palette hex values"></button>
+<button id="randomize"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h2c6 0 8 12 14 12h2m-4-4 4 4-4 4M3 18h2q2 0 4-3m5-7q2-2 5-2h2m-4-4 4 4-4 4"/></svg>Random palette</button>
 <form>
-  <fieldset id="schemes">
-    <legend>Palette</legend>
-    <label><input type="radio" name="palette" value="" checked>Random</label>
-  </fieldset>
-  <fieldset>
-    <legend>Fill</legend>
-    <label><input type="radio" name="fill" value="random" checked>Random</label>
-    <label><input type="radio" name="fill" value="up">Bottom to top</label>
-    <label><input type="radio" name="fill" value="radial">Radial from center</label>
-  </fieldset>
-  <fieldset>
-    <legend>Background</legend>
-    <label><input type="radio" name="background" value="white">White</label>
-    <label><input type="radio" name="background" value="black">Black</label>
-    <label><input type="radio" name="background" value="dark" checked>Dark palette</label>
-    <label><input type="radio" name="background" value="light">Light palette</label>
-  </fieldset>
+  <details>
+    <summary id="palette-title">Palette<span></span></summary>
+    <fieldset id="schemes" aria-labelledby="palette-title">
+      <label><input type="radio" name="palette" value="" checked>Random</label>
+    </fieldset>
+  </details>
+  <details>
+    <summary id="fill-title">Fill<span></span></summary>
+    <fieldset aria-labelledby="fill-title">
+      <label><input type="radio" name="fill" value="random" checked>Random</label>
+      <label><input type="radio" name="fill" value="up">Bottom to top</label>
+      <label><input type="radio" name="fill" value="radial">Radial from center</label>
+    </fieldset>
+  </details>
+  <details>
+    <summary id="background-title">Background<span></span></summary>
+    <fieldset aria-labelledby="background-title">
+      <label><input type="radio" name="background" value="white">White</label>
+      <label><input type="radio" name="background" value="black">Black</label>
+      <label><input type="radio" name="background" value="dark" checked>Dark palette</label>
+      <label><input type="radio" name="background" value="light">Light palette</label>
+      <label><input type="radio" name="background" value="gradient">Gradient</label>
+    </fieldset>
+  </details>
 </form>
 </aside>
+<dialog aria-labelledby="panel-title">
+  <header>
+    <h2 id="panel-title">Palette hex values</h2>
+    <button id="close" aria-label="Close">×</button>
+  </header>
+  <ol id="values"></ol>
+  <button id="copy">Copy hex values</button>
+  <p id="status" role="status"></p>
+</dialog>
 <main><canvas aria-label="Packed circles colored with the selected palette"></canvas></main>
 <script src="colortheory.js"></script>
 <script src="index.js"></script>

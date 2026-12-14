@@ -106,17 +106,23 @@ const fillPositions = {
 
 function selectedBackground() {
     // ColorTheory returns the palette in increasing luminance order.
-    if (background.value === 'dark') return colors[0];
-    if (background.value === 'light') return colors[colors.length - 1];
-    return background.value;
+    const dark = colors[0];
+    const light = colors[colors.length - 1];
+    if (background.value === 'gradient') {
+        const gradient = ctx.createLinearGradient(0, 0, width, height);
+        gradient.addColorStop(0, light);
+        gradient.addColorStop(1, dark);
+        return { backgroundStyle: gradient, foreground: colors.slice(1, -1) };
+    }
+    const backgroundStyle = { dark, light, white: 'white', black: 'black' }[background.value];
+    return { backgroundStyle, foreground: colors.filter(color => color !== backgroundStyle) };
 }
 
 function draw() {
-    const bg = selectedBackground();
-    canvas.style.backgroundColor = bg;
-    const foreground = colors.filter(color => color !== bg);
+    const { backgroundStyle, foreground } = selectedBackground();
+    ctx.fillStyle = backgroundStyle;
     const position = fillPositions[fill.value];
-    ctx.clearRect(0, 0, width, height);
+    ctx.fillRect(0, 0, width, height);
     for (const circle of circles) {
         const { x, y, r } = circle;
         ctx.fillStyle = foreground[ColorTheory.bandIndex(position(circle), foreground.length)];
@@ -152,10 +158,45 @@ function resize() {
     draw();
 }
 
+for (const section of controls.querySelectorAll('details')) {
+    function updateSummary() {
+        section.querySelector('summary span').textContent = section.querySelector('input:checked').labels[0].textContent;
+    }
+    updateSummary();
+    section.onchange = updateSummary;
+}
+
 controls.onchange = event => {
     if (event.target.name === 'palette') randomize();
     else draw();
 };
-document.querySelector('button').onclick = randomize;
+const panel = document.querySelector('dialog');
+const values = document.querySelector('#values');
+const copyStatus = document.querySelector('#status');
+
+function showHexValues() {
+    values.replaceChildren(...colors.map((color, index) => {
+        const row = document.createElement('li');
+        row.append(swatches.children[index].cloneNode(), color);
+        return row;
+    }));
+    copyStatus.textContent = '';
+    panel.showModal();
+}
+
+async function copyHexValues() {
+    try {
+        await navigator.clipboard.writeText(colors.join('\n'));
+        copyStatus.textContent = 'Copied!';
+    } catch {
+        window.getSelection().selectAllChildren(values);
+        copyStatus.textContent = 'Clipboard unavailable. Copy the selected values manually.';
+    }
+}
+
+swatches.onclick = showHexValues;
+document.querySelector('#close').onclick = () => panel.close();
+document.querySelector('#copy').onclick = copyHexValues;
+document.querySelector('#randomize').onclick = randomize;
 randomize();
 new ResizeObserver(resize).observe(canvas.parentElement);
