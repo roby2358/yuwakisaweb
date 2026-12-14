@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flux — Photoelastic Lava Lamp</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#03040a; color:white; font:15px system-ui,sans-serif; overflow:hidden }
+canvas { position:fixed; inset:0; width:100%; height:100%; touch-action:none; cursor:grab }
+canvas:active { cursor:grabbing }
+header,footer { position:fixed; left:0; right:0; display:flex; align-items:center; pointer-events:none }
+header { top:0; padding:24px 30px 60px; gap:10px; background:linear-gradient(#0009,transparent) }
+h1 { margin:0 auto 0 0; display:flex; gap:10px; align-items:center; font-size:28px; letter-spacing:-1.3px; font-weight:620; text-shadow:0 1px 8px #0008 }
+svg { width:20px; height:20px; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round }
+h1 svg { width:36px; height:36px; stroke-width:1.55 }
+footer { bottom:0; flex-direction:column; padding:65px 0 26px; background:linear-gradient(transparent,#0008) }
+.glass { background:#101018cb; border:1px solid #ffffff36; border-radius:32px; backdrop-filter:blur(24px); box-shadow:0 4px 24px #0005; pointer-events:auto }
+button { color:inherit; border:0; background:none; font:inherit; font-weight:500; display:flex; align-items:center; justify-content:center; gap:11px; height:44px; min-width:44px; border-radius:28px; cursor:pointer }
+button[hidden] { display:none }
+button:hover,button[aria-expanded=true] { background:#343440df }
+nav { display:flex; align-items:center; gap:4px; padding:6px }
+nav i { height:22px; width:1px; background:#ffffff35; margin:0 4px }
+#palette { padding:0 13px }
+#palette svg { width:15px; opacity:.8 }
+.swatch { display:block; width:22px; height:22px; border-radius:50%; box-shadow:inset 0 0 0 1px #ffffff38 }
+section { position:absolute; bottom:96px; width:276px; padding:16px 20px }
+section.glass { max-height:calc(100dvh - 112px); overflow:auto; border-radius:22px; background:#101018ee }
+#settings button { width:100%; background:#ffffff12; margin-top:8px }
+#settings button:hover { background:#ffffff24 }
+#settings [aria-pressed=true] { background:#ffffff30 }
+#perDisc::before { content:""; width:14px; height:14px; border-radius:50%; border:1px solid #fff9 }
+#perDisc[aria-pressed=true]::before { background:white; box-shadow:inset 0 0 0 3px #424249 }
+#colors button { width:100%; justify-content:flex-start; padding:0 12px }
+#colors [aria-pressed=true]:after { content:"✓"; margin-left:auto }
+label { display:block; padding:6px 0; font-size:14px }
+output { float:right; color:#ccc }
+input { width:100%; margin:14px 0 4px; accent-color:white }
+@media(max-width:600px){ header { padding:16px 16px 45px } footer { padding-bottom:18px } }
+</style>
+<canvas aria-label="Photoelastic lava lamp. Drag a disc to move it."></canvas>
+<header>
+  <h1><svg viewBox="0 0 36 36" aria-hidden="true"><g transform="rotate(35 18 18)"><ellipse cx="12" cy="18" rx="8" ry="15"/><ellipse cx="18" cy="18" rx="8" ry="15"/><ellipse cx="24" cy="18" rx="8" ry="15"/></g></svg>Flux</h1>
+  <button class="glass" id="play" title="Pause (Space)" aria-label="Pause"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+  <button class="glass" id="full" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+</header>
+<footer>
+  <section class="glass" id="colors" hidden></section>
+  <section class="glass" id="settings" hidden>
+    <label>Flow speed <output></output><input id="speed" type="range" min="0.2" max="3" step=".1" value="1"></label>
+    <label>Buoyancy <output></output><input id="lift" type="range" min="20" max="200" value="100"></label>
+    <label>Cooling rate <output></output><input id="cooling" type="range" min="10" max="200" step="5" value="50"></label>
+    <label>Softness <output></output><input id="soft" type="range" min="0" max="100" value="70"></label>
+    <label>Disc count <output></output><input id="count" type="range" min="10" max="90" value="42"></label>
+    <button id="perDisc" aria-pressed="false">One color per disc</button>
+    <button id="randomPalette"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3"/></svg>Random palette</button>
+  </section>
+  <nav class="glass">
+    <button id="palette" aria-controls="colors" aria-expanded="false"><span class="swatch"></span><span>Spectrum</span><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button>
+    <i></i>
+    <button title="Settings" aria-label="Settings" aria-controls="settings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.3"/><circle cx="15" cy="17" r="2.3"/></svg></button>
+    <button id="reset" title="Shuffle discs" aria-label="Shuffle discs"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6"/></svg></button>
+  </nav>
+</footer>
+<script id="fragment" type="x-shader/x-fragment">
+precision highp float;
+varying vec2 p;
+uniform vec4 contacts[10];
+uniform float phase, heat, radius, bulge;
+uniform vec3 spectrum[8], tint;
+uniform bool perDisc;
+
+vec3 dye(float t) {
+  float f = mod(t,8.);
+  vec3 color = vec3(0.);
+  for(int i=0;i<8;i++){
+    float d = abs(f-float(i));
+    color += spectrum[i]*max(0.,1.-min(d,8.-d));
+  }
+  return color;
+}
+void main(){
+  float r=length(p);
+  if(r>1.16) discard;
+  float edge=1.+bulge-r;
+  float field=0.;
+  vec2 stress=vec2(0.);
+  for(int i=0;i<10;i++){
+    vec4 c=contacts[i];
+    if(c.z==0.) break;
+    float plane=c.w-dot(p,c.xy);
+    float h=max(.14-abs(plane-edge),0.);
+    edge=min(edge,plane)-h*h/.56;
+    vec2 v=c.xy*.97-p;
+    float d=dot(v,v);
+    float force=c.z/(.065+d);
+    stress+=force*vec2(v.x*v.x-v.y*v.y,2.*v.x*v.y)/(.075+d);
+    field+=force;
+  }
+  float a=phase+heat;
+  float wave=sin(p.x*3.+a+sin(p.y*3.-phase))+.7*cos(p.y*4.+a);
+  float t=.95+wave*.54+.65*sin(a)+r*r*.65;
+  t+=.5*field+1.05*length(stress);
+  float rim=exp(-abs(edge)*26.);
+  vec3 col;
+  if(perDisc){
+    float pressure=1.-exp(-.42*field-.75*length(stress));
+    float light=.52-.19*p.y+.09*wave+.06*heat-.21*r*r;
+    col=tint*clamp(light+.57*pressure+.36*rim,.18,1.);
+    col=mix(col,vec3(1.),.32*pressure+.22*rim+.09*max(wave,0.));
+  }else{
+    col=dye(t+rim*2.6);
+    col*=.84+.12*sin(t*1.1)+.10*wave;
+    col+=dye(t+1.4)*rim*.65;
+  }
+  col+=vec3(.73,.86,1.)*exp(-abs(edge)*105.)*(.48-.32*p.y);
+  float alpha=smoothstep(-1.2/radius,1.2/radius,edge);
+  gl_FragColor=vec4(col,alpha+.24*rim);
+}
+</script>
+<script src="colortheory.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const canvas = document.querySelector('canvas');
+const palettes = {
+  Spectrum: ['201052','2334ac','1677cd','1eeace','ffe275','ff5632','fa198e','8c23ee'],
+  Ember: ['290931','790f53','df154d','ff6019','fff399','ffac30','fc3040','951268'],
+  Lagoon: ['091443','1037a0','008bde','05dcde','b5ffbc','36e396','009ca2','083b83'],
+  Orchid: ['1c0c47','4421a9','a34eff','ff64cb','ffcdc5','fc449a','9326cd','3436bf']
+};
+let colors, discs, width, height, scale, time=0, paused=false, drag=null;
+const random = Math.random;
+const tick=1/90;
+const clamp = (x,min,max) => Math.max(min,Math.min(max,x));
+
+let meanArea;
+function updateArea(d){
+  // Thermal expansion changes displaced area. Squeezing redistributes it.
+  d.area=d.restArea*(1+.25*d.heat);
+  d.r=Math.sqrt(d.area/Math.PI);
+}
+function populate(){
+  drag=null;
+  const count=+$('count').value;
+  discs=Array.from({length:count},()=>({
+    x:random()*width,y:random()*height,r:.52+random()**1.3,
+    vx:0,vy:0,heat:random()*2-1,rate:.65+random(),phase:random()*6.28,
+    contacts:new Float32Array(40),used:0
+  }));
+  const area=discs.reduce((sum,d)=>sum+Math.PI*d.r*d.r,0);
+  meanArea=.76*width*height/count;
+  for(const d of discs){
+    d.restArea=Math.PI*d.r*d.r*meanArea*count/area;
+    updateArea(d);
+  }
+  // Relax initial overlaps before showing the lamp.
+  for(let i=0;i<160;i++) collide(.65);
+  collide(0);
+}
+function contact(d,x,y,overlap){
+  const depth=overlap/d.r;
+  if(depth<=-.17 || d.used>=40) return;
+  const weight=clamp(.31+depth*1.8,0,1.1);
+  // Approximate the area displaced by each flattened circular cap.
+  if(depth>0) d.bulge=Math.min(.11,d.bulge+.30*depth**1.5);
+  d.contacts.set([x,y,weight,1-depth],d.used);
+  d.used+=4;
+}
+function collide(correction){
+  for(const d of discs){
+    d.used=0; d.bulge=0;
+    d.contacts.fill(0);
+    d.x=clamp(d.x,d.r,width-d.r);
+    d.y=clamp(d.y,d.r,height-d.r);
+    contact(d,-1,0,d.r-d.x);
+    contact(d,1,0,d.x+d.r-width);
+    contact(d,0,-1,d.r-d.y);
+    contact(d,0,1,d.y+d.r-height);
+  }
+  for(let i=0;i<discs.length;i++){
+    const a=discs[i];
+    for(let j=0;j<i;j++){
+      const b=discs[j], dx=b.x-a.x,dy=b.y-a.y;
+      const distance=Math.max(.001,Math.hypot(dx,dy));
+      const overlap=a.r+b.r-distance;
+      const x=dx/distance,y=dy/distance;
+      // Split compression in proportion to size so both faces meet.
+      const depth=overlap/(a.r+b.r);
+      contact(a,x,y,depth*a.r);
+      contact(b,-x,-y,depth*b.r);
+      if(overlap<=0) continue;
+      const shift=correction ? .5*Math.max(overlap*correction,overlap-.32*(a.r+b.r)) : 0;
+      a.x-=x*shift; a.y-=y*shift;
+      b.x+=x*shift; b.y+=y*shift;
+    }
+  }
+}
+function bottomHeat(distance){
+  // Distance from the lower edge in lamp heights. Offset the source below the floor to keep contact heating finite.
+  return (1+distance/.2)**-2;
+}
+function step(dt){
+  time+=dt;
+  const lift=+$('lift').value/100;
+  const cooling=+$('cooling').value/100;
+  for(const d of discs){
+    const phase=d.phase+time*d.rate*.55;
+    const distance=Math.max(0,height-d.y-d.r)/height;
+    const heating=bottomHeat(distance)*(.54+.42*Math.sin(phase));
+    const coolingZone=clamp((.5-d.y/height)*4,0,1);
+    const change=d.rate*(heating-coolingZone*(.54-.42*Math.sin(phase))-.12*d.heat);
+    d.heat+=dt*change*(change<0 ? cooling : 1);
+    d.heat=clamp(d.heat,-1,1);
+    updateArea(d);
+    // Upward displacement balances fixed weight at the neutral area.
+    const netLift=(d.area-d.restArea)/meanArea;
+    d.vy-=dt*lift*height*2.08*netLift;
+    d.vx+=dt*height*.12*Math.cos(phase+d.y/height*5);
+    d.oldX=d.x; d.oldY=d.y;
+    d.x+=d.vx*dt; d.y+=d.vy*dt;
+    if(d===drag?.disc){
+      const dx=drag.x-d.oldX,dy=drag.y-d.oldY;
+      const follow=Math.min(.22,dt*Math.min(height,8*d.r)/Math.max(1,Math.hypot(dx,dy)));
+      d.x=d.oldX+dx*follow; d.y=d.oldY+dy*follow;
+    }
+  }
+  collide(.04*Math.exp(-.035*$('soft').value));
+  collide(0);
+  for(const d of discs){
+    const damping=Math.exp(-3*dt)/dt;
+    d.vx=(d.x-d.oldX)*damping; d.vy=(d.y-d.oldY)*damping;
+  }
+}
+
+function renderer(gl){
+  const program=gl.createProgram();
+  function attach(type,source){
+    const shader=gl.createShader(type);
+    gl.shaderSource(shader,source);
+    gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program,shader);
+  }
+  attach(gl.VERTEX_SHADER,`
+    attribute vec2 corner;
+    uniform vec2 size,center;
+    uniform float radius;
+    varying vec2 p;
+    void main(){
+      p=corner*1.16;
+      vec2 pos=(center+p*radius)/size;
+      gl_Position=vec4(pos*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
+    }`);
+  attach(gl.FRAGMENT_SHADER,$('fragment').textContent);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  const corner=gl.getAttribLocation(program,'corner');
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(corner);
+  gl.vertexAttribPointer(corner,2,gl.FLOAT,false,0,0);
+  const u={};
+  for(const name of ['size','center','radius','bulge','contacts','phase','heat','spectrum','perDisc','tint'])
+    u[name]=gl.getUniformLocation(program,name);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(.009,.012,.032,1);
+  return ()=>{
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(u.size,width,height);
+    const rgb=colors.map(hex=>hex.match(/../g).map(v=>parseInt(v,16)/255));
+    gl.uniform3fv(u.spectrum,rgb.flat());
+    gl.uniform1i(u.perDisc,perDisc);
+    for(const [i,d] of discs.entries()){
+      if(perDisc) gl.uniform3fv(u.tint,rgb[i%rgb.length]);
+      gl.uniform2f(u.center,d.x,d.y);
+      gl.uniform1f(u.radius,d.r);
+      gl.uniform1f(u.bulge,d.bulge);
+      gl.uniform1f(u.phase,d.phase+time*.22*d.rate);
+      gl.uniform1f(u.heat,d.heat);
+      gl.uniform4fv(u.contacts,d.contacts);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    }
+  };
+}
+function fallback(){
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(scale,0,0,scale,0,0);
+  ctx.clearRect(0,0,width,height);
+  for(const [index,d] of discs.entries()){
+    const x=d.x+d.r*.35*Math.sin(d.phase+time*.4),y=d.y+d.r*d.heat*.4;
+    const gradient=ctx.createRadialGradient(x,y,0,d.x,d.y,d.r);
+    const start=Math.floor(d.phase);
+    const tint='#'+colors[index%colors.length];
+    if(perDisc){
+      gradient.addColorStop(0,tint);
+      gradient.addColorStop(.9,tint+'55');
+      gradient.addColorStop(1,tint);
+    }else colors.forEach((_,i)=>gradient.addColorStop(i/7,'#'+colors[(start+i)%8]));
+    ctx.fillStyle=gradient;
+    ctx.beginPath();
+    for(let k=0;k<96;k++){
+      const angle=k*Math.PI/48,x=Math.cos(angle),y=Math.sin(angle);
+      let radius=1+d.bulge;
+      for(let i=0;i<d.used;i+=4){
+        const dot=x*d.contacts[i]+y*d.contacts[i+1];
+        if(dot>0) radius=Math.min(radius,d.contacts[i+3]/dot);
+      }
+      ctx.lineTo(d.x+x*d.r*radius,d.y+y*d.r*radius);
+    }
+    ctx.closePath(); ctx.fill();
+    for(let i=0;i<d.used;i+=4){
+      const cx=d.x+d.contacts[i]*d.r*.8,cy=d.y+d.contacts[i+1]*d.r*.8;
+      const spot=ctx.createRadialGradient(cx,cy,0,cx,cy,d.r*.58);
+      spot.addColorStop(0,perDisc?'#ffffffaa':'#'+colors[6]);
+      spot.addColorStop(.35,perDisc?tint:'#'+colors[4]);
+      spot.addColorStop(1,'transparent');
+      ctx.save(); ctx.clip(); ctx.globalAlpha=Math.min(1,d.contacts[i+2]*2);
+      ctx.fillStyle=spot; ctx.fill(); ctx.restore();
+    }
+  }
+}
+const gl=canvas.getContext('webgl',{alpha:false,antialias:false});
+const draw=gl?renderer(gl):fallback;
+function resize(){
+  width=innerWidth; height=innerHeight;
+  scale=Math.min(devicePixelRatio,1.5);
+  canvas.width=width*scale; canvas.height=height*scale;
+  populate();
+}
+function select(name,close=true){
+  colors=palettes[name];
+  const button=$('colors').querySelector(`[data-name="${name}"]`);
+  $('palette').firstElementChild.style.background=button.firstElementChild.style.background;
+  $('palette').children[1].textContent=name;
+  for(const b of $('colors').children) b.setAttribute('aria-pressed',b===button);
+  if(close) panel(null);
+}
+function panel(active){
+  for(const b of document.querySelectorAll('[aria-controls]')){
+    $(b.getAttribute('aria-controls')).hidden=b!==active;
+    b.setAttribute('aria-expanded',b===active);
+  }
+}
+function paletteButton(name,stops){
+  const b=document.createElement('button');
+  b.dataset.name=name;
+  b.innerHTML=`<span class="swatch"></span>${name}`;
+  b.firstChild.style.background=`conic-gradient(#${stops.join(',#')},#${stops[0]})`;
+  b.onclick=()=>select(name);
+  $('colors').append(b);
+  return b;
+}
+for(const [name,stops] of Object.entries(palettes)) paletteButton(name,stops);
+let perDisc=false;
+$('perDisc').onclick=()=>{
+  perDisc=!perDisc;
+  $('perDisc').setAttribute('aria-pressed',perDisc);
+};
+let randomButton;
+$('randomPalette').onclick=()=>{
+  const scheme=ColorTheory.randomScheme(random).map(rgb=>ColorTheory.rgbToHex(...rgb).slice(1));
+  // Mirror the middle colors to close the shader's eight-stop cycle.
+  palettes.Random=[...scheme,...scheme.slice(1,-1).reverse()];
+  randomButton?.remove();
+  randomButton=paletteButton('Random',palettes.Random);
+  select('Random',false);
+};
+for(const b of document.querySelectorAll('[aria-controls]'))
+  b.onclick=()=>panel(b.getAttribute('aria-expanded')==='true'?null:b);
+for(const input of document.querySelectorAll('input')){
+  const suffix={speed:'×',lift:'%',cooling:'%',soft:'%',count:''}[input.id];
+  input.oninput=()=>input.previousElementSibling.value=input.value+suffix;
+  input.oninput();
+}
+$('count').onchange=populate;
+$('reset').onclick=()=>{panel(null);populate()};
+$('play').onclick=()=>{
+  paused=!paused;
+  $('play').querySelector('path').setAttribute('d',paused?'M6 3v18l14-9z':'M6 4h4v16H6zM14 4h4v16h-4z');
+  $('play').title=paused?'Resume':'Pause';
+  $('play').setAttribute('aria-label',$('play').title);
+};
+$('full').hidden=!document.fullscreenEnabled;
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+window.onkeydown=e=>{
+  if(e.code==='Escape') panel(null);
+  if(e.code==='Space'&&e.target===document.body) $('play').click();
+};
+canvas.onpointerdown=e=>{
+  panel(null);
+  const disc=discs.find(d=>Math.hypot(d.x-e.clientX,d.y-e.clientY)<d.r);
+  if(!disc) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag={disc,x:e.clientX,y:e.clientY};
+};
+canvas.onpointermove=e=>{
+  if(drag){drag.x=e.clientX; drag.y=e.clientY}
+};
+canvas.onlostpointercapture=()=>drag=null;
+let last=performance.now(),remaining=0;
+function frame(now){
+  if(!paused) remaining+=Math.min(.05,(now-last)/1000)*$('speed').value;
+  last=now;
+  while(remaining>=tick){ step(tick); remaining-=tick }
+  draw();
+  requestAnimationFrame(frame);
+}
+select('Spectrum');
+window.onresize=resize;
+resize();
+requestAnimationFrame(frame);
+</script>
+</html>
