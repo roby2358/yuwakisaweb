@@ -381,7 +381,7 @@ $('perDisc').onclick=()=>{
 };
 let randomButton;
 $('randomPalette').onclick=()=>{
-  const scheme=ColorTheory.randomScheme(random).map(rgb=>ColorTheory.rgbToHex(...rgb).slice(1));
+  const scheme=ColorTheory.hexPalette('',random).map(hex=>hex.slice(1));
   // Mirror the middle colors to close the shader's eight-stop cycle.
   palettes.Random=[...scheme,...scheme.slice(1,-1).reverse()];
   randomButton?.remove();
