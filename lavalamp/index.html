@@ -442,7 +442,7 @@ for(const b of document.querySelectorAll('nav [aria-controls]'))
   b.onclick=()=>panel(b.getAttribute('aria-expanded')==='true'?null:b);
 
 const sound=$('sound'), tone=$('tone');
-for(const name of Object.keys(arrangements)) tone.add(new Option(name,name));
+for(const name of toneChoices) tone.add(new Option(name,name));
 const AudioEngine=window.AudioContext || window.webkitAudioContext;
 sound.disabled=!AudioEngine;
 let audio, music, audible=false, suspendTimer;
@@ -528,7 +528,7 @@ function applySettings(saved){
     input.value=Number.isFinite(n) && n>=+input.min && n<=+input.max ? n : input.defaultValue;
     updateLabel(input);
   }
-  tone.value=Object.keys(arrangements).includes(saved.tone)?saved.tone:tone.options[0].value;
+  tone.value=toneChoices.includes(saved.tone)?saved.tone:tone.options[0].value;
   const stops=saved.random;
   setRandomPalette(Array.isArray(stops) && stops.length===8 &&
     stops.every(c=>typeof c==='string' && /^[0-9a-f]{6}$/i.test(c)) ? stops : null);

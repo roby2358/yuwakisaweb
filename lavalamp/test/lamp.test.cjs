@@ -217,3 +217,38 @@ test('blocked autoplay can resume from the speaker without muting',async t=>{
   await page.click('#sound');
   assert.equal(await page.evaluate(()=>audible),false);
 });
+
+test('Shuffle plays complete rounds without repeats and cancels on manual selection',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href+'?engine=cpu');
+  await page.click('[aria-controls="settings"]');
+  await page.selectOption('#tone','Shuffle');
+  await page.reload();
+  assert.equal(await page.inputValue('#tone'),'Shuffle');
+  const {names,played,delays,canceled}=await page.evaluate(()=>{
+    const played=[], delays=[];
+    let timer;
+    const ctx={currentTime:30,createConstantSource(){
+      return timer={start(){},stop(end){
+        if(end!==undefined) delays.push(end-ctx.currentTime);
+      }};
+    }};
+    const choose=createToneSelector(ctx,name=>played.push(name));
+    choose('Warm Glow');
+    choose('Shuffle');
+    choose('Shuffle');
+    for(let i=1;i<50;i++) timer.onended();
+    choose('Soft Keys');
+    return {names:Object.keys(arrangements),played,delays,canceled:timer.onended===null};
+  });
+  assert.equal(played.pop(),'Soft Keys');
+  assert.ok(canceled);
+  assert.equal(delays.length,50);
+  assert.ok(delays.every(d=>d>=180 && d<=300));
+  assert.ok(new Set(delays).size>1);
+  for(let i=1;i<played.length;i++) assert.notEqual(played[i],played[i-1]);
+  for(let i=1;i<played.length;i+=5)
+    assert.deepEqual(played.slice(i,i+5).sort(),names.slice().sort());
+});

@@ -8,6 +8,42 @@ const arrangements = {
   'Glass Rain': {notes:[43,50,55,62,81,83], cycles:[33,27,17.6,13.3,19.7,23.1], harmonics:[1,.08,.03,.14], keysFrom:2, decay:4}
 };
 
+const toneChoices=[...Object.keys(arrangements),'Shuffle'];
+
+function createToneSelector(ctx,play){
+  let selection, last, timer;
+  const remaining=[];
+  function next(){
+    if(!remaining.length) remaining.push(...Object.keys(arrangements));
+    // Draw without replacement. Only the first draw can include the last tone.
+    const choices=remaining.filter(name=>name!==last);
+    last=choices[Math.floor(Math.random()*choices.length)];
+    remaining.splice(remaining.indexOf(last),1);
+    play(last);
+
+    // An unconnected audio source times playback, pausing with the context.
+    timer=ctx.createConstantSource();
+    timer.onended=next;
+    timer.start();
+    timer.stop(ctx.currentTime+180+Math.random()*120);
+  }
+  return name=>{
+    if(selection===name) return;
+    selection=name;
+    if(timer){
+      timer.onended=null;
+      timer.stop();
+      timer=null;
+    }
+    remaining.length=0;
+    if(name==='Shuffle') next();
+    else {
+      last=name;
+      play(name);
+    }
+  };
+}
+
 function createAmbient(ctx){
   const master=ctx.createGain();
   master.gain.value=0;
@@ -100,7 +136,7 @@ function createAmbient(ctx){
     });
   }
   return {
-    choose,
+    choose:createToneSelector(ctx,choose),
     volume(percent){
       // Preserve the lower half of the slider and add up to 3 dB above it.
       const boostDB=3*Math.max(0,percent-50)/50;

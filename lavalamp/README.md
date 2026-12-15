@@ -57,6 +57,9 @@ choose Warm Glow (pads and two wordless vocals), Soft Keys (sparse melody), Nigh
 Each uses six synthesized voices with independent cycles. Switching tones
 crossfades the voices. Pausing the lamp leaves the music playing.
 
+Shuffle plays each arrangement once in random order for 3–5 minutes each.
+The next round always starts with a different arrangement.
+
 Sound starts off with volume set to 50%. The browser saves all three audio
 preferences. If autoplay is blocked, interact with the page to resume sound.
 Reset restores the silent default.
