@@ -104,7 +104,7 @@ test('bottom heating drops immediately with inverse-square distance from the off
   assert.ok(Math.abs(heat(.6)-.0625)<1e-12);
 });
 
-test('saved state restores only when version matches and resets on breaking version change', () => {
+test('saved state restores only when version matches while colors persist separately across breaking version changes', () => {
   const html = require('node:fs').readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
   const snippet = html.slice(html.indexOf('// Increment ONLY'),html.indexOf('function updateLabel'));
   const store = new Map();
@@ -115,29 +115,40 @@ test('saved state restores only when version matches and resets on breaking vers
   };
   const sliders = [{id:'speed',valueAsNumber:2},{id:'count',valueAsNumber:25}];
   const document = {querySelectorAll: () => sliders};
-  const harness = new Function('document','localStorage',`
-    const audible=true, tone={value:'Glass Rain'}, perDisc=true, paused=true, selectedPalette='Orchid', palettes={Random:undefined};
+  const randomStops = ['112233','223344','334455','445566','556677','445566','334455','223344'];
+  const harness = new Function('document','localStorage','randomStops',`
+    const audible=true, tone={value:'Glass Rain'}, perDisc=true, paused=true, selectedPalette='Random', palettes={Random:randomStops};
     ${snippet}
-    return {version,storageKey,loadSettings,saveSettings};
-  `)(document, localStorage);
+    return {version,storageKey,colorStorageKey,loadSettings,saveSettings,loadColors,saveColors};
+  `)(document, localStorage, randomStops);
 
+  assert.notEqual(harness.storageKey, harness.colorStorageKey);
   assert.deepEqual(harness.loadSettings(), {});
+  assert.deepEqual(harness.loadColors(), {});
+
   harness.saveSettings();
+  harness.saveColors();
   const saved = JSON.parse(store.get(harness.storageKey));
+  const savedColors = JSON.parse(store.get(harness.colorStorageKey));
   assert.equal(saved.version, harness.version);
   assert.equal(saved.speed, 2);
+  assert.equal(saved.palette, undefined);
+  assert.deepEqual(savedColors, {palette:'Random', random:randomStops});
   assert.deepEqual(harness.loadSettings(), saved);
+  assert.deepEqual(harness.loadColors(), savedColors);
 
-  // Changing the version resets restored state to defaults and clears stale storage.
+  // Changing the version resets restored settings to defaults while preserving saved colors.
   store.set(harness.storageKey, JSON.stringify({...saved, version: harness.version + 1}));
   assert.deepEqual(harness.loadSettings(), {});
   assert.equal(store.has(harness.storageKey), false);
+  assert.deepEqual(harness.loadColors(), savedColors);
 
-  // Unversioned legacy state also resets to defaults.
+  // Unversioned legacy settings also reset without touching saved colors.
   const {version: _, ...unversioned} = saved;
   store.set(harness.storageKey, JSON.stringify(unversioned));
   assert.deepEqual(harness.loadSettings(), {});
   assert.equal(store.has(harness.storageKey), false);
+  assert.deepEqual(harness.loadColors(), savedColors);
 });
 
 test('settings and the last random palette survive reload until Reset',async t=>{
@@ -176,13 +187,22 @@ test('settings and the last random palette survive reload until Reset',async t=>
   assert.deepEqual(await state(),defaults);
   await page.reload();
   assert.deepEqual(await state(),defaults);
-  await page.evaluate(()=>localStorage.setItem(storageKey,JSON.stringify({version,random:['bad'],palette:'Random',count:999})));
+  await page.evaluate(()=>{
+    localStorage.setItem(storageKey,JSON.stringify({version,count:999}));
+    localStorage.setItem(colorStorageKey,JSON.stringify({random:['bad'],palette:'Random'}));
+  });
   await page.reload();
   assert.deepEqual(await state(),defaults);
-  await page.evaluate(()=>localStorage.setItem(storageKey,JSON.stringify({version:version+1,speed:2,count:25,paused:true,perDisc:true,palette:'Orchid'})));
+  await page.click('#randomPalette');
+  const keptColors=await state();
+  await page.evaluate(()=>localStorage.setItem(storageKey,JSON.stringify({version:version+1,speed:2,count:25,paused:true,perDisc:true})));
   await page.reload();
-  assert.deepEqual(await state(),defaults);
+  assert.deepEqual(await state(),{...defaults,palette:'Random',colors:keptColors.colors,random:keptColors.random});
   assert.equal(await page.evaluate(()=>localStorage.getItem(storageKey)),null);
+  await page.click(settings);
+  await page.click('#defaults');
+  assert.deepEqual(await state(),defaults);
+  assert.equal(await page.evaluate(()=>localStorage.getItem(colorStorageKey)),null);
   await page.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw Error('blocked')}}));
   await page.reload();
   await page.click('#randomPalette');

@@ -417,7 +417,7 @@ function paletteButton(name,stops){
   b.dataset.name=name;
   b.innerHTML=`<span class="swatch"></span>${name}`;
   b.firstChild.style.background=`conic-gradient(#${stops.join(',#')},#${stops[0]})`;
-  b.onclick=()=>{select(name);saveSettings()};
+  b.onclick=()=>{select(name);saveColors()};
   $('colors').append(b);
   return b;
 }
@@ -436,7 +436,7 @@ $('randomPalette').onclick=()=>{
   // Mirror the middle colors to close the shader's eight-stop cycle.
   setRandomPalette([...scheme,...scheme.slice(1,-1).reverse()]);
   select('Random');
-  saveSettings();
+  saveColors();
 };
 for(const b of document.querySelectorAll('nav [aria-controls]'))
   b.onclick=()=>panel(b.getAttribute('aria-expanded')==='true'?null:b);
@@ -507,6 +507,8 @@ $('volume').addEventListener('input',()=>{
 // Increment ONLY for breaking changes to saved state; leave unchanged for non-breaking changes.
 const version=1;
 const storageKey='lavalamp.settings';
+// Stored separately so palettes survive breaking settings version bumps.
+const colorStorageKey='lavalamp.colors';
 const sliders=[...document.querySelectorAll('#settings input')];
 function loadSettings(){
   try {
@@ -523,13 +525,32 @@ function saveSettings(){
   const values=Object.fromEntries(sliders.map(input=>[input.id,input.valueAsNumber]));
   try {
     localStorage.setItem(storageKey,JSON.stringify({
-      version,...values,audible,tone:tone.value,perDisc,paused,palette:selectedPalette,random:palettes.Random
+      version,...values,audible,tone:tone.value,perDisc,paused
+    }));
+  } catch { /* Storage may be disabled or full. Keep the controls usable. */ }
+}
+function loadColors(){
+  try {
+    const saved=JSON.parse(localStorage.getItem(colorStorageKey));
+    return saved && typeof saved==='object' ? saved : {};
+  } catch { return {} }
+}
+function saveColors(){
+  try {
+    localStorage.setItem(colorStorageKey,JSON.stringify({
+      palette:selectedPalette,random:palettes.Random
     }));
   } catch { /* Storage may be disabled or full. Keep the controls usable. */ }
 }
 function updateLabel(input){
   const suffix={speed:'×',lift:'%',cooling:'%',soft:'%',count:'',volume:'%'}[input.id];
   input.previousElementSibling.value=input.value+suffix;
+}
+function applyColors(saved){
+  const stops=saved.random;
+  setRandomPalette(Array.isArray(stops) && stops.length===8 &&
+    stops.every(c=>typeof c==='string' && /^[0-9a-f]{6}$/i.test(c)) ? stops : null);
+  select(Object.keys(palettes).includes(saved.palette)?saved.palette:'Spectrum');
 }
 function applySettings(saved){
   for(const input of sliders){
@@ -538,10 +559,6 @@ function applySettings(saved){
     updateLabel(input);
   }
   tone.value=toneChoices.includes(saved.tone)?saved.tone:tone.options[0].value;
-  const stops=saved.random;
-  setRandomPalette(Array.isArray(stops) && stops.length===8 &&
-    stops.every(c=>typeof c==='string' && /^[0-9a-f]{6}$/i.test(c)) ? stops : null);
-  select(Object.keys(palettes).includes(saved.palette)?saved.palette:'Spectrum');
   perDisc=saved.perDisc===true;
   $('perDisc').setAttribute('aria-pressed',perDisc);
   setPaused(saved.paused===true);
@@ -555,7 +572,11 @@ $('perDisc').onclick=()=>{
   saveSettings();
 };
 $('defaults').onclick=()=>{
-  try { localStorage.removeItem(storageKey) } catch { /* Storage disabled. */ }
+  try {
+    localStorage.removeItem(storageKey);
+    localStorage.removeItem(colorStorageKey);
+  } catch { /* Storage disabled. */ }
+  applyColors({});
   applySettings({});
   populate();
 };
@@ -600,6 +621,7 @@ function frame(now){
   draw();
   requestAnimationFrame(frame);
 }
+applyColors(loadColors());
 applySettings(loadSettings());
 window.onresize=resize;
 resize();
