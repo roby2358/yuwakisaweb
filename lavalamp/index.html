@@ -29,6 +29,10 @@ footer { bottom:0; flex-direction:column; padding:65px 0 26px; background:linear
 button { color:inherit; border:0; background:none; font:inherit; font-weight:500; display:flex; align-items:center; justify-content:center; gap:11px; height:44px; min-width:44px; border-radius:28px; cursor:pointer }
 button[hidden] { display:none }
 button:hover,button[aria-expanded=true] { background:#343440df }
+#sound:has(span:not([hidden])) { padding:0 14px; gap:8px }
+#sound[aria-pressed=false] .waves,#sound[aria-pressed=true] .cross { display:none }
+#toneLabel { display:flex; align-items:center; justify-content:space-between; margin-top:6px }
+#tone { color-scheme:dark; background:#25252e; color:inherit; font:inherit; border:1px solid #ffffff30; border-radius:18px; padding:8px 12px }
 nav { display:flex; align-items:center; gap:4px; padding:6px }
 nav i { height:22px; width:1px; background:#ffffff35; margin:0 4px }
 nav [aria-controls="about"] { padding:0 14px; gap:8px }
@@ -42,7 +46,7 @@ nav [aria-controls="about"] { padding:0 14px; gap:8px }
 #palette svg { margin-left:auto; width:15px; opacity:.8 }
 .swatch { display:block; width:22px; height:22px; border-radius:50%; box-shadow:inset 0 0 0 1px #ffffff38 }
 section { position:absolute; bottom:96px; width:276px; padding:16px 20px }
-section.glass { max-height:calc(100dvh - 112px); overflow:auto; border-radius:22px; background:#101018ee }
+section.glass { max-height:calc(100dvh - 176px); overflow:auto; border-radius:22px; background:#101018ee }
 #settings button { width:100%; background:#ffffff12; margin-top:8px }
 #settings button:hover { background:#ffffff24 }
 #settings [aria-pressed=true] { background:#ffffff30 }
@@ -59,11 +63,15 @@ input { width:100%; margin:14px 0 4px; accent-color:white }
   h1 svg { width:26px; height:26px }
   footer { padding-bottom:50px }
   section { bottom:120px }
-  section.glass { max-height:calc(100dvh - 136px) }
+  section.glass { max-height:calc(100dvh - 188px) }
 }
 </style>
 <canvas aria-label="Photoelastic lava lamp. Drag a disc to move it."></canvas>
 <header>
+  <button class="glass" id="sound" aria-label="Ambient sound" aria-pressed="false" title="Turn sound on">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="cross" d="m16 10 5 5m0-5-5 5"/><path class="waves" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg>
+    <span hidden>Resume sound</span>
+  </button>
   <button class="glass" id="play" title="Pause (Space)" aria-label="Pause"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
   <button class="glass" id="full" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
 </header>
@@ -88,6 +96,8 @@ input { width:100%; margin:14px 0 4px; accent-color:white }
     <label>Softness <output></output><input id="soft" type="range" min="0" max="100" value="70"></label>
     <label>Disc count <output></output><input id="count" type="range" min="10" max="90" value="42"></label>
     <button id="perDisc" aria-pressed="false">One color per disc</button>
+    <label id="toneLabel">Tones <select id="tone"></select></label>
+    <label>Volume <output></output><input id="volume" type="range" min="0" max="100" value="50"></label>
     <button id="defaults" title="Restore default settings and clear the saved palette">Reset</button>
   </section>
   <nav class="glass">
@@ -158,6 +168,7 @@ void main(){
 </script>
 <script src="transformer.js"></script>
 <script src="colortheory.js"></script>
+<script src="ambient.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -430,6 +441,69 @@ $('randomPalette').onclick=()=>{
 for(const b of document.querySelectorAll('nav [aria-controls]'))
   b.onclick=()=>panel(b.getAttribute('aria-expanded')==='true'?null:b);
 
+const sound=$('sound'), tone=$('tone');
+for(const name of Object.keys(arrangements)) tone.add(new Option(name,name));
+const AudioEngine=window.AudioContext || window.webkitAudioContext;
+sound.disabled=!AudioEngine;
+let audio, music, audible=false, suspendTimer;
+function soundPending(){
+  return audible && audio.state!=='running';
+}
+function updateSoundButton(){
+  const pending=soundPending();
+  sound.querySelector('span').hidden=!pending;
+  sound.setAttribute('aria-pressed',audible && !pending);
+  sound.title=pending?'Resume sound':audible?'Turn sound off':'Turn sound on';
+  sound.setAttribute('aria-label',pending?'Resume sound':'Ambient sound');
+}
+function resumeSound(){
+  if(soundPending()) audio.resume().catch(updateSoundButton);
+}
+function setSound(on){
+  clearTimeout(suspendTimer);
+  if(on && !audio){
+    try {
+      audio=new AudioEngine();
+      music=createAmbient(audio);
+      audio.onstatechange=updateSoundButton;
+    } catch {
+      audio?.close();
+      sound.disabled=true;
+      sound.title='Audio unavailable';
+      return;
+    }
+  }
+  audible=on;
+  updateSoundButton();
+  if(on){
+    music.choose(tone.value);
+    music.volume($('volume').valueAsNumber);
+    resumeSound();
+  }else if(audio){
+    music.volume(0);
+    suspendTimer=setTimeout(()=>audio.suspend(),600);
+  }
+}
+// Browsers may defer a saved sound preference until a user gesture.
+// Leave the speaker gesture to its click handler so it can't resume then mute.
+for(const event of ['pointerdown','pointerup','click','keydown']){
+  window.addEventListener(event,e=>{
+    if(!sound.contains(e.target)) resumeSound();
+  });
+}
+sound.onclick=()=>{
+  if(soundPending()) return resumeSound();
+  setSound(!audible);
+  saveSettings();
+};
+tone.onchange=()=>{
+  if(audible) music.choose(tone.value);
+  saveSettings();
+};
+$('volume').addEventListener('input',()=>{
+  if(audible) music.volume($('volume').valueAsNumber);
+});
+
 const storageKey='lavalamp.settings.v1';
 const sliders=[...document.querySelectorAll('#settings input')];
 function loadSettings(){
@@ -440,12 +514,12 @@ function saveSettings(){
   const values=Object.fromEntries(sliders.map(input=>[input.id,input.valueAsNumber]));
   try {
     localStorage.setItem(storageKey,JSON.stringify({
-      ...values,perDisc,paused,palette:selectedPalette,random:palettes.Random
+      ...values,audible,tone:tone.value,perDisc,paused,palette:selectedPalette,random:palettes.Random
     }));
   } catch { /* Storage may be disabled or full. Keep the controls usable. */ }
 }
 function updateLabel(input){
-  const suffix={speed:'×',lift:'%',cooling:'%',soft:'%',count:''}[input.id];
+  const suffix={speed:'×',lift:'%',cooling:'%',soft:'%',count:'',volume:'%'}[input.id];
   input.previousElementSibling.value=input.value+suffix;
 }
 function applySettings(saved){
@@ -454,6 +528,7 @@ function applySettings(saved){
     input.value=Number.isFinite(n) && n>=+input.min && n<=+input.max ? n : input.defaultValue;
     updateLabel(input);
   }
+  tone.value=Object.keys(arrangements).includes(saved.tone)?saved.tone:tone.options[0].value;
   const stops=saved.random;
   setRandomPalette(Array.isArray(stops) && stops.length===8 &&
     stops.every(c=>typeof c==='string' && /^[0-9a-f]{6}$/i.test(c)) ? stops : null);
@@ -461,6 +536,7 @@ function applySettings(saved){
   perDisc=saved.perDisc===true;
   $('perDisc').setAttribute('aria-pressed',perDisc);
   setPaused(saved.paused===true);
+  setSound(saved.audible===true && !sound.disabled);
 }
 for(const input of sliders) input.oninput=()=>{updateLabel(input);saveSettings()};
 $('count').onchange=populate;

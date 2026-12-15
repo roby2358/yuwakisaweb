@@ -152,3 +152,68 @@ test('settings and the last random palette survive reload until Reset',async t=>
   assert.deepEqual(await state(),defaults);
   assert.deepEqual(errors,[]);
 });
+
+test('ambient arrangements render quietly and remember sound preferences',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:667}});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href+'?engine=cpu');
+  assert.equal(await page.evaluate(()=>!!audio),false);
+  assert.equal(await page.inputValue('#volume'),'50');
+  const levels=await page.evaluate(async()=>{
+    const levels=[];
+    for(const name of Object.keys(arrangements)) for(const volume of [50,100]){
+      const ctx=new OfflineAudioContext(2,12*24000,24000);
+      const track=createAmbient(ctx);
+      track.choose(name);
+      track.volume(volume);
+      const data=(await ctx.startRendering()).getChannelData(0);
+      levels.push(data.reduce((peak,v)=>Math.max(peak,Math.abs(v)),0));
+    }
+    return levels;
+  });
+  assert.equal(levels.length,10);
+  for(let i=0;i<levels.length;i+=2){
+    const mid=levels[i], max=levels[i+1];
+    assert.ok(mid>.001 && mid<.18 && max<1,String(levels));
+    assert.ok(max/mid>2.8 && max/mid<2.85,String(levels));
+  }
+  await page.click('#sound');
+  await page.waitForFunction(()=>audio?.state==='running');
+  await page.click('[aria-controls="settings"]');
+  await page.selectOption('#tone','Glass Rain');
+  await page.fill('#volume','38');
+  await page.click('#sound');
+  await page.waitForFunction(()=>audio.state==='suspended');
+  await page.click('#sound');
+  await page.reload();
+  assert.equal(await page.evaluate(()=>audible),true);
+  assert.equal(await page.inputValue('#tone'),'Glass Rain');
+  assert.equal(await page.inputValue('#volume'),'38');
+  await page.click('canvas');
+  await page.waitForFunction(()=>audio.state==='running');
+  assert.equal(await page.getAttribute('#sound','aria-pressed'),'true');
+  await page.click('[aria-controls="settings"]');
+  await page.click('#defaults');
+  assert.equal(await page.getAttribute('#sound','aria-pressed'),'false');
+  assert.equal(await page.inputValue('#tone'),'Warm Glow');
+  assert.equal(await page.inputValue('#volume'),'50');
+  assert.deepEqual(errors,[]);
+});
+
+test('blocked autoplay can resume from the speaker without muting',async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM,
+    args:['--autoplay-policy=document-user-activation-required']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.addInitScript(()=>localStorage.setItem('lavalamp.settings.v1','{"audible":true}'));
+  await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href+'?engine=cpu');
+  assert.equal(await page.evaluate(()=>audio.state),'suspended');
+  await page.getByRole('button',{name:'Resume sound'}).click({timeout:3000});
+  await page.waitForFunction(()=>audio.state==='running' && audible,null,{timeout:3000});
+  assert.equal(await page.isVisible('#settings'),false);
+  await page.click('#sound');
+  assert.equal(await page.evaluate(()=>audible),false);
+});
