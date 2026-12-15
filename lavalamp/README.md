@@ -52,7 +52,7 @@ The GPU test requires WebGL 2 and requests SwiftShader for headless runs.
 ## Ambient sound
 
 The speaker button starts or mutes a Web Audio soundtrack. Settings lets you
-choose Warm Glow (pads and soft notes), Soft Keys (sparse melody), Night Air
+choose Warm Glow (pads and two wordless vocals), Soft Keys (sparse melody), Night Air
 (airy swells), Deep Tide (low drone and two soft bells), or Glass Rain (lingering chimes).
 Each uses six synthesized voices with independent cycles. Switching tones
 crossfades the voices. Pausing the lamp leaves the music playing.

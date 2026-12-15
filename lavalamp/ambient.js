@@ -1,11 +1,11 @@
 // Independent, slow voices in the spirit of Code for Airports.
 // MIDI pitches, seconds between swells, and relative harmonic amplitudes.
 const arrangements = {
-  'Warm Glow':  {notes:[38,45,50,54,57,64], cycles:[31,23,17,19,13,29], harmonics:[1,.24,.09], keysFrom:4},
+  'Warm Glow':  {notes:[38,45,50,54,57,64], cycles:[31,23,17,19,13,29], harmonics:[1,.24,.09], voxFrom:4},
   'Soft Keys':  {notes:[41,48,57,60,64,67], cycles:[27,21,9.7,16.3,12.1,18.7], harmonics:[1,.36,.12,.06], keysFrom:2},
   'Night Air':  {notes:[45,52,59,62,64,69], cycles:[37,25,23,15,19,31], harmonics:[1,.05,.18]},
   'Deep Tide':  {notes:[33,40,45,48,52,59], cycles:[41,33,29,23,21,11], fades:[[.12,.43],[.07,.43],[.05,.66],[.03,.66]], bellDelays:{4:10,5:2}, harmonics:[1,.45,.16]},
-  'Glass Rain': {notes:[43,50,55,62,69,71], cycles:[33,27,17.6,13.3,19.7,23.1], harmonics:[1,.08,.03,.14], keysFrom:2, decay:4}
+  'Glass Rain': {notes:[43,50,55,62,81,83], cycles:[33,27,17.6,13.3,19.7,23.1], harmonics:[1,.08,.03,.14], keysFrom:2, decay:4}
 };
 
 function createAmbient(ctx){
@@ -25,7 +25,7 @@ function createAmbient(ctx){
       current.bus.gain.setTargetAtTime(0,now,.35);
       for(const source of current.sources) source.stop(now+2.5);
     }
-    const {notes,cycles,harmonics,keysFrom=6,decay=7,fades,bellDelays={}}=arrangements[name];
+    const {notes,cycles,harmonics,keysFrom=6,decay=7,voxFrom=6,fades,bellDelays={}}=arrangements[name];
     const bus=ctx.createGain();
     bus.connect(filter);
     bus.gain.value=0;
@@ -47,7 +47,20 @@ function createAmbient(ctx){
       level.connect(pan);
       function partial(ratio,amplitude,offset,shape){
         const voice=ctx.createOscillator();
-        if(bellDelay===undefined) voice.setPeriodicWave(wave);
+        if(i>=voxFrom){
+          // Emphasize each note's harmonics around the "ah" vowel formants.
+          const ah=i===voxFrom
+            ? [0,.72,.46,1,.54,.7,.44,.1,.05,.04,.07,.12,.16,.08]
+            : [0,.68,1,.48,.74,.12,.05,.07,.19,.1];
+          voice.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(ah.length),ah));
+          const vibrato=ctx.createOscillator();
+          const depth=ctx.createGain();
+          vibrato.frequency.value=i===voxFrom ? 4.3 : 4.7;
+          depth.gain.value=8; // cents
+          vibrato.connect(depth).connect(voice.detune);
+          vibrato.start(now);
+          sources.push(vibrato);
+        }else if(bellDelay===undefined) voice.setPeriodicWave(wave);
         voice.frequency.value=frequency*ratio;
         const envelope=ctx.createBufferSource();
         const buffer=ctx.createBuffer(1,2048,ctx.sampleRate);
@@ -67,7 +80,10 @@ function createAmbient(ctx){
         voice.start(now);
         sources.push(voice,envelope);
       }
-      if(bellDelay!==undefined){
+      if(i>=voxFrom){
+        // Stagger the two sustained vowels over the pads.
+        partial(1,.95,i===voxFrom ? .21 : .07,t=>Math.sin(Math.PI*Math.min(1,t*1.6))**2);
+      }else if(bellDelay!==undefined){
         // The metallic overtones fade first.
         for(const [ratio,weight,duration] of [[1,1,3.4],[2.01,.42,1.7],[2.76,.32,.95],[4.07,.18,.55]]){
           partial(ratio,weight,1-bellDelay/cycle,t=>{
