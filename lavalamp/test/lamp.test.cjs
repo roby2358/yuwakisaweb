@@ -104,6 +104,42 @@ test('bottom heating drops immediately with inverse-square distance from the off
   assert.ok(Math.abs(heat(.6)-.0625)<1e-12);
 });
 
+test('saved state restores only when version matches and resets on breaking version change', () => {
+  const html = require('node:fs').readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
+  const snippet = html.slice(html.indexOf('// Increment ONLY'),html.indexOf('function updateLabel'));
+  const store = new Map();
+  const localStorage = {
+    getItem: k => store.has(k) ? store.get(k) : null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  };
+  const sliders = [{id:'speed',valueAsNumber:2},{id:'count',valueAsNumber:25}];
+  const document = {querySelectorAll: () => sliders};
+  const harness = new Function('document','localStorage',`
+    const audible=true, tone={value:'Glass Rain'}, perDisc=true, paused=true, selectedPalette='Orchid', palettes={Random:undefined};
+    ${snippet}
+    return {version,storageKey,loadSettings,saveSettings};
+  `)(document, localStorage);
+
+  assert.deepEqual(harness.loadSettings(), {});
+  harness.saveSettings();
+  const saved = JSON.parse(store.get(harness.storageKey));
+  assert.equal(saved.version, harness.version);
+  assert.equal(saved.speed, 2);
+  assert.deepEqual(harness.loadSettings(), saved);
+
+  // Changing the version resets restored state to defaults and clears stale storage.
+  store.set(harness.storageKey, JSON.stringify({...saved, version: harness.version + 1}));
+  assert.deepEqual(harness.loadSettings(), {});
+  assert.equal(store.has(harness.storageKey), false);
+
+  // Unversioned legacy state also resets to defaults.
+  const {version: _, ...unversioned} = saved;
+  store.set(harness.storageKey, JSON.stringify(unversioned));
+  assert.deepEqual(harness.loadSettings(), {});
+  assert.equal(store.has(harness.storageKey), false);
+});
+
 test('settings and the last random palette survive reload until Reset',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--disable-webgl']});
   t.after(()=>browser.close());
@@ -140,9 +176,13 @@ test('settings and the last random palette survive reload until Reset',async t=>
   assert.deepEqual(await state(),defaults);
   await page.reload();
   assert.deepEqual(await state(),defaults);
-  await page.evaluate(()=>localStorage.setItem(storageKey,'{"random":["bad"],"palette":"Random","count":999}'));
+  await page.evaluate(()=>localStorage.setItem(storageKey,JSON.stringify({version,random:['bad'],palette:'Random',count:999})));
   await page.reload();
   assert.deepEqual(await state(),defaults);
+  await page.evaluate(()=>localStorage.setItem(storageKey,JSON.stringify({version:version+1,speed:2,count:25,paused:true,perDisc:true,palette:'Orchid'})));
+  await page.reload();
+  assert.deepEqual(await state(),defaults);
+  assert.equal(await page.evaluate(()=>localStorage.getItem(storageKey)),null);
   await page.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw Error('blocked')}}));
   await page.reload();
   await page.click('#randomPalette');
@@ -208,7 +248,7 @@ test('blocked autoplay can resume from the speaker without muting',async t=>{
     args:['--autoplay-policy=document-user-activation-required']});
   t.after(()=>browser.close());
   const page=await browser.newPage();
-  await page.addInitScript(()=>localStorage.setItem('lavalamp.settings.v1','{"audible":true}'));
+  await page.addInitScript(()=>localStorage.setItem('lavalamp.settings','{"version":1,"audible":true}'));
   await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href+'?engine=cpu');
   assert.equal(await page.evaluate(()=>audio.state),'suspended');
   await page.getByRole('button',{name:'Resume sound'}).click({timeout:3000});

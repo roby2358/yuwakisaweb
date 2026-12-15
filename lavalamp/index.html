@@ -504,17 +504,26 @@ $('volume').addEventListener('input',()=>{
   if(audible) music.volume($('volume').valueAsNumber);
 });
 
-const storageKey='lavalamp.settings.v1';
+// Increment ONLY for breaking changes to saved state; leave unchanged for non-breaking changes.
+const version=1;
+const storageKey='lavalamp.settings';
 const sliders=[...document.querySelectorAll('#settings input')];
 function loadSettings(){
-  try { return JSON.parse(localStorage.getItem(storageKey)) || {} }
-  catch { return {} }
+  try {
+    const raw=localStorage.getItem(storageKey);
+    if(!raw) return {};
+    let saved;
+    try { saved=JSON.parse(raw) } catch {}
+    if(saved && typeof saved==='object' && saved.version===version) return saved;
+    localStorage.removeItem(storageKey);
+  } catch { /* Storage may be disabled. Fall back to defaults. */ }
+  return {};
 }
 function saveSettings(){
   const values=Object.fromEntries(sliders.map(input=>[input.id,input.valueAsNumber]));
   try {
     localStorage.setItem(storageKey,JSON.stringify({
-      ...values,audible,tone:tone.value,perDisc,paused,palette:selectedPalette,random:palettes.Random
+      version,...values,audible,tone:tone.value,perDisc,paused,palette:selectedPalette,random:palettes.Random
     }));
   } catch { /* Storage may be disabled or full. Keep the controls usable. */ }
 }
