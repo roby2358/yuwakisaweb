@@ -55,17 +55,17 @@ title
 lyrics`
 
     const modelMap = {
-        "haiku": "anthropic/claude-haiku-4.5",
-        "sonnet": "anthropic/claude-sonnet-5",
-        "opus": "anthropic/claude-opus-4.8",
-        "fable": "anthropic/claude-fable-5",
-        "mistral-medium-3.5": "mistralai/mistral-medium-3-5",
-        "glm-5.2": "z-ai/glm-5.2",
-        "deepseek-v4-flash": "deepseek/deepseek-v4-flash",
-        "deepseek-v4-pro": "deepseek/deepseek-v4-pro",
-        "gemini-3.5-flash": "google/gemini-3.5-flash",
-        "llama-4-maverick": "meta-llama/llama-4-maverick",
-        "qwen3.7-max": "qwen/qwen3.7-max"
+        "haiku": "~anthropic/claude-haiku-latest",
+        "sonnet": "~anthropic/claude-sonnet-latest",
+        "opus": "~anthropic/claude-opus-latest",
+        "fable": "~anthropic/claude-fable-latest",
+        "mistral-large-4": "mistralai/mistral-large-4-0",
+        "glm": "~z-ai/glm-latest",
+        "deepseek-flash": "~deepseek/deepseek-flash-latest",
+        "deepseek-pro": "~deepseek/deepseek-pro-latest",
+        "gemini-flash": "~google/gemini-flash-latest",
+        "muse-glimmer-1.5": "meta/muse-glimmer-1.5",
+        "qwen4-max": "qwen/qwen4-max"
     };
 
     // Populate prompt select dropdown from promptMap keys
@@ -83,7 +83,7 @@ lyrics`
             text: key
         }));
     });
-    $('#model-select').val('deepseek-v4-pro');
+    $('#model-select').val('deepseek-pro');
 
     $('#style-select').on('change', function() {
         const selectedStyle = $(this).val();
