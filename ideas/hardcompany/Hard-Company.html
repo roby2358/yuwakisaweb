@@ -1,0 +1,1605 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Hard Company</title
+  ><style>* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #131916;
+  color: #ece4cf;
+  font: 14px system-ui;
+  --gold: #f6bc58;
+  --line: #42483d;
+}
+header,
+nav,
+#bar,
+#status,
+#stats,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  height: 80px;
+  padding: 0 2%;
+  color: var(--gold);
+  border-bottom: 1px solid #625b43;
+  background: linear-gradient(#282d26, #191e1a);
+}
+h1,
+h2,
+h3 {
+  font-family: Impact, "Liberation Sans Narrow", sans-serif;
+  font-weight: 900;
+  text-transform: uppercase;
+  margin: 0;
+  letter-spacing: 1px;
+}
+h1 {
+  font-size: clamp(22px, 2.5vw, 42px);
+  white-space: nowrap;
+}
+#stats {
+  flex: 1;
+  justify-content: space-evenly;
+  color: #fff3d6;
+  font: bold 18px monospace;
+}
+small,
+nav,
+button,
+#bar,
+#status,
+label {
+  font: bold 12px monospace;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+small,
+label {
+  display: block;
+  color: #a8b09b;
+  margin-bottom: 5px;
+}
+main {
+  height: calc(100dvh - 80px);
+  display: grid;
+  grid-template-columns: 1fr clamp(330px, 26vw, 430px);
+  gap: 12px;
+  padding: 14px;
+}
+section,
+aside {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  background: #1d231e;
+}
+#bar,
+#status {
+  padding: 14px;
+  color: #dad7bf;
+  justify-content: space-between;
+}
+#bar b,
+label,
+b {
+  color: var(--gold);
+}
+#map {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: #afa075;
+  min-height: 0;
+}
+#atlas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+#atlas g[data-i]:hover polygon {
+  stroke: white;
+  stroke-width: 2;
+  fill: #fff6;
+}
+#zoom {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  gap: 3px;
+}
+#zoom button {
+  font-size: 19px;
+  background: #191e19;
+  color: white;
+}
+button {
+  padding: 11px;
+  color: #e8e6d5;
+  border: 1px solid #565d50;
+  background: #30382f;
+  border-radius: 3px;
+  cursor: pointer;
+}
+button:hover:not(:disabled),
+button.on {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.primary {
+  background: var(--gold);
+  color: #241f11;
+  border-color: #ffcd76;
+  width: 100%;
+  font-size: 14px;
+  padding: 14px;
+}
+button.primary:hover:not(:disabled) {
+  background: #ffd38a;
+  color: black;
+}
+nav {
+  gap: 0;
+}
+nav button {
+  flex: 1;
+  border-radius: 0;
+  padding: 15px 3px;
+}
+article {
+  padding: 20px;
+  overflow: auto;
+}
+h2 {
+  font-size: 31px;
+}
+h3 {
+  font-size: 20px;
+}
+p {
+  line-height: 1.5;
+  color: #cccbb9;
+  margin: 8px 0 14px;
+}
+.card {
+  padding: 14px;
+  margin: 13px 0;
+  background: #292f26;
+  border: 1px solid #495041;
+  border-left: 3px solid #b7985e;
+}
+.row {
+  justify-content: space-between;
+  margin: 10px 0;
+}
+.row > * {
+  flex: 1;
+}
+.row button {
+  flex: 0 auto;
+}
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 20px 0;
+}
+dialog {
+  background: #232b23;
+  color: #eee4ca;
+  border: 1px solid #94825b;
+  max-width: min(510px, 92vw);
+  padding: 26px;
+}
+dialog::backdrop {
+  background: #080c09ba;
+}
+#status {
+  text-transform: none;
+  letter-spacing: 0;
+  min-height: 46px;
+}
+article button {
+  margin: 3px 0;
+}
+#bar span {
+  color: #adb6a3;
+}
+@media (max-width: 850px) {
+  header {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 8px;
+    gap: 6px;
+  }
+  header svg {
+    width: 32px;
+    height: 32px;
+  }
+  #stats {
+    order: 4;
+    flex-basis: 100%;
+    font-size: 14px;
+  }
+  main {
+    display: block;
+    padding: 6px;
+    height: auto;
+  }
+  section {
+    height: 60dvh;
+  }
+  aside {
+    margin-top: 6px;
+  }
+  small,
+  #bar,
+  button {
+    font-size: 10px;
+  }
+  #bar {
+    padding: 8px;
+  }
+  header button {
+    padding: 7px;
+  }
+}
+</style>
+  <header>
+    <svg width="54" height="52" viewBox="0 0 54 52" fill="currentColor">
+      <path
+        d="M2 5h50L47 37 27 50 7 37Z M7 9l4 26 16 10 16-10 4-26Z"
+        fill-rule="evenodd"
+      />
+      <path
+        d="M15 26V16L21 12H33L39 16V26L34 29V35H30V31H28V36H26V31H24V35H20V29Z M18 20L20 26H24L26 23Z M36 20L34 26H30L28 23Z"
+        fill-rule="evenodd"
+      />
+    </svg>
+    <h1>HARD COMPANY</h1>
+    <div id="stats"></div>
+    <button id="audio">♫ OFF</button><button id="guide">? GUIDE</button>
+  </header>
+  <main>
+    <section>
+      <div id="bar"></div>
+      <div id="map">
+        <svg id="atlas"></svg>
+        <div id="zoom">
+          <button id="plus">+</button><button id="minus">−</button
+          ><button id="fit">◎</button>
+        </div>
+      </div>
+      <div id="status"></div>
+    </section>
+    <aside>
+      <nav></nav>
+      <article></article>
+    </aside>
+  </main>
+  <dialog></dialog>
+  <script>// Hex Grid Utilities
+// Axial coordinates (q, r), pointy-top hexes.
+// Plain-script global; pixel helpers read HEX_SIZE from GameDisplayArtifacts.
+
+const SQRT3 = Math.sqrt(3);
+
+const NEIGHBOR_DIRS = [
+    { q: 1, r: 0 }, { q: 1, r: -1 }, { q: 0, r: -1 },
+    { q: -1, r: 0 }, { q: -1, r: 1 }, { q: 0, r: 1 }
+];
+
+// A single axial hex coordinate. Pure value type: the coordinate math that used to be
+// free hex*(q, r) functions now lives here as methods, with factories for the inverse
+// directions (pixel → hex, key → hex). Methods return new Hex values rather than mutating.
+class Hex {
+    constructor(q, r) {
+        this.q = q;
+        this.r = r;
+    }
+
+    // Map/Set key for this coordinate.
+    key() {
+        return Hex.key(this.q, this.r);
+    }
+
+    // Pixel center of this hex (before any pan offset).
+    toPixel() {
+        const size = GameDisplayArtifacts.HEX_SIZE;
+        const x = size * (SQRT3 * this.q + SQRT3 / 2 * this.r);
+        const y = size * (3 / 2 * this.r);
+        return { x, y };
+    }
+
+    // The 6 adjacent hexes.
+    neighbors() {
+        return NEIGHBOR_DIRS.map(d => new Hex(this.q + d.q, this.r + d.r));
+    }
+
+    // Axial distance to another hex.
+    distance(other) {
+        return (Math.abs(this.q - other.q) +
+            Math.abs(this.q + this.r - other.q - other.r) +
+            Math.abs(this.r - other.r)) / 2;
+    }
+
+    // Every hex within `radius` steps (inclusive), including this one.
+    inRange(radius) {
+        const out = [];
+        for (let dq = -radius; dq <= radius; dq++) {
+            const lo = Math.max(-radius, -dq - radius);
+            const hi = Math.min(radius, -dq + radius);
+            for (let dr = lo; dr <= hi; dr++) out.push(new Hex(this.q + dq, this.r + dr));
+        }
+        return out;
+    }
+
+    // ---- factories / coordinate helpers ----
+
+    // Key for a loose (q, r) pair — for callers holding coordinate-bearing objects
+    // (rich terrain hexes, units) that are not themselves Hex instances.
+    static key(q, r) {
+        return `${q},${r}`;
+    }
+
+    static fromKey(key) {
+        const [q, r] = key.split(',').map(Number);
+        return new Hex(q, r);
+    }
+
+    // Round fractional axial coordinates to the nearest hex.
+    static round(q, r) {
+        const s = -q - r;
+        let rq = Math.round(q);
+        let rr = Math.round(r);
+        let rs = Math.round(s);
+
+        const qDiff = Math.abs(rq - q);
+        const rDiff = Math.abs(rr - r);
+        const sDiff = Math.abs(rs - s);
+
+        if (qDiff > rDiff && qDiff > sDiff) rq = -rr - rs;
+        else if (rDiff > sDiff) rr = -rq - rs;
+
+        return new Hex(rq, rr);
+    }
+
+    // Nearest hex to a pixel point (before pan offset).
+    static fromPixel(x, y) {
+        const size = GameDisplayArtifacts.HEX_SIZE;
+        const q = (SQRT3 / 3 * x - 1 / 3 * y) / size;
+        const r = (2 / 3 * y) / size;
+        return Hex.round(q, r);
+    }
+}
+
+// ---- Pixel drawing (operates on screen coordinates, not axial) ----
+
+// Get corner points of a hex for drawing
+function hexCorners(centerX, centerY, size) {
+    const corners = [];
+    for (let i = 0; i < 6; i++) {
+        const angle = Math.PI / 180 * (60 * i - 30);
+        corners.push({
+            x: centerX + size * Math.cos(angle),
+            y: centerY + size * Math.sin(angle)
+        });
+    }
+    return corners;
+}
+
+// Draw a hex path on canvas context
+function drawHexPath(ctx, centerX, centerY, size) {
+    const corners = hexCorners(centerX, centerY, size);
+    ctx.beginPath();
+    ctx.moveTo(corners[0].x, corners[0].y);
+    for (let i = 1; i < 6; i++) {
+        ctx.lineTo(corners[i].x, corners[i].y);
+    }
+    ctx.closePath();
+}
+
+// ---- Graph search over a hex Map ----
+
+// Cost-aware BFS (Dijkstra) for hex grids.
+// Returns a Map of hexKey -> cost for all reachable hexes within maxCost.
+// - startHex: { q, r }
+// - hexes: Map of hexKey -> hex objects
+// - movementCost(hex): returns cost to enter hex, or Infinity if impassable
+// - maxCost: stop exploring when cost exceeds this
+function bfsHexes(startHex, hexes, movementCost, maxCost) {
+    const costs = new Map();
+    costs.set(Hex.key(startHex.q, startHex.r), 0);
+
+    // Priority queue as sorted array (fine for hex-grid BFS with small cost values)
+    const queue = [{ hex: startHex, cost: 0 }];
+
+    while (queue.length > 0) {
+        const { hex: current, cost: currentCost } = queue.shift();
+
+        for (const n of new Hex(current.q, current.r).neighbors()) {
+            const key = n.key();
+            const neighbor = hexes.get(key);
+            if (!neighbor) continue;
+
+            const cost = movementCost(neighbor);
+            if (cost === Infinity) continue;
+
+            const totalCost = currentCost + cost;
+            if (totalCost > maxCost) continue;
+
+            if (!costs.has(key) || totalCost < costs.get(key)) {
+                costs.set(key, totalCost);
+                // Insert sorted by cost for correct Dijkstra ordering
+                const idx = queue.findIndex(e => e.cost > totalCost);
+                if (idx === -1) queue.push({ hex: neighbor, cost: totalCost });
+                else queue.splice(idx, 0, { hex: neighbor, cost: totalCost });
+            }
+        }
+    }
+
+    return costs;
+}
+
+// All hexes reachable by a unit with given movement points.
+// Returns a Map of hexKey -> cost (excluding the starting hex).
+function getReachableHexes(startHex, hexes, movementPoints, terrainMovement) {
+    const costs = bfsHexes(
+        startHex,
+        hexes,
+        hex => terrainMovement[hex.terrain] ?? Infinity,
+        movementPoints
+    );
+    costs.delete(Hex.key(startHex.q, startHex.r));
+    return costs;
+}
+
+// ---- A* pathfinding over a hex Map ----
+
+// Find the key with lowest fScore in openSet
+function findLowestFScoreKey(openSet, fScore) {
+    let bestKey = null;
+    let lowestF = Infinity;
+    for (const [key] of openSet) {
+        const f = fScore.get(key) || Infinity;
+        if (f < lowestF) {
+            lowestF = f;
+            bestKey = key;
+        }
+    }
+    return bestKey;
+}
+
+// Reconstruct path from cameFrom map
+function reconstructPath(cameFrom, endKey) {
+    const path = [];
+    let key = endKey;
+    while (key) {
+        path.unshift(Hex.fromKey(key));
+        key = cameFrom.get(key);
+    }
+    return path;
+}
+
+// A* pathfinding state container
+class PathfinderState {
+    constructor(start, end) {
+        this.endKey = Hex.key(end.q, end.r);
+        this.openSet = new Map();
+        this.closedSet = new Set();
+        this.cameFrom = new Map();
+        this.gScore = new Map();
+        this.fScore = new Map();
+
+        const startKey = Hex.key(start.q, start.r);
+        this.gScore.set(startKey, 0);
+        this.fScore.set(startKey, new Hex(start.q, start.r).distance(end));
+        this.openSet.set(startKey, start);
+    }
+
+    processNeighbor(neighbor, currentKey, end, isPassable, movementCost, maxCost) {
+        const neighborKey = neighbor.key();
+
+        if (this.closedSet.has(neighborKey)) return;
+        if (!isPassable(neighbor.q, neighbor.r)) return;
+
+        const cost = movementCost(neighbor.q, neighbor.r);
+        const tentativeG = (this.gScore.get(currentKey) || 0) + cost;
+
+        if (tentativeG > maxCost) return;
+
+        const isBetterPath = !this.openSet.has(neighborKey) ||
+                             tentativeG < (this.gScore.get(neighborKey) || Infinity);
+
+        if (isBetterPath) {
+            this.cameFrom.set(neighborKey, currentKey);
+            this.gScore.set(neighborKey, tentativeG);
+            this.fScore.set(neighborKey, tentativeG + neighbor.distance(end));
+            this.openSet.set(neighborKey, neighbor);
+        }
+    }
+}
+
+// A* pathfinding for hex grid. Returns an array of Hex from start to end, or null.
+// - isPassable(q, r): whether the hex at (q, r) can be entered
+// - movementCost(q, r): cost to enter the hex at (q, r)
+// - maxCost: abandon paths whose accumulated cost exceeds this
+function findPath(start, end, isPassable, movementCost, maxCost) {
+    if (Hex.key(start.q, start.r) === Hex.key(end.q, end.r)) return [start];
+    if (!isPassable(end.q, end.r)) return null;
+
+    const state = new PathfinderState(start, end);
+
+    while (state.openSet.size > 0) {
+        const currentKey = findLowestFScoreKey(state.openSet, state.fScore);
+
+        if (currentKey === state.endKey) {
+            return reconstructPath(state.cameFrom, state.endKey);
+        }
+
+        const current = state.openSet.get(currentKey);
+        state.openSet.delete(currentKey);
+        state.closedSet.add(currentKey);
+
+        for (const neighbor of new Hex(current.q, current.r).neighbors()) {
+            state.processNeighbor(neighbor, currentKey, end, isPassable, movementCost, maxCost);
+        }
+    }
+
+    return null;
+}
+</script>
+  <script>const towns = {
+    92: "Dusthaven",
+    47: "Switchback",
+    201: "The Kilns",
+    155: "Mercy",
+  },
+  sites = {
+    78: "Radio Hill",
+    171: "Glass Flats",
+    116: "Red Quarry",
+    34: "Old Pump",
+    211: "Silo Nine",
+    62: "Deadfall",
+    146: "Scrap Yard",
+    196: "The Cut",
+    103: "Vault 07",
+  };
+const types = [
+  // name, fire, range, morale, speed, price, reputation
+  ["Rifles", 5, 5, 7, 4, 210, 0],
+  ["Leader", 2, 4, 9, 5, 280, 0],
+  ["Machine gun", 8, 8, 7, 3, 390, 1],
+  ["Motorcycles", 3, 4, 6, 8, 290, 0],
+  ["Technical", 9, 7, 8, 7, 670, 2],
+  ["Veterans", 7, 6, 9, 5, 540, 3],
+  ["Raider", 3, 4, 6, 4],
+  ["Burrower", 6, 1, 7, 6],
+  ["Mutant", 5, 2, 7, 5],
+  ["Sentry bot", 6, 6, 9, 3],
+  ["Rival", 5, 5, 7, 4],
+];
+const jobs = [
+  "Bounty",
+  "Salvage",
+  "Extermination",
+  "Escort",
+  "Rescue",
+  "Defense",
+  "Raid",
+  "Recon",
+  "Treasure hunt",
+  "Ambush",
+];
+const goals = [
+  "Kill the marked outlaw",
+  "Secure the crate",
+  "Destroy the nest at close range",
+  "Lead the convoy to the marker",
+  "Reach the captives and return west",
+  "Secure the post",
+  "Demolish the relay at close range",
+  "Reach the lookout",
+  "Recover the vault core",
+  "Eliminate the attackers",
+];
+const fresh = () => ({
+  day: 1,
+  cash: 850,
+  rep: 0,
+  intel: 0,
+  pos: 92,
+  home: 92,
+  team: [1, 0, 0, 3].map((t) => ({ t, xp: 0 })),
+  log: ["Company formed at Dusthaven."],
+});
+let s = fresh(),
+  tab = 0,
+  sel = 0,
+  busy = false;
+try {
+  s = JSON.parse(localStorage.hardCompany1) || s;
+} catch {}
+const battle = () => s.b,
+  units = () => s.b?.units || [],
+  friends = () => units().filter((u) => !u.foe),
+  enemies = () => units().filter((u) => u.foe);
+const width = () => (battle() ? 30 : 18),
+  hex = (i) =>
+    new Hex(
+      (i % width()) - Math.floor(i / width() / 2),
+      Math.floor(i / width()),
+    ),
+  idx = (h) => h.q + Math.floor(h.r / 2) + width() * h.r;
+const dist = (a, b) => hex(a).distance(hex(b)),
+  near = (i) =>
+    hex(i)
+      .neighbors()
+      .map(idx)
+      .filter((j) => j >= 0 && j < (battle() ? 600 : 234) && dist(i, j) == 1);
+const pick = (a) => a[Math.floor(Math.random() * a.length)],
+  dice = () => 1 + Math.floor(Math.random() * 6),
+  roll = () => dice() + dice();
+function note(msg) {
+  s.log.unshift(msg);
+  s.log.length = Math.min(45, s.log.length);
+}
+function offers() {
+  let n = Object.keys(towns).indexOf(String(s.pos)),
+    offset = ((n + 3) * 2 + s.rep) % 8;
+  return [0, 1, ...(s.rep >= 2 ? [2] : []), ...(s.intel >= 3 ? [8] : [])].map(
+    (k) => {
+      let kind = k === 8 ? 8 : (offset + k) % 8;
+      // First job is just a few days east of home
+      let site = kind === 8 ? 103 : [78, 171, 116, 34, 211, 62, 146, 196][kind];
+      return {
+        kind,
+        site,
+        pay:
+          k === 8 ? 3200 : 500 + 45 * dist(s.pos, site) + s.rep * 35 + k * 90,
+      };
+    },
+  );
+}
+function hire(t, u) {
+  let price = u ? 90 : types[t][5];
+  if (
+    !towns[s.pos] ||
+    u?.readyDay ||
+    s.cash < price ||
+    (!u && (s.team.length >= 16 || s.rep < types[t][6]))
+  )
+    return;
+  s.cash -= price;
+  if (u) u.half = false;
+  else s.team.push({ t, xp: t === 5 ? 3 : 0 });
+  note(u ? "Squad reinforced." : types[t][0] + " joined the company.");
+}
+const available = () => s.team.filter((u) => !u.readyDay);
+function advanceDay() {
+  s.day++;
+  s.cash -= 35;
+  for (const u of s.team)
+    if (u.readyDay <= s.day) {
+      delete u.readyDay;
+      note(types[u.t][0] + " returned to service.");
+    }
+}
+function travel(i) {
+  if (!available().length) return;
+  if (dist(s.pos, i) !== 1) return;
+  s.pos = i;
+  advanceDay();
+  if (towns[i]) s.home = i;
+  note(
+    "Day " +
+      s.day +
+      " • " +
+      (towns[i] || sites[i] || "On the road") +
+      "  /  −35 cr",
+  );
+  if (s.job?.site === i) deploy(s.job.kind);
+  else if (
+    Math.min(...Object.keys(towns).map((j) => dist(+j, i))) > 3 &&
+    Math.random() < 0.14
+  )
+    deploy(9);
+}
+function deploy(kind) {
+  let goal = kind === 5 ? 305 : 317;
+  let ground = Array.from({ length: 600 }, (_, i) =>
+    Math.random() < (s.pos % 2 ? 0.23 : 0.13) ? 1 : 0,
+  );
+  for (let c of [190, 405, 233, 471])
+    for (let d of [0, 1, 2, 30, 32, 60, 61]) ground[c + d] = 2;
+  ground[goal] = 0;
+  s.b = {
+    kind,
+    goal,
+    ground,
+    round: 1,
+    held: 0,
+    secured: false,
+    smoke: {},
+    fled: [],
+    units: s.team
+      .map((u, id) => ({
+        ...u,
+        id,
+        p: 30 * (8 + (id % 5)) + 4 - Math.floor(id / 5),
+      }))
+      .filter((u) => !u.readyDay),
+    convoy: 304,
+  };
+  let species = kind === 2 ? 7 : kind === 8 ? 9 : pick([6, 6, 7, 8, 10]);
+  for (
+    let k = 0;
+    k <
+    (kind === 8 ? 8 : kind === 9 ? 3 : 4 + Math.min(3, Math.floor(s.rep / 3)));
+    k++
+  ) {
+    let t = kind === 0 ? 6 : species;
+    units().push({
+      id: 20 + k,
+      t,
+      foe: true,
+      p:
+        kind === 9
+          ? 310 + 30 * k
+          : goal + (kind === 5 ? 9 : 1) + [0, -31, 31, -59, 61, -89, 92, 3][k],
+      hidden: k > 0,
+    });
+  }
+  sel = 0;
+  tab = 0;
+  resetRound();
+  note(goals[kind] + ". Select a counter to begin.");
+}
+function resetRound() {
+  for (let u of units()) {
+    u.mp = u.broken ? 0 : types[u.t][4];
+    u.moved = u.fired = false;
+    if (u.jam && dice() > 2) u.jam = false;
+  }
+}
+function leader(u) {
+  return units().some(
+    (v) =>
+      v !== u &&
+      v.foe === u.foe &&
+      !v.broken &&
+      v.t === 1 &&
+      dist(u.p, v.p) <= 1,
+  )
+    ? 1
+    : 0;
+}
+function clear(a, b) {
+  let A = hex(a),
+    B = hex(b),
+    n = dist(a, b);
+  for (let j = 1; j < n; j++) {
+    let i = idx(
+      Hex.round(A.q + ((B.q - A.q) * j) / n, A.r + ((B.r - A.r) * j) / n),
+    );
+    if (s.b.ground[i] === 2 || s.b.smoke[i]) return false;
+  }
+  return true;
+}
+function canFire(u, v) {
+  return (
+    u &&
+    !u.fired &&
+    !u.broken &&
+    !u.jam &&
+    dist(u.p, v.p) <= types[u.t][2] &&
+    clear(u.p, v.p)
+  );
+}
+const power = (u) =>
+  Math.ceil(
+    (types[u.t][1] + Math.min(3, Math.floor((u.xp || 0) / 2))) /
+      (u.half ? 2 : 1) /
+      (u.moved ? 2 : 1),
+  );
+function hit(v) {
+  if (!v.half && [0, 5, 6, 10].includes(v.t)) {
+    v.half = true;
+    v.broken = true;
+    note(types[v.t][0] + " reduced to half strength.");
+  } else {
+    s.b.units = units().filter((x) => x !== v);
+    note(types[v.t][0] + (v.foe ? " eliminated." : " down • awaiting triage."));
+  }
+}
+function fire(u, v, group = false) {
+  let team = group
+    ? units().filter((w) => w.foe === u.foe && w.p === u.p && canFire(w, v))
+    : [u];
+  let r = roll(),
+    melee = dist(u.p, v.p) <= 1;
+  let score =
+    team.reduce((n, w) => n + power(w), 0) +
+    leader(u) +
+    (melee ? 4 : 0) -
+    r -
+    (melee
+      ? 0
+      : s.b.ground[v.p] + (s.b.smoke[v.p] ? 3 : 0) + (v.hidden ? 2 : 0));
+  for (let w of team) {
+    w.fired = true;
+    w.hidden = false;
+    if (r === 12 && [2, 4, 9].includes(w.t)) w.jam = true;
+  }
+  v.hidden = false;
+  note(
+    types[u.t][0] +
+      " → " +
+      types[v.t][0] +
+      " • rolled " +
+      r +
+      (score < -3 ? " • miss" : " • under fire"),
+  );
+  if (
+    score >= 3 ||
+    (score >= -3 && roll() > types[v.t][3] + leader(v) - Math.max(0, score))
+  ) {
+    if (score >= 3 || v.broken || melee) hit(v);
+    else {
+      v.broken = true;
+      v.mp = 0;
+      note(types[v.t][0] + " broke morale.");
+    }
+  }
+  effect(v.p, melee);
+}
+function passable(u, i) {
+  const at = units().filter((v) => v.p === i);
+  return at.length < 3 && !at.some((v) => v.foe !== u.foe);
+}
+function reachable(u) {
+  let budget = new Map([[u.p, u.mp]]),
+    queue = [u.p];
+  for (let p of queue)
+    for (let i of near(p)) {
+      let left = budget.get(p) - 1 - Number(!!s.b.ground[i]);
+      if (left > (budget.get(i) ?? -1) && passable(u, i)) {
+        budget.set(i, left);
+        queue.push(i);
+      }
+    }
+  budget.delete(u.p);
+  return budget.keys();
+}
+function route(u, i) {
+  return (
+    findPath(
+      hex(u.p),
+      hex(i),
+      (q, r) => {
+        let x = q + Math.floor(r / 2);
+        return x >= 0 && x < 30 && r >= 0 && r < 20 && passable(u, r * 30 + x);
+      },
+      (q, r) => 1 + Number(!!s.b.ground[idx({ q, r })]),
+      999,
+    )
+      ?.slice(1)
+      .map(idx) || []
+  );
+}
+function move(u, i) {
+  for (let p of route(u, i)) {
+    let cost = 1 + Number(!!s.b.ground[p]);
+    if (cost > u.mp || u.broken || !units().includes(u)) break;
+    u.mp -= cost;
+    u.p = p;
+    u.moved = true;
+    u.hidden = false;
+    let opp = u.foe ? friends() : enemies();
+    for (let v of opp)
+      if (canFire(v, u) && units().includes(u) && !u.broken) fire(v, u);
+    if (!u.foe && units().includes(u) && !u.broken) {
+      let b = s.b;
+      if (b.kind === 4 && p === b.goal && !b.rescue) b.rescue = u.id + 1;
+      if (b.kind === 3 && dist(b.convoy, p) <= 1) b.convoy = p;
+      if (p === b.goal && ![0, 5, 9].includes(b.kind)) break;
+    }
+  }
+}
+const HOLD_ROUNDS = 3;
+const requiresHold = (kind) => [1, 2, 5, 6, 7, 8].includes(kind);
+const holding = () => friends().some((u) => u.p === s.b.goal && !u.broken);
+
+// Only defeat interrupts the current action. Victory waits for the radio order.
+function check() {
+  const b = s.b;
+  if (!friends().length) return finish(false);
+  if (b.secured) return;
+  if (b.kind === 5 && enemies().some((v) => v.p === b.goal))
+    return finish(false);
+  if (b.rescue && !friends().some((u) => u.id + 1 === b.rescue)) b.rescue = 0;
+  if (requiresHold(b.kind)) {
+    if (!holding() && b.held) {
+      b.held = 0;
+      note("Objective lost • hold reset");
+    }
+    if (b.held !== HOLD_ROUNDS) return;
+  } else {
+    const success =
+      (b.kind === 0 && !enemies().some((v) => v.id === 20)) ||
+      (b.kind === 3 && b.convoy === b.goal) ||
+      (b.kind === 4 &&
+        friends().some(
+          (u) => u.id + 1 === b.rescue && !u.broken && u.p % 30 <= 4,
+        )) ||
+      (b.kind === 9 && !enemies().length);
+    if (!success) return;
+  }
+  b.secured = true;
+  note("Objective secured • Radio in victory when ready.");
+}
+
+// Count once after hostile fire, before a broken defender can rally.
+function countHold() {
+  const b = s.b;
+  if (b.secured || !requiresHold(b.kind)) return;
+  if (holding()) b.held = (b.held || 0) + 1;
+  check();
+}
+function radioVictory() {
+  if (!busy && s.b?.secured) return finish(true);
+}
+function finish(win) {
+  let k = s.b.kind,
+    pay = k === 9 ? 100 : s.job.pay;
+  const report = {
+    returned: 0,
+    wounded: 0,
+    lost: 0,
+    escaped: s.b.fled?.length || 0,
+  };
+  // The pre-battle roster includes the counters removed from the map.
+  s.team = s.team.flatMap((original, id) => {
+    if (original.readyDay) return [original];
+    const escaped = s.b.fled?.find((u) => u.id === id);
+    const survivor = friends().find((u) => u.id === id);
+    const { t, xp, half } = escaped || survivor || original;
+    if (escaped || (win && survivor))
+      return [{ t, xp: xp + (win && !escaped ? 1 : 0), half }];
+    const unit = { t, xp, half };
+    const roll = Math.random();
+    if (roll < 0.5) report.returned++;
+    else if (roll < 0.75) {
+      unit.readyDay = s.day + 4 + dice();
+      report.wounded++;
+      note(types[t][0] + " • incapacitated until day " + unit.readyDay);
+    } else {
+      report.lost++;
+      note(types[t][0] + " • permanently lost");
+      return [];
+    }
+    return [unit];
+  });
+  s.triage = report;
+  note(
+    "Triage • " +
+      report.returned +
+      " returned, " +
+      report.wounded +
+      " incapacitated, " +
+      report.lost +
+      " lost, " +
+      report.escaped +
+      " escaped.",
+  );
+  if (win) {
+    s.cash += pay;
+    if (k !== 9) {
+      s.rep++;
+      s.intel = k === 8 ? 0 : Math.min(3, s.intel + 1);
+      s.job = null;
+    }
+  } else {
+    s.cash -= 150;
+    s.pos = s.home;
+    if (k !== 9) s.job = null;
+  }
+  if (!s.team.length) {
+    s.team = [{ t: 0, xp: 0 }];
+    s.cash -= 210;
+    note("Emergency rifles hired • −210 cr");
+  }
+  delete s.b;
+  tab = 0;
+  note(
+    win
+      ? "Success • +" + pay + " cr"
+      : "Regrouped at " + towns[s.home] + " • −150 cr",
+  );
+  return true;
+}
+function flee(u) {
+  if (u.foe || !u.broken || u.p % 30 !== 0) return false;
+  (s.b.fled ??= []).push(u);
+  s.b.units = units().filter((v) => v !== u);
+  note(types[u.t][0] + " escaped west during rout.");
+  return true;
+}
+async function enemyTurn() {
+  busy = true;
+  draw();
+  for (let v of enemies()) {
+    if (v.broken || v.fired) continue;
+    let closest = () =>
+      friends().sort((a, b) => dist(v.p, a.p) - dist(v.p, b.p))[0];
+    let target = closest(),
+      dest = s.b.kind === 5 ? s.b.goal : target.p;
+    if (!canFire(v, target) || s.b.kind === 5) {
+      let options = near(dest).filter((i) => !friends().some((u) => u.p === i));
+      if (s.b.kind === 5 && !friends().some((u) => u.p === dest))
+        options.push(dest);
+      let p = options.sort((a, b) => dist(v.p, a) - dist(v.p, b))[0];
+      if (p != null && !(v.t === 7 && dist(v.p, dest) > 15)) move(v, p);
+    }
+    if (check()) break;
+    if (units().includes(v) && canFire(v, closest())) fire(v, closest());
+    if (check()) break;
+    draw();
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  if (s.b) {
+    countHold();
+    for (let u of units().filter((u) => u.broken)) {
+      if (flee(u)) continue;
+      let foes = u.foe ? friends() : enemies();
+      let safety = (p) =>
+        Math.min(40, ...foes.map((v) => dist(p, v.p))) +
+        s.b.ground[p] -
+        (u.foe ? 0 : (p % 30) * 1.1);
+      let escape = near(u.p)
+        .filter((i) => !units().some((v) => v.p === i))
+        .sort((a, b) => safety(b) - safety(a))[0];
+      if (escape != null && safety(escape) > safety(u.p)) u.p = escape;
+      if (flee(u)) continue;
+      if (roll() <= types[u.t][3] + leader(u)) u.broken = false;
+    }
+    s.b.round++;
+    s.b.smoke = {};
+    resetRound();
+    check();
+  }
+  busy = false;
+  draw();
+}
+</script>
+  <script>const atlas = document.querySelector("#atlas"),
+  frame = document.querySelector("#map");
+let camera,
+  scale = 1,
+  mode,
+  drag,
+  terrain = "",
+  key = "";
+const xy = (i) => [
+  ((i % width()) + 0.5 + (Math.floor(i / width()) % 2) * 0.5) * 60,
+  Math.floor(i / width()) * 52 + 35,
+];
+const at = (i, svg) =>
+  `<g transform="translate(${xy(i).join(" ")})">${svg}</g>`;
+const points = "0,-34.64 30,-17.32 30,17.32 0,34.64 -30,17.32 -30,-17.32";
+const labelAt = (str, y = 30, c = "#fff4cb") =>
+  `<text y="${y}" text-anchor="middle" font-family="monospace" font-weight="bold" font-size="13" fill="${c}" stroke="#302c21" stroke-width="5" paint-order="stroke" stroke-linejoin="round">${str}</text>`;
+function background() {
+  let seed = 842,
+    random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let art = `<defs>
+ <filter id="paper"><feTurbulence baseFrequency=".55" numOctaves="3" stitchTiles="stitch"/></filter>
+ <g id="ridge"><path fill="#92734d" stroke="#59462e" stroke-width="1.3" d="M-30 12L-17 -6 -12 -3 -3 -21 3 -17 13 0 18 -7 31 12Z"/><path fill="#e1c28c" d="M-29 11L-17 -5 -20 4 -12 -2 -3 -20 -6 -5 -3 -9 -8 6 -1 1 2 10 18 -6 14 5 18 2 17 11Z"/><path stroke="#60482e" fill="none" d="M-2 -15L6 0M-2 -10L3 1M-16 13L-5 13M-23 16L4 16M7 14L21 14"/></g>
+ <g id="bush"><path stroke="#504f32" d="M0 6V-3M0 3L-6 -2M1 3L6 -5"/><path fill="#777541" d="M-9 -4Q-8 -9 -3 -5Q0 -13 4 -6Q12 -8 8 -1L2 1 -7 0Z"/></g>
+ <g id="town"><path stroke="#302e23" stroke-width="3" fill="#ead5a3" d="M-22 13V-3H-14V-15H-6V-6H2V-10H16V-2H22V13Z"/><path fill="#403a27" d="M-6 14V3H5V14M8 -7H13V-2H8M-18 1H-12V6H-18"/><path stroke="#302e23" stroke-width="2" fill="#a44428" d="M-10 -15V-28L5 -24 -10 -20"/></g></defs>
+ <rect width="2000" height="1200" fill="#c7aa73"/>`;
+  let objects = "";
+  for (let i = 0; i < (s.b ? 600 : 234); i++) {
+    let [x, y] = xy(i),
+      mountain =
+        Math.abs(x - 540 - 170 * Math.cos(y / 114)) < 68 ||
+        x + y < 230 ||
+        x - y > 840,
+      green = Math.abs(x - 390 + 130 * Math.sin(y / 124)) < 90;
+    let t = s.b ? s.b.ground[i] : mountain ? 3 : green ? 1 : 0;
+    art += at(
+      i,
+      `<polygon points="${points}" fill="${t === 1 ? "#969059" : t === 3 ? "#9a7950" : "#f4d298"}" opacity="${0.23 + random() * 0.29}"/>`,
+    );
+    for (let j = 0; j < 7; j++)
+      objects += at(
+        i,
+        `<path d="M${random() * 49 - 25} ${random() * 42 - 20}l${random() * 6} -1" stroke="#785b39" opacity=".45"/>`,
+      );
+    if (!s.b && (towns[i] || sites[i])) continue;
+    if (t === 3) objects += at(i, '<use href="#ridge"/>');
+    if (t === 1)
+      for (let j = 0; j < 5; j++)
+        objects += at(
+          i,
+          `<use href="#bush" x="${random() * 40 - 20}" y="${random() * 32 - 16}"/>`,
+        );
+    if (t === 2)
+      objects += at(
+        i,
+        '<path fill="#77543f" stroke="#403326" stroke-width="2" d="M-22 -21H22V20H-22Z"/><path fill="#aa8562" d="M-20 -19H20L11 -5H-11L-20 18Z"/>',
+      );
+  }
+  if (!s.b) {
+    let river = "M392 -10Q238 150 299 224T510 506Q562 600 431 720";
+    for (let [stroke, w] of [
+      ["#927755", 24],
+      ["#68827a", 19],
+      ["#a1b2a0", 2],
+    ])
+      art += `<path d="${river}" stroke="${stroke}" stroke-width="${w}" fill="none"/>`;
+    for (let road of [
+      [92, 78, 116, 47, 34],
+      [92, 146, 201, 171, 155, 103, 34],
+      [201, 211, 196],
+      [47, 62, 78],
+      [116, 171],
+    ])
+      for (let w of [7, 2])
+        art += `<polyline fill="none" stroke="${w === 7 ? "#e3c490" : "#806441"}" stroke-width="${w}" stroke-dasharray="${w === 7 ? "none" : "6 3"}" points="${road.map((i) => xy(i).join(",")).join(" ")}"/>`;
+  }
+  art +=
+    objects +
+    '<rect width="1900" height="1100" filter="url(#paper)" opacity=".26" style="mix-blend-mode:multiply"/>';
+  for (let i = 0; i < (s.b ? 600 : 234); i++)
+    art += at(
+      i,
+      `<polygon points="${points}" fill="none" stroke="#50391c" stroke-opacity=".32"/>`,
+    );
+  return art;
+}
+function view() {
+  let w = frame.clientWidth,
+    h = frame.clientHeight,
+    k = Math.min(w / (width() * 60 + 30), h / (s.b ? 1058 : 694)) * scale;
+  camera.k = k;
+  atlas.setAttribute(
+    "viewBox",
+    [camera.x - w / k / 2, camera.y - h / k / 2, w / k, h / k].join(" "),
+  );
+}
+function center() {
+  scale = s.b ? 1.55 : 1;
+  camera = { x: s.b ? 660 : 555, y: s.b ? 540 : 347 };
+  view();
+}
+function token(u) {
+  let active = u.id === sel && !u.foe,
+    c = u.foe ? "#c26a48" : "#bdd0a8",
+    t = types[u.t];
+  return at(
+    u.p,
+    `<rect x="-21" y="-20" width="46" height="46" rx="3" fill="#30271f"/><rect x="-23" y="-23" width="46" height="46" rx="3" stroke="${active ? "#fff383" : "#24251c"}" stroke-width="${active ? 4 : 2}" fill="${u.broken ? "#aaa" : c}"/><text text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" y="-10">${u.hidden ? "?" : u.broken ? "BRK" : u.jam ? "JAM" : t[0].slice(0, 3).toUpperCase()}</text><path stroke="#24261f" stroke-width="2" fill="none" d="M-12 -6H12V6H-12Z M-12 -6L12 6M12 -6L-12 6"/><text text-anchor="middle" font-size="11" font-weight="bold" y="19">${u.hidden ? "?" : power(u) + "·" + t[2] + "·" + t[3]}</text>${u.fired ? '<circle cx="18" cy="-17" r="4" fill="#933"/>' : ""}`,
+  );
+}
+function paint() {
+  if (mode !== !!s.b) {
+    mode = !!s.b;
+    center();
+  }
+  if (key !== (s.b || "world")) {
+    key = s.b || "world";
+    terrain = background();
+  }
+  let overlay = "",
+    focus = selected();
+  if (!s.b) {
+    for (let i of near(s.pos))
+      overlay += at(
+        i,
+        `<polygon points="${points}" fill="#fff6a344" stroke="#fff1a4" stroke-width="3"/>`,
+      );
+    for (let [i, name] of Object.entries({ ...sites, ...towns })) {
+      if (+i === s.pos) continue;
+      if (i == 103 && s.intel < 3) continue;
+      overlay += at(
+        +i,
+        (towns[i]
+          ? '<use href="#town"/>'
+          : '<path fill="#675439" stroke="#ffe2a4" stroke-width="2" d="M0 -10L10 0 0 10 -10 0Z"/>') +
+          labelAt(name.toUpperCase(), towns[i] ? 29 : 23),
+      );
+    }
+    if (s.job)
+      overlay += at(
+        s.job.site,
+        '<circle r="31" fill="none" stroke="#a5361f" stroke-width="5" stroke-dasharray="10 4"/>' +
+          labelAt("▼ TARGET", -37),
+      );
+    overlay += at(
+      s.pos,
+      '<circle r="31" stroke="#fff1ac" stroke-width="4" fill="#28372d"/><path fill="#ffca58" d="M-19 -14L0 -4 19 -14V-4L0 6 -19 -4ZM-19 2L0 12 19 2V11L0 22 -19 11Z"/>' +
+        labelAt("HARD CO.", -39) +
+        labelAt((towns[s.pos] || sites[s.pos] || "").toUpperCase(), 46),
+    );
+  } else {
+    if (focus) {
+      if (!focus.fired && !focus.broken)
+        for (let i of reachable(focus))
+          overlay += at(
+            i,
+            `<polygon points="${points}" fill="#fff89556" stroke="#fff4aa" stroke-width="1"/>`,
+          );
+      for (let enemy of enemies())
+        if (canFire(focus, enemy))
+          overlay += at(
+            enemy.p,
+            '<circle r="29" fill="none" stroke="#a62916" stroke-width="3"/>',
+          );
+    }
+    if (![0, 9].includes(s.b.kind))
+      overlay += at(
+        s.b.goal,
+        '<circle r="27" fill="#d6802a" stroke="#ffffac" stroke-width="4"/>' +
+          labelAt(
+            s.b.secured
+              ? "SECURED"
+              : requiresHold(s.b.kind)
+                ? `HOLD ${s.b.held || 0}/${HOLD_ROUNDS}`
+                : "OBJECTIVE",
+            -32,
+          ),
+      );
+    if (s.b.kind === 3) overlay += at(s.b.convoy, labelAt("CONVOY", 32));
+    for (let i of Object.keys(s.b.smoke))
+      overlay += at(+i, '<circle r="30" fill="#ddd" opacity=".85"/>');
+    for (let u of [...units()].sort(
+      (a, b) => Number(a === focus) - Number(b === focus),
+    ))
+      overlay += token(u);
+    if (s.b.kind === 0 && enemies().some((u) => u.id === 20))
+      overlay += at(
+        enemies().find((u) => u.id === 20).p,
+        labelAt("★ BOUNTY", -26),
+      );
+    for (let i of new Set(units().map((u) => u.p))) {
+      let n = units().filter((u) => u.p === i).length;
+      if (n > 1) overlay += at(i, labelAt("×" + n, 31));
+    }
+  }
+  let cells = "";
+  for (let i = 0; i < (s.b ? 600 : 234); i++)
+    cells += `<g data-i="${i}" transform="translate(${xy(i).join(" ")})"><polygon points="${points}" fill="transparent"><title>${s.b ? ["Open", "Scrub +1", "Building +2"][s.b.ground[i]] : towns[i] || sites[i] || "Wastes"}</title></polygon></g>`;
+  if (atlas.terrain !== terrain) {
+    atlas.innerHTML = terrain + '<g id="pieces"></g>' + cells;
+    atlas.terrain = terrain;
+  }
+  document.querySelector("#pieces").innerHTML = overlay;
+}
+function zoom(f) {
+  scale = Math.max(0.8, Math.min(4, scale * f));
+  view();
+}
+document.querySelector("#plus").onclick = () => zoom(1.25);
+document.querySelector("#minus").onclick = () => zoom(0.8);
+document.querySelector("#fit").onclick = () => {
+  center();
+  if (s.b) {
+    scale = 1;
+    camera.x = 915;
+    view();
+  }
+};
+atlas.onwheel = (e) => {
+  e.preventDefault();
+  zoom(e.deltaY > 0 ? 0.9 : 1.1);
+};
+atlas.onpointerdown = (e) => {
+  drag = {
+    x: e.clientX,
+    y: e.clientY,
+    ...{ cx: camera.x, cy: camera.y },
+    i: e.target.closest("[data-i]")?.dataset.i,
+  };
+  atlas.setPointerCapture(e.pointerId);
+};
+atlas.onpointermove = (e) => {
+  if (!drag) return;
+  let dx = e.clientX - drag.x,
+    dy = e.clientY - drag.y;
+  if (Math.hypot(dx, dy) > 5) {
+    drag.pan = true;
+    camera.x = drag.cx - dx / camera.k;
+    camera.y = drag.cy - dy / camera.k;
+    view();
+  }
+};
+atlas.onpointerup = () => {
+  if (drag && !drag.pan && drag.i != null && !busy) clickCell(+drag.i);
+  drag = null;
+};
+atlas.onpointercancel = () => (drag = null);
+window.onresize = view;
+</script>
+  <script>const $ = (x) => document.querySelector(x),
+  selected = () => friends().find((u) => u.id === sel) || friends()[0];
+let order = "",
+  audio,
+  volume;
+function tone(freq, duration, level = 0.05) {
+  if (!audio) return;
+  let osc = audio.createOscillator(),
+    gain = audio.createGain();
+  osc.frequency.value = freq;
+  osc.frequency.exponentialRampToValueAtTime(
+    freq * 0.3,
+    audio.currentTime + duration,
+  );
+  gain.gain.value = level;
+  gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + duration);
+  osc.connect(gain).connect(volume);
+  osc.start();
+  osc.stop(audio.currentTime + duration);
+}
+$("#audio").onclick = () => {
+  if (!audio) {
+    audio = new AudioContext();
+    volume = audio.createGain();
+    volume.connect(audio.destination);
+    let buffer = audio.createBuffer(1, audio.sampleRate * 5, audio.sampleRate);
+    let data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++)
+      data[i] =
+        (Math.random() - 0.5) *
+        0.14 *
+        (1 + 0.4 * Math.sin((2 * Math.PI * i) / data.length));
+    let wind = audio.createBufferSource(),
+      filter = audio.createBiquadFilter();
+    filter.frequency.value = 460;
+    wind.buffer = buffer;
+    wind.loop = true;
+    wind.connect(filter).connect(volume);
+    wind.start();
+  } else volume.gain.value = 1 - volume.gain.value;
+  $("#audio").textContent = volume.gain.value ? "♫ ON" : "♫ OFF";
+  tone(420, 0.18);
+};
+function effect(p, close) {
+  tone(close ? 150 : 360, 0.26, 0.18);
+  let flash = document.createElement("div"),
+    [x, y] = xy(p);
+  flash.style.cssText =
+    "position:absolute;width:80px;height:80px;border-radius:50%;background:radial-gradient(white,#ff8b23,transparent 70%);pointer-events:none;left:" +
+    ((x - camera.x) * camera.k + frame.clientWidth / 2 - 40) +
+    "px;top:" +
+    ((y - camera.y) * camera.k + frame.clientHeight / 2 - 40) +
+    "px";
+  frame.append(flash);
+  flash
+    .animate([{ opacity: 1 }, { opacity: 0, transform: "scale(1.6)" }], 350)
+    .finished.then(() => flash.remove());
+}
+const btn = (name, cmd, cls = "", disabled = false) =>
+  `<button class="${cls}" data-cmd="${cmd}" ${disabled || busy ? "disabled" : ""}>${name}</button>`;
+function contract(j, i) {
+  return `<div class="card"><label>${jobs[j.kind]} &nbsp; / &nbsp; ${dist(s.pos, j.site)} days</label><h3>${sites[j.site]}</h3><p>${goals[j.kind]}${requiresHold(j.kind) ? " • Hold for 3 rounds" : ""}.<br><b>+${j.pay} cr</b></p>${i == null ? btn("Locate", "locate") + " " + btn("Abandon", "abandon") : btn("Accept contract", "take " + i, "primary")}</div>`;
+}
+function command() {
+  let u = selected(),
+    b = s.b;
+  return `<label>Round ${b.round} / ${busy ? "Hostile activity" : "Your orders"}</label><h2>${jobs[b.kind]}</h2>${b.secured ? `<p><b>Objective secured</b> • Keep fighting or report success.</p>${btn("Radio in victory", "radio", "primary")}` : `<p>${b.rescue ? "Return unit " + b.rescue + " to the western staging area (first five columns)" : goals[b.kind]}. ${btn("◎", "locate")}</p>${requiresHold(b.kind) ? `<label>Hold • ${b.held || 0} / ${HOLD_ROUNDS} rounds</label>Keep an unbroken unit on the objective through enemy fire.` : ""}`}
+ <div class="card"><label>Unit ${u.id + 1} / ${u.mp} MP</label><h3>${types[u.t][0]} ${u.half ? "½" : ""}</h3><p>${power(u)} fire • ${types[u.t][2]} range • ${types[u.t][3]} morale<br>${u.broken ? "Broken • awaiting rally" : u.jam ? "Weapon jammed" : u.fired ? "Fired • holding" : u.moved ? "Advancing • half fire" : "Ready to fire or move"}</p>
+ ${btn("Next", "next")} ${btn("Group", "group", order === "group" ? "on" : "", u.fired || u.broken)} ${btn("Smoke", "smoke", order === "smoke" ? "on" : "", u.fired || u.broken)}
+ </div><p>${order === "smoke" ? "Choose a hex within 3." : order === "stack" ? "Click a friendly hex to join it." : order === "group" ? "Shoot with all ready counters here." : "Gold shows movement. Shoot a red-ringed hostile. Click a stack to cycle. Stack via Company."}</p>
+ ${btn("End round", "end", b.secured ? "" : "primary")}${btn("Withdraw −150", "retreat")}`;
+}
+function triagePanel() {
+  const r = s.triage;
+  if (!r) return "";
+  return `<div class="card"><label>Last battle • triage</label>${r.returned} returned • ${r.wounded} incapacitated<br>${r.lost} permanently lost • ${r.escaped} escaped</div>`;
+}
+function panel() {
+  let home = towns[s.pos],
+    team = s.b ? friends() : s.team;
+  if (tab === 2)
+    return "<h2>Field log</h2>" + s.log.map((m) => "<p>" + m + "</p>").join("");
+  if (tab === 1)
+    return (
+      `<label>Ready • ${s.b ? team.length : available().length} / ${s.team.length}</label><h2>Company</h2>` +
+      team
+        .map(
+          (u, i) =>
+            `<div class="row"><div><strong>${(u.id ?? i) + 1}. ${types[u.t][0]} ${u.half ? "½" : ""}</strong><small>${u.xp} XP • ${u.readyDay ? "Incapacitated • " + (u.readyDay - s.day) + " days left" : u.broken ? "Broken" : types[u.t].slice(1, 4).join(" / ")}</small></div>${s.b ? btn("Select", "select " + u.id) : home && u.half && !u.readyDay ? btn("+ 90 cr", "replace " + i, "", s.cash < 90) : ""}</div>`,
+        )
+        .join("") +
+      (s.b
+        ? btn("Stack selected unit", "stack", "primary")
+        : home
+          ? "<hr><label>Recruit • fire / range / morale</label>" +
+            types
+              .slice(0, 6)
+              .map(
+                ([name, f, r, m, mp, c, rep], i) =>
+                  `<div class="row"><div>${name}<small>${f} / ${r} / ${m} • ${mp} MP</small></div>${btn(rep > s.rep ? "Rep " + rep : c + " cr", "hire " + i, "", rep > s.rep || s.cash < c || team.length >= 16)}</div>`,
+              )
+              .join("")
+          : "<p>Recruit and reinforce in a settlement.</p>")
+    );
+  if (s.b) return command();
+  return `<label>${home ? "Settlement • friendly" : "Field position"}</label><h2>${home || sites[s.pos] || "Open wastes"}</h2>
+ <p>${home ? "Recruit and reinforce in Company." : "Reach a flagged town for work and replacements."} Travel costs 35 cr per hex.</p>
+ ${triagePanel()}
+ ${available().length ? "" : "<p>No units fit for duty. Recruit or wait for recovery.</p>" + btn("Wait one day −35 cr", "wait", "primary")}
+ <hr><label>${s.job ? "Active contract" : home ? "Contract board" : "No active contract"}</label>
+ ${s.job ? contract(s.job) : home ? offers().map(contract).join("") : ""}
+ <hr><label>Vault intelligence • ${s.intel} / 3</label><p>${s.intel === 3 ? "Vault 07 located. Claim the expedition at any town." : "Complete three contracts to triangulate a pre-collapse arsenal."}</p>`;
+}
+function draw() {
+  if (!busy)
+    try {
+      localStorage.hardCompany1 = JSON.stringify(s);
+    } catch {}
+  if (s.b && selected()) sel = selected().id;
+  $("#stats").innerHTML = [
+    ["Day", String(s.day).padStart(3, "0")],
+    ["Treasury", s.cash + " cr"],
+    ["Reputation", "★ " + s.rep],
+    ["Ready", (s.b ? friends() : available()).length + " / " + s.team.length],
+  ]
+    .map(([l, v]) => `<div><small>${l}</small>${v}</div>`)
+    .join("");
+  $("#bar").innerHTML = s.b
+    ? "<b>Combat • " +
+      (sites[s.pos] || "Wastes") +
+      "</b><span>" +
+      enemies().length +
+      " hostiles</span>"
+    : "<b>Sector 01 &nbsp; / &nbsp; The Ash Basin</b><span>1 HEX = 1 DAY</span>";
+  $("#status").innerHTML =
+    "<b>▸ " +
+    s.log[0] +
+    "</b><span>" +
+    (s.b ? "Drag to pan • scroll to zoom" : "Click a lit hex to travel") +
+    "</span>";
+  $("nav").innerHTML = [s.b ? "Orders" : "Operations", "Company", "Log"]
+    .map((n, i) => btn(n, "tab " + i, i === tab ? "on" : ""))
+    .join("");
+  $("article").innerHTML = panel();
+  paint();
+}
+function clickCell(i) {
+  if (!s.b) {
+    travel(i);
+    tone(230, 0.1);
+  } else {
+    let u = selected(),
+      stack = friends().filter((v) => v.p === i),
+      v = enemies().find((v) => v.p === i);
+    if (order === "smoke" && dist(i, u.p) <= 3 && !u.fired && !u.broken) {
+      s.b.smoke[i] = true;
+      u.fired = true;
+      note("Smoke laid until next round.");
+    } else if (v) {
+      if (canFire(u, v)) fire(u, v, order === "group");
+      else note("Cannot fire. Check range, buildings, smoke and unit status.");
+    } else if (stack.length && order !== "stack") {
+      sel = stack[(stack.indexOf(u) + 1) % stack.length].id;
+      tab = 0;
+    } else if (!u.fired && !u.broken) move(u, i);
+    else note("Unit cannot move this round.");
+    check();
+  }
+  order = "";
+  draw();
+}
+function focusCell(i) {
+  [camera.x, camera.y] = xy(i);
+  view();
+}
+document.body.addEventListener("click", (e) => {
+  if (!e.target.dataset.cmd || busy) return;
+  let [cmd, n] = e.target.dataset.cmd.split(" ");
+  n = Number(n);
+  order = "";
+  tone(550, 0.07);
+  switch (cmd) {
+    case "tab":
+      tab = n;
+      break;
+    case "wait":
+      if (!s.b && !available().length) advanceDay();
+      break;
+    case "take":
+      s.job = offers()[n];
+      note("Contract signed • " + sites[s.job.site]);
+      break;
+    case "hire":
+      hire(n);
+      break;
+    case "replace":
+      hire(0, s.team[n]);
+      break;
+    case "abandon":
+      if (confirm("Abandon this contract?")) s.job = null;
+      break;
+    case "locate":
+      focusCell(
+        s.b
+          ? s.b.kind === 0
+            ? enemies().find((u) => u.id === 20).p
+            : s.b.goal
+          : s.job.site,
+      );
+      return;
+    case "select":
+      sel = n;
+      tab = 0;
+      focusCell(selected().p);
+      break;
+    case "next":
+      sel =
+        friends()[(friends().indexOf(selected()) + 1) % friends().length].id;
+      focusCell(selected().p);
+      break;
+    case "group":
+    case "smoke":
+    case "stack":
+      order = cmd;
+      tab = 0;
+      break;
+    case "radio":
+      radioVictory();
+      break;
+    case "end":
+      return enemyTurn();
+    case "retreat":
+      if (
+        confirm(
+          "Withdraw for 150 credits? All deployed units except those who escaped during rout face triage, including survivors.",
+        )
+      )
+        finish(false);
+      break;
+    case "close":
+      $("dialog").close();
+      return;
+    case "reset":
+      if (confirm("Erase this campaign and start again?")) {
+        s = fresh();
+        tab = 0;
+        center();
+        $("dialog").close();
+      }
+      break;
+  }
+  draw();
+  if (cmd === "tab") $("article").scrollTop = 0;
+});
+$("#guide").onclick = () => {
+  $("dialog").innerHTML =
+    `<h2>Field manual</h2><p>Choose a contract, then click adjacent gold hexes to travel. The chevrons are your company. Flags mark towns. Beyond three hexes from town, expect ambushes. Debt prevents purchases. The game saves locally.</p>
+ <p>For hold missions, keep at least one unbroken unit on the marker through three consecutive enemy phases. Leaving it undefended resets progress. Once secured, use Radio in victory to collect payment. You can keep fighting, but casualties still count.</p>
+ <p>Drag and scroll to navigate. ◎ fits the map. In combat select a green counter and click a destination. Movement stops at your allowance. Scrub and buildings cost 2 MP and protect defenders. Buildings block sight.</p>
+ <p>Fire before moving to use full power, or after for half. Click an orange counter to shoot. Adjacent attacks gain +4. Units automatically fire once at moving targets. Leaders aid adjacent troops. Low rolls favor the shooter. Smoke blocks sight. Broken units rout and attempt to rally each round.</p>
+ <p>Broken units that rout off the west edge escape safely. After victory, eliminated counters face triage. On defeat or withdrawal, every deployed counter that did not escape faces triage. Half return immediately, 25% recover after 5–10 strategic days and 25% are lost permanently.</p>
+ <p>To stack up to three counters, select a unit, open Company, choose Stack and click a friendly hex. Group combines their fire. Every two wins adds one firepower up to +3. Losing the entire roster hires emergency rifles on credit.</p>${btn("Close", "close")} ${btn("New campaign", "reset")}`;
+  $("dialog").showModal();
+};
+draw();
+</script>
+</html>
