@@ -15,20 +15,87 @@ const towns = {
     196: "The Cut",
     103: "Vault 07",
   };
+const COMPANY_LIMIT = 16;
+const DAILY_COST = 35;
+const WITHDRAWAL_COST = 150;
+const RIFLES = 0;
+// Unit IDs in existing rosters and battles index this table.
 const types = [
-  // name, fire, range, morale, speed, price, reputation
-  ["Rifles", 5, 5, 7, 4, 210, 0],
-  ["Leader", 2, 4, 9, 5, 280, 0],
-  ["Machine gun", 8, 8, 7, 3, 390, 1],
-  ["Motorcycles", 3, 4, 6, 8, 290, 0],
-  ["Technical", 9, 7, 8, 7, 670, 2],
-  ["Veterans", 7, 6, 9, 5, 540, 3],
-  ["Raider", 3, 4, 6, 4],
-  ["Burrower", 6, 1, 7, 6],
-  ["Mutant", 5, 2, 7, 5],
-  ["Sentry bot", 6, 6, 9, 3],
-  ["Rival", 5, 5, 7, 4],
+  {
+    name: "Rifles",
+    fire: 5,
+    range: 5,
+    morale: 7,
+    mp: 4,
+    cost: 210,
+    rep: 0,
+    startingXP: 0,
+    squad: true,
+  },
+  {
+    name: "Leader",
+    fire: 2,
+    range: 4,
+    morale: 9,
+    mp: 5,
+    cost: 280,
+    rep: 0,
+    startingXP: 0,
+    leader: true,
+  },
+  {
+    name: "Machine gun",
+    fire: 8,
+    range: 8,
+    morale: 7,
+    mp: 3,
+    cost: 390,
+    rep: 1,
+    startingXP: 0,
+    canJam: true,
+  },
+  {
+    name: "Motorcycles",
+    fire: 3,
+    range: 4,
+    morale: 6,
+    mp: 8,
+    cost: 290,
+    rep: 0,
+    startingXP: 0,
+  },
+  {
+    name: "Technical",
+    fire: 9,
+    range: 7,
+    morale: 8,
+    mp: 7,
+    cost: 670,
+    rep: 2,
+    startingXP: 0,
+    canJam: true,
+  },
+  {
+    name: "Veterans",
+    fire: 7,
+    range: 6,
+    morale: 9,
+    mp: 5,
+    cost: 540,
+    rep: 3,
+    startingXP: 3,
+    squad: true,
+  },
+  { name: "Raider", fire: 3, range: 4, morale: 6, mp: 4, squad: true },
+  { name: "Burrower", fire: 6, range: 1, morale: 7, mp: 6, pursuitRange: 15 },
+  { name: "Mutant", fire: 5, range: 2, morale: 7, mp: 5 },
+  { name: "Sentry bot", fire: 6, range: 6, morale: 9, mp: 3, canJam: true },
+  { name: "Rival", fire: 5, range: 5, morale: 7, mp: 4, squad: true },
 ];
+const recruits = types.flatMap((type, id) =>
+  Number.isFinite(type.cost) ? [{ ...type, id }] : [],
+);
+const enlist = (t) => ({ t, xp: types[t].startingXP });
 // Positions are the mission IDs stored in campaign saves.
 const HOLD_ROUNDS = 3;
 const bountyTarget = () => enemies().find((u) => u.id === 20);
@@ -111,16 +178,13 @@ const fresh = () => ({
   intel: 0,
   pos: 92,
   home: 92,
-  team: [1, 0, 0, 3].map((t) => ({ t, xp: 0 })),
+  team: [1, 0, 0, 3].map(enlist),
   log: ["Company formed at Dusthaven."],
 });
 let s = fresh(),
   tab = 0,
   sel = 0,
   busy = false;
-try {
-  s = JSON.parse(localStorage.hardCompany1) || s;
-} catch {}
 const battle = () => s.b,
   units = () => s.b?.units || [],
   friends = () => units().filter((u) => !u.foe),
@@ -162,19 +226,23 @@ function offers() {
     },
   );
 }
+function canHire(t) {
+  const type = types[t];
+  return (
+    Number.isInteger(t) &&
+    Number.isFinite(type?.cost) &&
+    !s.b &&
+    !!towns[s.pos] &&
+    s.cash >= type.cost &&
+    s.team.length < COMPANY_LIMIT &&
+    s.rep >= type.rep
+  );
+}
 function hire(t) {
-  const price = types[t][5];
-  if (
-    s.b ||
-    !towns[s.pos] ||
-    s.cash < price ||
-    s.team.length >= 16 ||
-    s.rep < types[t][6]
-  )
-    return;
-  s.cash -= price;
-  s.team.push({ t, xp: t === 5 ? 3 : 0 });
-  note(types[t][0] + " joined the company.");
+  if (!canHire(t)) return;
+  s.cash -= types[t].cost;
+  s.team.push(enlist(t));
+  note(types[t].name + " joined the company.");
 }
 const REPLACEMENT_COST = 90;
 function reinforce(index) {
@@ -194,11 +262,11 @@ function reinforce(index) {
 const available = () => s.team.filter((u) => !u.readyDay);
 function advanceDay() {
   s.day++;
-  s.cash -= 35;
+  s.cash -= DAILY_COST;
   for (const u of s.team)
     if (u.readyDay <= s.day) {
       delete u.readyDay;
-      note(types[u.t][0] + " returned to service.");
+      note(types[u.t].name + " returned to service.");
     }
 }
 function travel(i) {
@@ -212,7 +280,9 @@ function travel(i) {
       s.day +
       " • " +
       (towns[i] || sites[i] || "On the road") +
-      "  /  −35 cr",
+      "  /  −" +
+      DAILY_COST +
+      " cr",
   );
   if (s.job?.site === i) deploy(s.job.kind);
   else if (
@@ -268,7 +338,7 @@ function deploy(kind) {
 }
 function resetRound() {
   for (let u of units()) {
-    u.mp = u.broken ? 0 : types[u.t][4];
+    u.mp = u.broken ? 0 : types[u.t].mp;
     u.moved = u.fired = false;
     if (u.jam && dice() > 2) u.jam = false;
   }
@@ -279,7 +349,7 @@ function leader(u) {
       v !== u &&
       v.foe === u.foe &&
       !v.broken &&
-      v.t === 1 &&
+      types[v.t].leader &&
       dist(u.p, v.p) <= 1,
   )
     ? 1
@@ -303,24 +373,26 @@ function canFire(u, v) {
     !u.fired &&
     !u.broken &&
     !u.jam &&
-    dist(u.p, v.p) <= types[u.t][2] &&
+    dist(u.p, v.p) <= types[u.t].range &&
     clear(u.p, v.p)
   );
 }
 const power = (u) =>
   Math.ceil(
-    (types[u.t][1] + Math.min(3, Math.floor((u.xp || 0) / 2))) /
+    (types[u.t].fire + Math.min(3, Math.floor((u.foe ? 0 : u.xp) / 2))) /
       (u.half ? 2 : 1) /
       (u.moved ? 2 : 1),
   );
 function hit(v) {
-  if (!v.half && [0, 5, 6, 10].includes(v.t)) {
+  if (!v.half && types[v.t].squad) {
     v.half = true;
     v.broken = true;
-    note(types[v.t][0] + " reduced to half strength.");
+    note(types[v.t].name + " reduced to half strength.");
   } else {
     s.b.units = units().filter((x) => x !== v);
-    note(types[v.t][0] + (v.foe ? " eliminated." : " down • awaiting triage."));
+    note(
+      types[v.t].name + (v.foe ? " eliminated." : " down • awaiting triage."),
+    );
   }
 }
 function fire(u, v, group) {
@@ -340,26 +412,26 @@ function fire(u, v, group) {
   for (let w of team) {
     w.fired = true;
     w.hidden = false;
-    if (r === 12 && [2, 4, 9].includes(w.t)) w.jam = true;
+    if (r === 12 && types[w.t].canJam) w.jam = true;
   }
   v.hidden = false;
   note(
-    types[u.t][0] +
+    types[u.t].name +
       " → " +
-      types[v.t][0] +
+      types[v.t].name +
       " • rolled " +
       r +
       (score < -3 ? " • miss" : " • under fire"),
   );
   if (
     score >= 3 ||
-    (score >= -3 && roll() > types[v.t][3] + leader(v) - Math.max(0, score))
+    (score >= -3 && roll() > types[v.t].morale + leader(v) - Math.max(0, score))
   ) {
     if (score >= 3 || v.broken || melee) hit(v);
     else {
       v.broken = true;
       v.mp = 0;
-      note(types[v.t][0] + " broke morale.");
+      note(types[v.t].name + " broke morale.");
     }
   }
   effect(v.p, melee);
@@ -531,7 +603,7 @@ function resolveTriage(win, result) {
       return [{ t, xp: xp + (win && !escaped ? 1 : 0), half }];
     const unit = { t, xp, half };
     const roll = Math.random();
-    const name = id + 1 + ". " + types[t][0];
+    const name = id + 1 + ". " + types[t].name;
     if (roll < 0.5) {
       report.returned++;
       result.details.push([name, "Back in service"]);
@@ -539,11 +611,11 @@ function resolveTriage(win, result) {
       unit.readyDay = s.day + 4 + dice();
       report.wounded++;
       result.details.push([name, "Returns day " + unit.readyDay]);
-      note(types[t][0] + " • incapacitated until day " + unit.readyDay);
+      note(types[t].name + " • incapacitated until day " + unit.readyDay);
     } else {
       report.lost++;
       result.details.push([name, "Permanently lost"]);
-      note(types[t][0] + " • permanently lost");
+      note(types[t].name + " • permanently lost");
       return [];
     }
     return [unit];
@@ -572,27 +644,27 @@ function applyOutcome(win, result) {
       s.job = null;
     }
   } else {
-    s.cash -= 150;
+    s.cash -= WITHDRAWAL_COST;
     s.pos = s.home;
     if (!rule.ambush) s.job = null;
   }
   if (!s.team.length) {
-    s.team = [{ t: 0, xp: 0 }];
+    s.team = [enlist(RIFLES)];
     result.emergency = true;
-    s.cash -= 210;
-    note("Emergency rifles hired • −210 cr");
+    s.cash -= types[RIFLES].cost;
+    note("Emergency rifles hired • −" + types[RIFLES].cost + " cr");
   }
   note(
     win
       ? "Success • +" + pay + " cr"
-      : "Regrouped at " + towns[s.home] + " • −150 cr",
+      : "Regrouped at " + towns[s.home] + " • −" + WITHDRAWAL_COST + " cr",
   );
 }
 function flee(u) {
   if (u.foe || !u.broken || u.p % 30 !== 0) return false;
   (s.b.fled ??= []).push(u);
   s.b.units = units().filter((v) => v !== u);
-  note(types[u.t][0] + " escaped west during rout.");
+  note(types[u.t].name + " escaped west during rout.");
   return true;
 }
 async function enemyTurn() {
@@ -625,7 +697,12 @@ function actEnemy(v) {
     const approach = near(target.p)
       .filter((i) => passable(v, i))
       .sort((a, b) => dist(v.p, a) - dist(v.p, b))[0];
-    if (approach != null && !(v.t === 7 && dist(v.p, target.p) > 15))
+    if (
+      approach != null &&
+      !(
+        types[v.t].pursuitRange && dist(v.p, target.p) > types[v.t].pursuitRange
+      )
+    )
       move(v, approach);
   }
   if (check()) return;
@@ -647,7 +724,7 @@ function endRound() {
       .sort((a, b) => safety(b) - safety(a))[0];
     if (escape != null && safety(escape) > safety(u.p)) u.p = escape;
     if (flee(u)) continue;
-    if (roll() <= types[u.t][3] + leader(u)) u.broken = false;
+    if (roll() <= types[u.t].morale + leader(u)) u.broken = false;
   }
   if (!friends().length) return check();
   s.b.round++;

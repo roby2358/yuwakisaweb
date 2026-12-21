@@ -80,3 +80,9 @@ test("Reinforcing only charges once and cannot hire a new squad", () => {
   assert.equal(run("s.cash"), 760);
   assert.equal(run("s.team.length"), 4);
 });
+test("Unknown or enemy types cannot be bought or corrupt the treasury", () => {
+  const run = engagement(1);
+  run("s=fresh();hire(6);hire(99)");
+  assert.equal(run("s.cash"), 850);
+  assert.equal(run("s.team.length"), 4);
+});

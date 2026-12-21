@@ -5,3 +5,4 @@ HC7. Keep the battlefield in view while players assess the cost of the engagemen
 
 HC3. A failed special order should never cause an unrelated action. A mistaken smoke click could otherwise expose the selected squad to defensive fire.
 HC5. The post itself must be the attacker's destination. Picking the closest neighbor first left attackers standing beside an empty objective.
+HC8. Opening the game should never destroy a campaign just because its contents cannot be read.

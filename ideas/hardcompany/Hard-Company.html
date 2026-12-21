@@ -600,20 +600,87 @@ function findPath(start, end, isPassable, movementCost, maxCost) {
     196: "The Cut",
     103: "Vault 07",
   };
+const COMPANY_LIMIT = 16;
+const DAILY_COST = 35;
+const WITHDRAWAL_COST = 150;
+const RIFLES = 0;
+// Unit IDs in existing rosters and battles index this table.
 const types = [
-  // name, fire, range, morale, speed, price, reputation
-  ["Rifles", 5, 5, 7, 4, 210, 0],
-  ["Leader", 2, 4, 9, 5, 280, 0],
-  ["Machine gun", 8, 8, 7, 3, 390, 1],
-  ["Motorcycles", 3, 4, 6, 8, 290, 0],
-  ["Technical", 9, 7, 8, 7, 670, 2],
-  ["Veterans", 7, 6, 9, 5, 540, 3],
-  ["Raider", 3, 4, 6, 4],
-  ["Burrower", 6, 1, 7, 6],
-  ["Mutant", 5, 2, 7, 5],
-  ["Sentry bot", 6, 6, 9, 3],
-  ["Rival", 5, 5, 7, 4],
+  {
+    name: "Rifles",
+    fire: 5,
+    range: 5,
+    morale: 7,
+    mp: 4,
+    cost: 210,
+    rep: 0,
+    startingXP: 0,
+    squad: true,
+  },
+  {
+    name: "Leader",
+    fire: 2,
+    range: 4,
+    morale: 9,
+    mp: 5,
+    cost: 280,
+    rep: 0,
+    startingXP: 0,
+    leader: true,
+  },
+  {
+    name: "Machine gun",
+    fire: 8,
+    range: 8,
+    morale: 7,
+    mp: 3,
+    cost: 390,
+    rep: 1,
+    startingXP: 0,
+    canJam: true,
+  },
+  {
+    name: "Motorcycles",
+    fire: 3,
+    range: 4,
+    morale: 6,
+    mp: 8,
+    cost: 290,
+    rep: 0,
+    startingXP: 0,
+  },
+  {
+    name: "Technical",
+    fire: 9,
+    range: 7,
+    morale: 8,
+    mp: 7,
+    cost: 670,
+    rep: 2,
+    startingXP: 0,
+    canJam: true,
+  },
+  {
+    name: "Veterans",
+    fire: 7,
+    range: 6,
+    morale: 9,
+    mp: 5,
+    cost: 540,
+    rep: 3,
+    startingXP: 3,
+    squad: true,
+  },
+  { name: "Raider", fire: 3, range: 4, morale: 6, mp: 4, squad: true },
+  { name: "Burrower", fire: 6, range: 1, morale: 7, mp: 6, pursuitRange: 15 },
+  { name: "Mutant", fire: 5, range: 2, morale: 7, mp: 5 },
+  { name: "Sentry bot", fire: 6, range: 6, morale: 9, mp: 3, canJam: true },
+  { name: "Rival", fire: 5, range: 5, morale: 7, mp: 4, squad: true },
 ];
+const recruits = types.flatMap((type, id) =>
+  Number.isFinite(type.cost) ? [{ ...type, id }] : [],
+);
+const enlist = (t) => ({ t, xp: types[t].startingXP });
 // Positions are the mission IDs stored in campaign saves.
 const HOLD_ROUNDS = 3;
 const bountyTarget = () => enemies().find((u) => u.id === 20);
@@ -696,16 +763,13 @@ const fresh = () => ({
   intel: 0,
   pos: 92,
   home: 92,
-  team: [1, 0, 0, 3].map((t) => ({ t, xp: 0 })),
+  team: [1, 0, 0, 3].map(enlist),
   log: ["Company formed at Dusthaven."],
 });
 let s = fresh(),
   tab = 0,
   sel = 0,
   busy = false;
-try {
-  s = JSON.parse(localStorage.hardCompany1) || s;
-} catch {}
 const battle = () => s.b,
   units = () => s.b?.units || [],
   friends = () => units().filter((u) => !u.foe),
@@ -747,19 +811,23 @@ function offers() {
     },
   );
 }
+function canHire(t) {
+  const type = types[t];
+  return (
+    Number.isInteger(t) &&
+    Number.isFinite(type?.cost) &&
+    !s.b &&
+    !!towns[s.pos] &&
+    s.cash >= type.cost &&
+    s.team.length < COMPANY_LIMIT &&
+    s.rep >= type.rep
+  );
+}
 function hire(t) {
-  const price = types[t][5];
-  if (
-    s.b ||
-    !towns[s.pos] ||
-    s.cash < price ||
-    s.team.length >= 16 ||
-    s.rep < types[t][6]
-  )
-    return;
-  s.cash -= price;
-  s.team.push({ t, xp: t === 5 ? 3 : 0 });
-  note(types[t][0] + " joined the company.");
+  if (!canHire(t)) return;
+  s.cash -= types[t].cost;
+  s.team.push(enlist(t));
+  note(types[t].name + " joined the company.");
 }
 const REPLACEMENT_COST = 90;
 function reinforce(index) {
@@ -779,11 +847,11 @@ function reinforce(index) {
 const available = () => s.team.filter((u) => !u.readyDay);
 function advanceDay() {
   s.day++;
-  s.cash -= 35;
+  s.cash -= DAILY_COST;
   for (const u of s.team)
     if (u.readyDay <= s.day) {
       delete u.readyDay;
-      note(types[u.t][0] + " returned to service.");
+      note(types[u.t].name + " returned to service.");
     }
 }
 function travel(i) {
@@ -797,7 +865,9 @@ function travel(i) {
       s.day +
       " • " +
       (towns[i] || sites[i] || "On the road") +
-      "  /  −35 cr",
+      "  /  −" +
+      DAILY_COST +
+      " cr",
   );
   if (s.job?.site === i) deploy(s.job.kind);
   else if (
@@ -853,7 +923,7 @@ function deploy(kind) {
 }
 function resetRound() {
   for (let u of units()) {
-    u.mp = u.broken ? 0 : types[u.t][4];
+    u.mp = u.broken ? 0 : types[u.t].mp;
     u.moved = u.fired = false;
     if (u.jam && dice() > 2) u.jam = false;
   }
@@ -864,7 +934,7 @@ function leader(u) {
       v !== u &&
       v.foe === u.foe &&
       !v.broken &&
-      v.t === 1 &&
+      types[v.t].leader &&
       dist(u.p, v.p) <= 1,
   )
     ? 1
@@ -888,24 +958,26 @@ function canFire(u, v) {
     !u.fired &&
     !u.broken &&
     !u.jam &&
-    dist(u.p, v.p) <= types[u.t][2] &&
+    dist(u.p, v.p) <= types[u.t].range &&
     clear(u.p, v.p)
   );
 }
 const power = (u) =>
   Math.ceil(
-    (types[u.t][1] + Math.min(3, Math.floor((u.xp || 0) / 2))) /
+    (types[u.t].fire + Math.min(3, Math.floor((u.foe ? 0 : u.xp) / 2))) /
       (u.half ? 2 : 1) /
       (u.moved ? 2 : 1),
   );
 function hit(v) {
-  if (!v.half && [0, 5, 6, 10].includes(v.t)) {
+  if (!v.half && types[v.t].squad) {
     v.half = true;
     v.broken = true;
-    note(types[v.t][0] + " reduced to half strength.");
+    note(types[v.t].name + " reduced to half strength.");
   } else {
     s.b.units = units().filter((x) => x !== v);
-    note(types[v.t][0] + (v.foe ? " eliminated." : " down • awaiting triage."));
+    note(
+      types[v.t].name + (v.foe ? " eliminated." : " down • awaiting triage."),
+    );
   }
 }
 function fire(u, v, group) {
@@ -925,26 +997,26 @@ function fire(u, v, group) {
   for (let w of team) {
     w.fired = true;
     w.hidden = false;
-    if (r === 12 && [2, 4, 9].includes(w.t)) w.jam = true;
+    if (r === 12 && types[w.t].canJam) w.jam = true;
   }
   v.hidden = false;
   note(
-    types[u.t][0] +
+    types[u.t].name +
       " → " +
-      types[v.t][0] +
+      types[v.t].name +
       " • rolled " +
       r +
       (score < -3 ? " • miss" : " • under fire"),
   );
   if (
     score >= 3 ||
-    (score >= -3 && roll() > types[v.t][3] + leader(v) - Math.max(0, score))
+    (score >= -3 && roll() > types[v.t].morale + leader(v) - Math.max(0, score))
   ) {
     if (score >= 3 || v.broken || melee) hit(v);
     else {
       v.broken = true;
       v.mp = 0;
-      note(types[v.t][0] + " broke morale.");
+      note(types[v.t].name + " broke morale.");
     }
   }
   effect(v.p, melee);
@@ -1116,7 +1188,7 @@ function resolveTriage(win, result) {
       return [{ t, xp: xp + (win && !escaped ? 1 : 0), half }];
     const unit = { t, xp, half };
     const roll = Math.random();
-    const name = id + 1 + ". " + types[t][0];
+    const name = id + 1 + ". " + types[t].name;
     if (roll < 0.5) {
       report.returned++;
       result.details.push([name, "Back in service"]);
@@ -1124,11 +1196,11 @@ function resolveTriage(win, result) {
       unit.readyDay = s.day + 4 + dice();
       report.wounded++;
       result.details.push([name, "Returns day " + unit.readyDay]);
-      note(types[t][0] + " • incapacitated until day " + unit.readyDay);
+      note(types[t].name + " • incapacitated until day " + unit.readyDay);
     } else {
       report.lost++;
       result.details.push([name, "Permanently lost"]);
-      note(types[t][0] + " • permanently lost");
+      note(types[t].name + " • permanently lost");
       return [];
     }
     return [unit];
@@ -1157,27 +1229,27 @@ function applyOutcome(win, result) {
       s.job = null;
     }
   } else {
-    s.cash -= 150;
+    s.cash -= WITHDRAWAL_COST;
     s.pos = s.home;
     if (!rule.ambush) s.job = null;
   }
   if (!s.team.length) {
-    s.team = [{ t: 0, xp: 0 }];
+    s.team = [enlist(RIFLES)];
     result.emergency = true;
-    s.cash -= 210;
-    note("Emergency rifles hired • −210 cr");
+    s.cash -= types[RIFLES].cost;
+    note("Emergency rifles hired • −" + types[RIFLES].cost + " cr");
   }
   note(
     win
       ? "Success • +" + pay + " cr"
-      : "Regrouped at " + towns[s.home] + " • −150 cr",
+      : "Regrouped at " + towns[s.home] + " • −" + WITHDRAWAL_COST + " cr",
   );
 }
 function flee(u) {
   if (u.foe || !u.broken || u.p % 30 !== 0) return false;
   (s.b.fled ??= []).push(u);
   s.b.units = units().filter((v) => v !== u);
-  note(types[u.t][0] + " escaped west during rout.");
+  note(types[u.t].name + " escaped west during rout.");
   return true;
 }
 async function enemyTurn() {
@@ -1210,7 +1282,12 @@ function actEnemy(v) {
     const approach = near(target.p)
       .filter((i) => passable(v, i))
       .sort((a, b) => dist(v.p, a) - dist(v.p, b))[0];
-    if (approach != null && !(v.t === 7 && dist(v.p, target.p) > 15))
+    if (
+      approach != null &&
+      !(
+        types[v.t].pursuitRange && dist(v.p, target.p) > types[v.t].pursuitRange
+      )
+    )
       move(v, approach);
   }
   if (check()) return;
@@ -1232,7 +1309,7 @@ function endRound() {
       .sort((a, b) => safety(b) - safety(a))[0];
     if (escape != null && safety(escape) > safety(u.p)) u.p = escape;
     if (flee(u)) continue;
-    if (roll() <= types[u.t][3] + leader(u)) u.broken = false;
+    if (roll() <= types[u.t].morale + leader(u)) u.broken = false;
   }
   if (!friends().length) return check();
   s.b.round++;
@@ -1348,7 +1425,7 @@ function token(u) {
     t = types[u.t];
   return at(
     u.p,
-    `<rect x="-21" y="-20" width="46" height="46" rx="3" fill="#30271f"/><rect x="-23" y="-23" width="46" height="46" rx="3" stroke="${active ? "#fff383" : "#24251c"}" stroke-width="${active ? 4 : 2}" fill="${u.broken ? "#aaa" : c}"/><text text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" y="-10">${u.hidden ? "?" : u.broken ? "BRK" : u.jam ? "JAM" : t[0].slice(0, 3).toUpperCase()}</text><path stroke="#24261f" stroke-width="2" fill="none" d="M-12 -6H12V6H-12Z M-12 -6L12 6M12 -6L-12 6"/><text text-anchor="middle" font-size="11" font-weight="bold" y="19">${u.hidden ? "?" : power(u) + "·" + t[2] + "·" + t[3]}</text>${u.fired ? '<circle cx="18" cy="-17" r="4" fill="#933"/>' : ""}`,
+    `<rect x="-21" y="-20" width="46" height="46" rx="3" fill="#30271f"/><rect x="-23" y="-23" width="46" height="46" rx="3" stroke="${active ? "#fff383" : "#24251c"}" stroke-width="${active ? 4 : 2}" fill="${u.broken ? "#aaa" : c}"/><text text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" y="-10">${u.hidden ? "?" : u.broken ? "BRK" : u.jam ? "JAM" : t.name.slice(0, 3).toUpperCase()}</text><path stroke="#24261f" stroke-width="2" fill="none" d="M-12 -6H12V6H-12Z M-12 -6L12 6M12 -6L-12 6"/><text text-anchor="middle" font-size="11" font-weight="bold" y="19">${u.hidden ? "?" : power(u) + "·" + t.range + "·" + t.morale}</text>${u.fired ? '<circle cx="18" cy="-17" r="4" fill="#933"/>' : ""}`,
   );
 }
 function paint() {
@@ -1581,7 +1658,7 @@ function unitStatus(u) {
 function command() {
   const u = selected(),
     b = s.b;
-  const [name, , range, morale] = types[u.t];
+  const { name, range, morale } = types[u.t];
   const action = (title, id) =>
     button(title, id, order === id ? "on" : "", u.fired || u.broken);
   return `<label>Round ${b.round} / ${busy ? "Hostile activity" : "Your orders"}</label>
@@ -1590,7 +1667,7 @@ function command() {
  <p>${power(u)} fire • ${range} range • ${morale} morale<br>${unitStatus(u)}</p>
  ${btn("Next", "next")} ${action("Group", "group")} ${action("Smoke", "smoke")}
  </div><p>${orderHints[order]}</p>
- ${button("End round", "end", b.secured ? "" : "primary", false)}${btn("Withdraw −150", "retreat")}`;
+ ${button("End round", "end", b.secured ? "" : "primary", false)}${btn("Withdraw −" + WITHDRAWAL_COST, "retreat")}`;
 }
 function triagePanel() {
   const r = s.triage;
@@ -1598,7 +1675,8 @@ function triagePanel() {
   return `<div class="card"><label>Last battle • triage</label>${r.returned} returned • ${r.wounded} incapacitated<br>${r.lost} permanently lost • ${r.escaped} escaped</div>`;
 }
 function rosterRow(u, i) {
-  let status = types[u.t].slice(1, 4).join(" / ");
+  const { name, fire, range, morale } = types[u.t];
+  let status = [fire, range, morale].join(" / ");
   if (u.readyDay)
     status = "Incapacitated • " + (u.readyDay - s.day) + " days left";
   if (u.broken) status = "Broken";
@@ -1611,15 +1689,15 @@ function rosterRow(u, i) {
       "",
       s.cash < REPLACEMENT_COST,
     );
-  return `<div class="row"><div><strong>${(u.id ?? i) + 1}. ${types[u.t][0]} ${u.half ? "½" : ""}</strong><small>${u.xp} XP • ${status}</small></div>${action}</div>`;
+  return `<div class="row"><div><strong>${(u.id ?? i) + 1}. ${name} ${u.half ? "½" : ""}</strong><small>${u.xp} XP • ${status}</small></div>${action}</div>`;
 }
-function recruitRow([name, fire, range, morale, mp, cost, rep], i) {
+function recruitRow({ name, fire, range, morale, mp, cost, rep, id }) {
   const locked = rep > s.rep;
   const action = button(
     locked ? "Rep " + rep : cost + " cr",
-    "hire " + i,
+    "hire " + id,
     "",
-    locked || s.cash < cost || s.team.length >= 16,
+    !canHire(id),
   );
   return `<div class="row"><div>${name}<small>${fire} / ${range} / ${morale} • ${mp} MP</small></div>${action}</div>`;
 }
@@ -1634,7 +1712,7 @@ function rosterPanel() {
   return (
     roster +
     "<hr><label>Recruit • fire / range / morale</label>" +
-    types.slice(0, 6).map(recruitRow).join("")
+    recruits.map(recruitRow).join("")
   );
 }
 function panel() {
@@ -1644,9 +1722,9 @@ function panel() {
   if (tab === 1) return rosterPanel();
   if (s.b) return command();
   return `<label>${home ? "Settlement • friendly" : "Field position"}</label><h2>${home || sites[s.pos] || "Open wastes"}</h2>
- <p>${home ? "Recruit and reinforce in Company." : "Reach a flagged town for work and replacements."} Travel costs 35 cr per hex.</p>
+ <p>${home ? "Recruit and reinforce in Company." : "Reach a flagged town for work and replacements."} Travel costs ${DAILY_COST} cr per hex.</p>
  ${triagePanel()}
- ${available().length ? "" : "<p>No units fit for duty. Recruit or wait for recovery.</p>" + primary("Wait one day −35 cr", "wait")}
+ ${available().length ? "" : "<p>No units fit for duty. Recruit or wait for recovery.</p>" + primary("Wait one day −" + DAILY_COST + " cr", "wait")}
  <hr><label>${s.job ? "Active contract" : home ? "Contract board" : "No active contract"}</label>
  ${s.job ? contract(s.job, null) : home ? offers().map(contract).join("") : ""}
  <hr><label>Vault intelligence • ${s.intel} / 3</label><p>${s.intel === 3 ? "Vault 07 located. Claim the expedition at any town." : "Complete three contracts to triangulate a pre-collapse arsenal."}</p>`;
@@ -1663,8 +1741,8 @@ function showDebrief() {
   <div class="card">
     <label>Net credits</label>
     <h3>${d.credits > 0 ? "+" : ""}${d.credits} cr</h3>
-    ${win ? (mission().ambush ? "Ambush cleared" : "+1 reputation • " + s.intel + "/3 vault intel") + " • +1 XP per survivor on the field" : "Regrouped at " + towns[s.home] + " (−150 cr)"}
-    ${d.emergency ? "<br>Emergency rifles hired (−210 cr)" : ""}
+    ${win ? (mission().ambush ? "Ambush cleared" : "+1 reputation • " + s.intel + "/3 vault intel") + " • +1 XP per survivor on the field" : "Regrouped at " + towns[s.home] + " (−" + WITHDRAWAL_COST + " cr)"}
+    ${d.emergency ? "<br>Emergency rifles hired (−" + types[RIFLES].cost + " cr)" : ""}
   </div>
   <label>Company • ${available().length} ready / ${s.team.length} on roster</label>
   <p>${s.triage.returned} returned • ${s.triage.wounded} incapacitated • ${s.triage.lost} lost • ${s.triage.escaped} escaped</p>
@@ -1674,16 +1752,85 @@ function showDebrief() {
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
 }
-function saveCampaign() {
-  try {
-    localStorage.hardCompany1 = JSON.stringify(s);
-    return true;
-  } catch {
+const SAVE_KEY = "hardCompany1";
+let saveProtected = false;
+function validCampaign(data) {
+  if (
+    !data ||
+    !Array.isArray(data.log) ||
+    !Array.isArray(data.team) ||
+    !data.team.length
+  )
     return false;
+  if (
+    ![data.day, data.cash, data.rep, data.intel, data.pos, data.home].every(
+      Number.isInteger,
+    )
+  )
+    return false;
+  if (
+    !data.team.every(
+      (u) => Number.isFinite(types[u?.t]?.cost) && Number.isInteger(u.xp),
+    )
+  )
+    return false;
+  if (data.job && (!missions[data.job.kind] || !Number.isFinite(data.job.pay)))
+    return false;
+  return !data.b || validBattle(data);
+}
+function validBattle(data) {
+  const b = data.b;
+  if (
+    !Number.isInteger(b.kind) ||
+    !missions[b.kind] ||
+    !Number.isInteger(b.round) ||
+    !Number.isInteger(b.goal) ||
+    !Array.isArray(b.ground) ||
+    b.ground.length !== 600 ||
+    !b.smoke ||
+    !Array.isArray(b.units)
+  )
+    return false;
+  if (
+    !b.units.every(
+      (u) =>
+        Number.isInteger(u?.t) &&
+        types[u.t] &&
+        Number.isInteger(u.id) &&
+        Number.isInteger(u.p),
+    )
+  )
+    return false;
+  if (b.debrief) return !!data.triage && Array.isArray(b.debrief.details);
+  return (
+    b.units.some((u) => !u.foe) &&
+    (missions[b.kind].ambush || data.job?.kind === b.kind)
+  );
+}
+function loadCampaign() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw === null) return;
+    const data = JSON.parse(raw);
+    if (!validCampaign(data)) throw new Error("Invalid campaign");
+    s = data;
+  } catch {
+    saveProtected = true;
+  }
+}
+function saveCampaign() {
+  if (saveProtected)
+    return "Save protected • could not load. New progress is temporary until you reset in Guide.";
+  if (busy) return "";
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+    return "";
+  } catch {
+    return "Autosave unavailable • progress may be lost on reload.";
   }
 }
 function draw() {
-  const saved = busy || saveCampaign();
+  const warning = saveCampaign();
   if (s.b && selected()) sel = selected().id;
   $("#stats").innerHTML = [
     ["Day", String(s.day).padStart(3, "0")],
@@ -1707,9 +1854,7 @@ function draw() {
     : "<b>Sector 01 &nbsp; / &nbsp; The Ash Basin</b><span>1 HEX = 1 DAY</span>";
   $("#status").innerHTML =
     "<b>▸ " +
-    (saved
-      ? s.log[0]
-      : "Autosave unavailable • progress may be lost on reload.") +
+    (warning || s.log[0]) +
     "</b><span>" +
     (s.b ? "Drag to pan • scroll to zoom" : "Click a lit hex to travel") +
     "</span>";
@@ -1720,96 +1865,115 @@ function draw() {
   if (s.b?.debrief) showDebrief();
   paint();
 }
-function clickCell(i) {
-  if (s.b?.debrief) return;
-  if (!s.b) {
-    travel(i);
-    tone(230, 0.1, 0.05);
-  } else {
-    issueOrder(selected(), i, order);
-  }
-  order = "normal";
-  draw();
+// Derive the command phase from the live game so a reload cannot restore
+// an input mode that contradicts the board.
+function commandPhase() {
+  if (busy) return "enemy";
+  if (s.b?.debrief) return "debrief";
+  return s.b ? "orders" : "travel";
 }
 function focusCell(i) {
   [camera.x, camera.y] = xy(i);
   view();
 }
-document.body.addEventListener("click", (e) => {
-  if (!e.target.dataset.cmd || busy) return;
-  let [cmd, n] = e.target.dataset.cmd.split(" ");
-  if (s.b?.debrief && cmd !== "return") return;
-  n = Number(n);
-  order = "normal";
-  tone(550, 0.07, 0.05);
-  switch (cmd) {
-    case "tab":
-      tab = n;
-      break;
-    case "wait":
-      if (!s.b && !available().length) advanceDay();
-      break;
-    case "take":
-      s.job = offers()[n];
-      note("Contract signed • " + sites[s.job.site]);
-      break;
-    case "hire":
-      hire(n);
-      break;
-    case "replace":
-      reinforce(n);
-      break;
-    case "abandon":
+function selectUnit(id) {
+  const unit = friends().find((u) => u.id === id);
+  if (!unit) return;
+  sel = id;
+  tab = 0;
+  focusCell(unit.p);
+}
+function armOrder(name) {
+  order = name;
+  tab = 0;
+}
+function takeContract(index) {
+  if (s.job || !towns[s.pos]) return;
+  const offer = offers()[index];
+  if (!offer) return;
+  s.job = offer;
+  note("Contract signed • " + sites[offer.site]);
+}
+function resetGame() {
+  if (!confirm("Erase this campaign and start again?")) return;
+  saveProtected = false;
+  s = fresh();
+  tab = 0;
+  $("dialog").close();
+  center();
+}
+function withdraw() {
+  const prompt = `Withdraw for ${WITHDRAWAL_COST} credits? All deployed units except those who escaped during rout face triage, including survivors.`;
+  if (confirm(prompt)) finish("Withdrawal");
+}
+const sharedCommands = {
+  tab: (index) => {
+    tab = index;
+  },
+  close: () => $("dialog").close(),
+  reset: resetGame,
+};
+const commands = {
+  travel: {
+    ...sharedCommands,
+    wait: () => {
+      if (!available().length) advanceDay();
+    },
+    take: takeContract,
+    hire,
+    replace: reinforce,
+    abandon: () => {
       if (confirm("Abandon this contract?")) s.job = null;
-      break;
-    case "locate":
-      focusCell(s.b ? (mission().target?.()?.p ?? s.b.goal) : s.job.site);
-      break;
-    case "select":
-      sel = n;
-      tab = 0;
-      focusCell(selected().p);
-      break;
-    case "next":
-      sel =
-        friends()[(friends().indexOf(selected()) + 1) % friends().length].id;
-      focusCell(selected().p);
-      break;
-    case "group":
-    case "smoke":
-    case "stack":
-      order = cmd;
-      tab = 0;
-      break;
-    case "return":
+    },
+    locate: () => {
+      if (s.job) focusCell(s.job.site);
+    },
+  },
+  orders: {
+    ...sharedCommands,
+    locate: () => focusCell(mission().target?.()?.p ?? s.b.goal),
+    select: selectUnit,
+    next: () => {
+      const squad = friends();
+      selectUnit(squad[(squad.indexOf(selected()) + 1) % squad.length].id);
+    },
+    group: () => armOrder("group"),
+    smoke: () => armOrder("smoke"),
+    stack: () => armOrder("stack"),
+    radio: radioVictory,
+    end: enemyTurn,
+    retreat: withdraw,
+  },
+  enemy: {},
+  debrief: {
+    return: () => {
       $("#debrief").close();
       returnToMap();
-      break;
-    case "radio":
-      radioVictory();
-      break;
-    case "end":
-      return enemyTurn();
-    case "retreat":
-      if (
-        confirm(
-          "Withdraw for 150 credits? All deployed units except those who escaped during rout face triage, including survivors.",
-        )
-      )
-        finish("Withdrawal");
-      break;
-    case "close":
-      $("dialog").close();
-      return;
-    case "reset":
-      if (confirm("Erase this campaign and start again?")) {
-        s = fresh();
-        tab = 0;
-        center();
-        $("dialog").close();
-      }
-      break;
-  }
+    },
+  },
+};
+function clickCell(i) {
+  const phase = commandPhase();
+  if (phase === "travel") {
+    travel(i);
+    tone(230, 0.1, 0.05);
+  } else if (phase === "orders") issueOrder(selected(), i, order);
+  else return;
+  order = "normal";
+  draw();
+}
+document.body.addEventListener("click", (e) => {
+  const value = e.target.dataset.cmd;
+  if (!value) return;
+  const [cmd, argument] = value.split(" ");
+  const actions = commands[commandPhase()];
+  if (!Object.hasOwn(actions, cmd)) return;
+  const action = actions[cmd];
+  order = "normal";
+  tone(550, 0.07, 0.05);
+  if (argument === undefined) action();
+  else action(Number(argument));
+  if (busy) return;
   draw();
   if (cmd === "tab") $("article").scrollTop = 0;
 });
@@ -1824,6 +1988,7 @@ $("#guide").onclick = () => {
  <p>To stack up to three counters, select a unit, open Company, choose Stack and click a friendly hex. Group combines their fire. Every two wins adds one firepower up to +3. Losing the entire roster hires emergency rifles on credit.</p>${btn("Close", "close")} ${btn("New campaign", "reset")}`;
   $("dialog").showModal();
 };
+loadCampaign();
 draw();
 </script>
 </html>

@@ -11,3 +11,5 @@ The campaign owns day, credits, standing, intel, location, headquarters of last 
 HC3. Special orders consume one click. Smoke targets any cell within three hexes. Group targets a visible hostile in range. Stack targets a different friendly stack with space. Invalid targets cancel the order without spending movement or fire.
 
 HC5. Defense attackers advance directly onto an open post. Before the hold is secured, an unbroken hostile on the post causes defeat. A broken hostile cannot capture it.
+
+HC8. Read a local campaign before the first draw. If reading, parsing or validating fails, protect the existing entry from autosave. Only a confirmed New campaign clears protection. A missing entry starts a new campaign normally.

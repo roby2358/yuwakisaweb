@@ -19,6 +19,7 @@ for (const file of ["index.html", "Hard-Company.html"]) {
       await page.goto(pathToFileURL(file).href);
       const click = (cmd) => page.click('[data-cmd="' + cmd + '"]');
       await page.evaluate(() => (Math.random = () => 0.8));
+      assert.equal(await page.evaluate(() => commandPhase()), "travel");
       await click("tab 1");
       await click("hire 0");
       await click("tab 0");
@@ -27,6 +28,7 @@ for (const file of ["index.html", "Hard-Company.html"]) {
         await page.click('[data-i="' + i + '"] polygon');
       await page.reload();
       assert.equal(await page.evaluate(() => s.b.kind), 0);
+      assert.equal(await page.evaluate(() => commandPhase()), "orders");
       await click("smoke");
       await page.click('[data-i="309"] polygon');
       assert.equal(await page.evaluate(() => selected().p), 244);
@@ -64,7 +66,10 @@ for (const file of ["index.html", "Hard-Company.html"]) {
         }
         await page.keyboard.press("Escape");
         assert.equal(await page.textContent("#outcome"), outcome);
+        assert.equal(await page.evaluate(() => commandPhase()), "debrief");
         const snapshot = await page.evaluate(() => JSON.stringify(s));
+        await page.evaluate(() => clickCell(301));
+        assert.equal(await page.evaluate(() => JSON.stringify(s)), snapshot);
         await page.reload();
         assert.equal(await page.evaluate(() => JSON.stringify(s)), snapshot);
         await click("return");
@@ -74,3 +79,27 @@ for (const file of ["index.html", "Hard-Company.html"]) {
     },
   );
 }
+test("Unreadable saves survive startup, redraw and a cancelled reset", async (t) => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(pathToFileURL("index.html").href);
+  for (const raw of ["{broken", "{}", '{"team":[],"log":[],"b":{}}']) {
+    await page.evaluate((value) => (localStorage.hardCompany1 = value), raw);
+    await page.reload();
+    await page.click('[data-cmd="tab 1"]');
+    await page.click("#guide");
+    page.once("dialog", (d) => d.dismiss());
+    await page.click('[data-cmd="reset"]');
+    assert.equal(await page.evaluate(() => localStorage.hardCompany1), raw);
+    assert.match(await page.textContent("#status"), /save protected/i);
+  }
+  page.once("dialog", (d) => d.accept());
+  await page.click('[data-cmd="reset"]');
+  assert.equal(
+    await page.evaluate(() => JSON.parse(localStorage.hardCompany1).day),
+    1,
+  );
+});

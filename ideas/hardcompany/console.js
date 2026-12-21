@@ -92,7 +92,7 @@ function unitStatus(u) {
 function command() {
   const u = selected(),
     b = s.b;
-  const [name, , range, morale] = types[u.t];
+  const { name, range, morale } = types[u.t];
   const action = (title, id) =>
     button(title, id, order === id ? "on" : "", u.fired || u.broken);
   return `<label>Round ${b.round} / ${busy ? "Hostile activity" : "Your orders"}</label>
@@ -101,7 +101,7 @@ function command() {
  <p>${power(u)} fire • ${range} range • ${morale} morale<br>${unitStatus(u)}</p>
  ${btn("Next", "next")} ${action("Group", "group")} ${action("Smoke", "smoke")}
  </div><p>${orderHints[order]}</p>
- ${button("End round", "end", b.secured ? "" : "primary", false)}${btn("Withdraw −150", "retreat")}`;
+ ${button("End round", "end", b.secured ? "" : "primary", false)}${btn("Withdraw −" + WITHDRAWAL_COST, "retreat")}`;
 }
 function triagePanel() {
   const r = s.triage;
@@ -109,7 +109,8 @@ function triagePanel() {
   return `<div class="card"><label>Last battle • triage</label>${r.returned} returned • ${r.wounded} incapacitated<br>${r.lost} permanently lost • ${r.escaped} escaped</div>`;
 }
 function rosterRow(u, i) {
-  let status = types[u.t].slice(1, 4).join(" / ");
+  const { name, fire, range, morale } = types[u.t];
+  let status = [fire, range, morale].join(" / ");
   if (u.readyDay)
     status = "Incapacitated • " + (u.readyDay - s.day) + " days left";
   if (u.broken) status = "Broken";
@@ -122,15 +123,15 @@ function rosterRow(u, i) {
       "",
       s.cash < REPLACEMENT_COST,
     );
-  return `<div class="row"><div><strong>${(u.id ?? i) + 1}. ${types[u.t][0]} ${u.half ? "½" : ""}</strong><small>${u.xp} XP • ${status}</small></div>${action}</div>`;
+  return `<div class="row"><div><strong>${(u.id ?? i) + 1}. ${name} ${u.half ? "½" : ""}</strong><small>${u.xp} XP • ${status}</small></div>${action}</div>`;
 }
-function recruitRow([name, fire, range, morale, mp, cost, rep], i) {
+function recruitRow({ name, fire, range, morale, mp, cost, rep, id }) {
   const locked = rep > s.rep;
   const action = button(
     locked ? "Rep " + rep : cost + " cr",
-    "hire " + i,
+    "hire " + id,
     "",
-    locked || s.cash < cost || s.team.length >= 16,
+    !canHire(id),
   );
   return `<div class="row"><div>${name}<small>${fire} / ${range} / ${morale} • ${mp} MP</small></div>${action}</div>`;
 }
@@ -145,7 +146,7 @@ function rosterPanel() {
   return (
     roster +
     "<hr><label>Recruit • fire / range / morale</label>" +
-    types.slice(0, 6).map(recruitRow).join("")
+    recruits.map(recruitRow).join("")
   );
 }
 function panel() {
@@ -155,9 +156,9 @@ function panel() {
   if (tab === 1) return rosterPanel();
   if (s.b) return command();
   return `<label>${home ? "Settlement • friendly" : "Field position"}</label><h2>${home || sites[s.pos] || "Open wastes"}</h2>
- <p>${home ? "Recruit and reinforce in Company." : "Reach a flagged town for work and replacements."} Travel costs 35 cr per hex.</p>
+ <p>${home ? "Recruit and reinforce in Company." : "Reach a flagged town for work and replacements."} Travel costs ${DAILY_COST} cr per hex.</p>
  ${triagePanel()}
- ${available().length ? "" : "<p>No units fit for duty. Recruit or wait for recovery.</p>" + primary("Wait one day −35 cr", "wait")}
+ ${available().length ? "" : "<p>No units fit for duty. Recruit or wait for recovery.</p>" + primary("Wait one day −" + DAILY_COST + " cr", "wait")}
  <hr><label>${s.job ? "Active contract" : home ? "Contract board" : "No active contract"}</label>
  ${s.job ? contract(s.job, null) : home ? offers().map(contract).join("") : ""}
  <hr><label>Vault intelligence • ${s.intel} / 3</label><p>${s.intel === 3 ? "Vault 07 located. Claim the expedition at any town." : "Complete three contracts to triangulate a pre-collapse arsenal."}</p>`;
@@ -174,8 +175,8 @@ function showDebrief() {
   <div class="card">
     <label>Net credits</label>
     <h3>${d.credits > 0 ? "+" : ""}${d.credits} cr</h3>
-    ${win ? (mission().ambush ? "Ambush cleared" : "+1 reputation • " + s.intel + "/3 vault intel") + " • +1 XP per survivor on the field" : "Regrouped at " + towns[s.home] + " (−150 cr)"}
-    ${d.emergency ? "<br>Emergency rifles hired (−210 cr)" : ""}
+    ${win ? (mission().ambush ? "Ambush cleared" : "+1 reputation • " + s.intel + "/3 vault intel") + " • +1 XP per survivor on the field" : "Regrouped at " + towns[s.home] + " (−" + WITHDRAWAL_COST + " cr)"}
+    ${d.emergency ? "<br>Emergency rifles hired (−" + types[RIFLES].cost + " cr)" : ""}
   </div>
   <label>Company • ${available().length} ready / ${s.team.length} on roster</label>
   <p>${s.triage.returned} returned • ${s.triage.wounded} incapacitated • ${s.triage.lost} lost • ${s.triage.escaped} escaped</p>
@@ -185,16 +186,85 @@ function showDebrief() {
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
 }
-function saveCampaign() {
-  try {
-    localStorage.hardCompany1 = JSON.stringify(s);
-    return true;
-  } catch {
+const SAVE_KEY = "hardCompany1";
+let saveProtected = false;
+function validCampaign(data) {
+  if (
+    !data ||
+    !Array.isArray(data.log) ||
+    !Array.isArray(data.team) ||
+    !data.team.length
+  )
     return false;
+  if (
+    ![data.day, data.cash, data.rep, data.intel, data.pos, data.home].every(
+      Number.isInteger,
+    )
+  )
+    return false;
+  if (
+    !data.team.every(
+      (u) => Number.isFinite(types[u?.t]?.cost) && Number.isInteger(u.xp),
+    )
+  )
+    return false;
+  if (data.job && (!missions[data.job.kind] || !Number.isFinite(data.job.pay)))
+    return false;
+  return !data.b || validBattle(data);
+}
+function validBattle(data) {
+  const b = data.b;
+  if (
+    !Number.isInteger(b.kind) ||
+    !missions[b.kind] ||
+    !Number.isInteger(b.round) ||
+    !Number.isInteger(b.goal) ||
+    !Array.isArray(b.ground) ||
+    b.ground.length !== 600 ||
+    !b.smoke ||
+    !Array.isArray(b.units)
+  )
+    return false;
+  if (
+    !b.units.every(
+      (u) =>
+        Number.isInteger(u?.t) &&
+        types[u.t] &&
+        Number.isInteger(u.id) &&
+        Number.isInteger(u.p),
+    )
+  )
+    return false;
+  if (b.debrief) return !!data.triage && Array.isArray(b.debrief.details);
+  return (
+    b.units.some((u) => !u.foe) &&
+    (missions[b.kind].ambush || data.job?.kind === b.kind)
+  );
+}
+function loadCampaign() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw === null) return;
+    const data = JSON.parse(raw);
+    if (!validCampaign(data)) throw new Error("Invalid campaign");
+    s = data;
+  } catch {
+    saveProtected = true;
+  }
+}
+function saveCampaign() {
+  if (saveProtected)
+    return "Save protected • could not load. New progress is temporary until you reset in Guide.";
+  if (busy) return "";
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+    return "";
+  } catch {
+    return "Autosave unavailable • progress may be lost on reload.";
   }
 }
 function draw() {
-  const saved = busy || saveCampaign();
+  const warning = saveCampaign();
   if (s.b && selected()) sel = selected().id;
   $("#stats").innerHTML = [
     ["Day", String(s.day).padStart(3, "0")],
@@ -218,9 +288,7 @@ function draw() {
     : "<b>Sector 01 &nbsp; / &nbsp; The Ash Basin</b><span>1 HEX = 1 DAY</span>";
   $("#status").innerHTML =
     "<b>▸ " +
-    (saved
-      ? s.log[0]
-      : "Autosave unavailable • progress may be lost on reload.") +
+    (warning || s.log[0]) +
     "</b><span>" +
     (s.b ? "Drag to pan • scroll to zoom" : "Click a lit hex to travel") +
     "</span>";
@@ -231,96 +299,115 @@ function draw() {
   if (s.b?.debrief) showDebrief();
   paint();
 }
-function clickCell(i) {
-  if (s.b?.debrief) return;
-  if (!s.b) {
-    travel(i);
-    tone(230, 0.1, 0.05);
-  } else {
-    issueOrder(selected(), i, order);
-  }
-  order = "normal";
-  draw();
+// Derive the command phase from the live game so a reload cannot restore
+// an input mode that contradicts the board.
+function commandPhase() {
+  if (busy) return "enemy";
+  if (s.b?.debrief) return "debrief";
+  return s.b ? "orders" : "travel";
 }
 function focusCell(i) {
   [camera.x, camera.y] = xy(i);
   view();
 }
-document.body.addEventListener("click", (e) => {
-  if (!e.target.dataset.cmd || busy) return;
-  let [cmd, n] = e.target.dataset.cmd.split(" ");
-  if (s.b?.debrief && cmd !== "return") return;
-  n = Number(n);
-  order = "normal";
-  tone(550, 0.07, 0.05);
-  switch (cmd) {
-    case "tab":
-      tab = n;
-      break;
-    case "wait":
-      if (!s.b && !available().length) advanceDay();
-      break;
-    case "take":
-      s.job = offers()[n];
-      note("Contract signed • " + sites[s.job.site]);
-      break;
-    case "hire":
-      hire(n);
-      break;
-    case "replace":
-      reinforce(n);
-      break;
-    case "abandon":
+function selectUnit(id) {
+  const unit = friends().find((u) => u.id === id);
+  if (!unit) return;
+  sel = id;
+  tab = 0;
+  focusCell(unit.p);
+}
+function armOrder(name) {
+  order = name;
+  tab = 0;
+}
+function takeContract(index) {
+  if (s.job || !towns[s.pos]) return;
+  const offer = offers()[index];
+  if (!offer) return;
+  s.job = offer;
+  note("Contract signed • " + sites[offer.site]);
+}
+function resetGame() {
+  if (!confirm("Erase this campaign and start again?")) return;
+  saveProtected = false;
+  s = fresh();
+  tab = 0;
+  $("dialog").close();
+  center();
+}
+function withdraw() {
+  const prompt = `Withdraw for ${WITHDRAWAL_COST} credits? All deployed units except those who escaped during rout face triage, including survivors.`;
+  if (confirm(prompt)) finish("Withdrawal");
+}
+const sharedCommands = {
+  tab: (index) => {
+    tab = index;
+  },
+  close: () => $("dialog").close(),
+  reset: resetGame,
+};
+const commands = {
+  travel: {
+    ...sharedCommands,
+    wait: () => {
+      if (!available().length) advanceDay();
+    },
+    take: takeContract,
+    hire,
+    replace: reinforce,
+    abandon: () => {
       if (confirm("Abandon this contract?")) s.job = null;
-      break;
-    case "locate":
-      focusCell(s.b ? (mission().target?.()?.p ?? s.b.goal) : s.job.site);
-      break;
-    case "select":
-      sel = n;
-      tab = 0;
-      focusCell(selected().p);
-      break;
-    case "next":
-      sel =
-        friends()[(friends().indexOf(selected()) + 1) % friends().length].id;
-      focusCell(selected().p);
-      break;
-    case "group":
-    case "smoke":
-    case "stack":
-      order = cmd;
-      tab = 0;
-      break;
-    case "return":
+    },
+    locate: () => {
+      if (s.job) focusCell(s.job.site);
+    },
+  },
+  orders: {
+    ...sharedCommands,
+    locate: () => focusCell(mission().target?.()?.p ?? s.b.goal),
+    select: selectUnit,
+    next: () => {
+      const squad = friends();
+      selectUnit(squad[(squad.indexOf(selected()) + 1) % squad.length].id);
+    },
+    group: () => armOrder("group"),
+    smoke: () => armOrder("smoke"),
+    stack: () => armOrder("stack"),
+    radio: radioVictory,
+    end: enemyTurn,
+    retreat: withdraw,
+  },
+  enemy: {},
+  debrief: {
+    return: () => {
       $("#debrief").close();
       returnToMap();
-      break;
-    case "radio":
-      radioVictory();
-      break;
-    case "end":
-      return enemyTurn();
-    case "retreat":
-      if (
-        confirm(
-          "Withdraw for 150 credits? All deployed units except those who escaped during rout face triage, including survivors.",
-        )
-      )
-        finish("Withdrawal");
-      break;
-    case "close":
-      $("dialog").close();
-      return;
-    case "reset":
-      if (confirm("Erase this campaign and start again?")) {
-        s = fresh();
-        tab = 0;
-        center();
-        $("dialog").close();
-      }
-      break;
-  }
+    },
+  },
+};
+function clickCell(i) {
+  const phase = commandPhase();
+  if (phase === "travel") {
+    travel(i);
+    tone(230, 0.1, 0.05);
+  } else if (phase === "orders") issueOrder(selected(), i, order);
+  else return;
+  order = "normal";
+  draw();
+}
+document.body.addEventListener("click", (e) => {
+  const value = e.target.dataset.cmd;
+  if (!value) return;
+  const [cmd, argument] = value.split(" ");
+  const actions = commands[commandPhase()];
+  if (!Object.hasOwn(actions, cmd)) return;
+  const action = actions[cmd];
+  order = "normal";
+  tone(550, 0.07, 0.05);
+  if (argument === undefined) action();
+  else action(Number(argument));
+  if (busy) return;
   draw();
   if (cmd === "tab") $("article").scrollTop = 0;
 });
@@ -335,4 +422,5 @@ $("#guide").onclick = () => {
  <p>To stack up to three counters, select a unit, open Company, choose Stack and click a friendly hex. Group combines their fire. Every two wins adds one firepower up to +3. Losing the entire roster hires emergency rifles on credit.</p>${btn("Close", "close")} ${btn("New campaign", "reset")}`;
   $("dialog").showModal();
 };
+loadCampaign();
 draw();

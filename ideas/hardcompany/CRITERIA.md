@@ -8,3 +8,4 @@ HC6. Check probability boundaries, both recovery limits, no duplicate rolls, rou
 HC7. Verify all three outcomes, persisted reports, locked orders and single settlement.
 
 Automated checks in test/orders.cjs cover HC2 reinforcement, HC3 order cancellation and HC5 defense, escort and rescue. The Playwright checks in test/browser.cjs cover both launchers, including reloading during combat and all three debrief outcomes.
+HC8. Browser tests verify that invalid saves survive a redraw and cancelled reset, and that a confirmed reset writes a fresh campaign.

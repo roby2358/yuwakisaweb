@@ -105,7 +105,7 @@ function token(u) {
     t = types[u.t];
   return at(
     u.p,
-    `<rect x="-21" y="-20" width="46" height="46" rx="3" fill="#30271f"/><rect x="-23" y="-23" width="46" height="46" rx="3" stroke="${active ? "#fff383" : "#24251c"}" stroke-width="${active ? 4 : 2}" fill="${u.broken ? "#aaa" : c}"/><text text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" y="-10">${u.hidden ? "?" : u.broken ? "BRK" : u.jam ? "JAM" : t[0].slice(0, 3).toUpperCase()}</text><path stroke="#24261f" stroke-width="2" fill="none" d="M-12 -6H12V6H-12Z M-12 -6L12 6M12 -6L-12 6"/><text text-anchor="middle" font-size="11" font-weight="bold" y="19">${u.hidden ? "?" : power(u) + "·" + t[2] + "·" + t[3]}</text>${u.fired ? '<circle cx="18" cy="-17" r="4" fill="#933"/>' : ""}`,
+    `<rect x="-21" y="-20" width="46" height="46" rx="3" fill="#30271f"/><rect x="-23" y="-23" width="46" height="46" rx="3" stroke="${active ? "#fff383" : "#24251c"}" stroke-width="${active ? 4 : 2}" fill="${u.broken ? "#aaa" : c}"/><text text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" y="-10">${u.hidden ? "?" : u.broken ? "BRK" : u.jam ? "JAM" : t.name.slice(0, 3).toUpperCase()}</text><path stroke="#24261f" stroke-width="2" fill="none" d="M-12 -6H12V6H-12Z M-12 -6L12 6M12 -6L-12 6"/><text text-anchor="middle" font-size="11" font-weight="bold" y="19">${u.hidden ? "?" : power(u) + "·" + t.range + "·" + t.morale}</text>${u.fired ? '<circle cx="18" cy="-17" r="4" fill="#933"/>' : ""}`,
   );
 }
 function paint() {

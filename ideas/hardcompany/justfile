@@ -1,0 +1,23 @@
+default:
+    @just --list
+
+cc-build:
+    node bundle.cjs
+
+cc-test:
+    node test/company.cjs
+    node --test test/orders.cjs
+
+cc-legacy:
+    node test/run.js
+
+cc-browser: cc-build
+    node --test test/browser.cjs
+
+cc-check: cc-test cc-legacy cc-browser
+
+cc-format:
+    prettier --write campaign.js atlas.js console.js bundle.cjs test/*.cjs
+
+up:
+    wslview index.html
