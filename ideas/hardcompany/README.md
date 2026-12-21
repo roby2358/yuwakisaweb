@@ -18,3 +18,12 @@ On victory, roll once for each eliminated friendly counter. On loss or withdrawa
 
 ## Debrief
 Victory, defeat and withdrawal open a saved report over the final battlefield. Review the payout or expenses, readiness and individual triage outcomes. Choose Return to strategic map to resume the campaign.
+
+## Verification
+Run these commands from the Hard Company directory.
+
+- `node test/company.cjs` checks campaign progression, hold timing, triage and settlement.
+- `node --test test/orders.cjs` checks tactical orders, defense, escort, rescue and reinforcement.
+- `node bundle.cjs` refreshes the standalone file after source changes.
+- `node --test test/browser.cjs` exercises both launchers. These tests require Playwright and Chromium. Set CHROMIUM_PATH to use an existing Chromium executable. Playing the game requires neither Playwright nor Node.
+- `node test/run.js` checks the original movement demo against base/CRITERIA.md.

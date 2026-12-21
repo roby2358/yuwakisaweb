@@ -2,3 +2,5 @@
 HC5. Added saved hold progress and manual victory reporting on the tactical board.
 HC6. Added escape tracking, post-battle triage and strategic recovery by day.
 HC7. Added the saved Debrief panel between combat resolution and strategic play.
+
+HC2–7. Centralized mission definitions while preserving saved IDs. Separated recruitment from replacements, order dispatch from map clicks, enemy actions from round resolution and triage from financial settlement. Added reusable order and browser tests. Restored the legacy coverage test's link to base/CRITERIA.md.

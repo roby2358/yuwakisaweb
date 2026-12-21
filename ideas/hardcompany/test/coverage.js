@@ -1,4 +1,4 @@
-// test/coverage.js — keeps CRITERIA.md and the test/R-n/ directories in step.
+// test/coverage.js — keeps base/CRITERIA.md and the test/R-n/ directories in step.
 //
 // Fails when: an Instrument cell isn't one of the four forms (automated, manual — …,
 // not yet covered, retired); an `automated` R-row has no test/R-n/ with a .js file in it;
@@ -10,7 +10,7 @@ const path = require('path');
 const { ROOT } = require('./helpers/load');
 const { check, done } = require('./helpers/check');
 
-const criteria = fs.readFileSync(path.join(ROOT, 'CRITERIA.md'), 'utf8');
+const criteria = fs.readFileSync(path.join(ROOT, 'base', 'CRITERIA.md'), 'utf8');
 const rows = new Map();   // id -> instrument
 for (const line of criteria.split('\n')) {
     const m = line.match(/^\|\s*([RUX]-\d+)\s*\|/);

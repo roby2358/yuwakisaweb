@@ -29,30 +29,81 @@ const types = [
   ["Sentry bot", 6, 6, 9, 3],
   ["Rival", 5, 5, 7, 4],
 ];
-const jobs = [
-  "Bounty",
-  "Salvage",
-  "Extermination",
-  "Escort",
-  "Rescue",
-  "Defense",
-  "Raid",
-  "Recon",
-  "Treasure hunt",
-  "Ambush",
+// Positions are the mission IDs stored in campaign saves.
+const HOLD_ROUNDS = 3;
+const bountyTarget = () => enemies().find((u) => u.id === 20);
+const missions = [
+  {
+    name: "Bounty",
+    goal: "Kill the marked outlaw",
+    site: 78,
+    species: 6,
+    target: bountyTarget,
+    won: () => !bountyTarget(),
+  },
+  { name: "Salvage", goal: "Secure the crate", site: 171, hold: true },
+  {
+    name: "Extermination",
+    goal: "Destroy the nest at close range",
+    site: 116,
+    hold: true,
+    species: 7,
+  },
+  {
+    name: "Escort",
+    goal: "Lead the convoy to the marker",
+    site: 34,
+    convoy: true,
+    step(b, u) {
+      if (dist(b.convoy, u.p) <= 1) b.convoy = u.p;
+    },
+    won: (b) => b.convoy === b.goal,
+  },
+  {
+    name: "Rescue",
+    goal: "Reach the captives and return west",
+    site: 211,
+    step(b, u) {
+      if (u.p === b.goal && !b.rescue) b.rescue = u.id + 1;
+    },
+    won: (b) =>
+      friends().some(
+        (u) => u.id + 1 === b.rescue && !u.broken && u.p % 30 <= 4,
+      ),
+  },
+  {
+    name: "Defense",
+    goal: "Secure the post",
+    site: 62,
+    hold: true,
+    defend: true,
+  },
+  {
+    name: "Raid",
+    goal: "Demolish the relay at close range",
+    site: 146,
+    hold: true,
+  },
+  { name: "Recon", goal: "Reach the lookout", site: 196, hold: true },
+  {
+    name: "Treasure hunt",
+    goal: "Recover the vault core",
+    site: 103,
+    hold: true,
+    vault: true,
+    species: 9,
+    count: 8,
+  },
+  {
+    name: "Ambush",
+    goal: "Eliminate the attackers",
+    ambush: true,
+    count: 3,
+    won: () => !enemies().length,
+  },
 ];
-const goals = [
-  "Kill the marked outlaw",
-  "Secure the crate",
-  "Destroy the nest at close range",
-  "Lead the convoy to the marker",
-  "Reach the captives and return west",
-  "Secure the post",
-  "Demolish the relay at close range",
-  "Reach the lookout",
-  "Recover the vault core",
-  "Eliminate the attackers",
-];
+const mission = () => missions[s.b.kind];
+const hasMarker = (rule) => !rule.target && !rule.ambush;
 const fresh = () => ({
   day: 1,
   cash: 850,
@@ -101,7 +152,7 @@ function offers() {
     (k) => {
       let kind = k === 8 ? 8 : (offset + k) % 8;
       // First job is just a few days east of home
-      let site = kind === 8 ? 103 : [78, 171, 116, 34, 211, 62, 146, 196][kind];
+      const site = missions[kind].site;
       return {
         kind,
         site,
@@ -111,19 +162,34 @@ function offers() {
     },
   );
 }
-function hire(t, u) {
-  let price = u ? 90 : types[t][5];
+function hire(t) {
+  const price = types[t][5];
   if (
+    s.b ||
     !towns[s.pos] ||
-    u?.readyDay ||
     s.cash < price ||
-    (!u && (s.team.length >= 16 || s.rep < types[t][6]))
+    s.team.length >= 16 ||
+    s.rep < types[t][6]
   )
     return;
   s.cash -= price;
-  if (u) u.half = false;
-  else s.team.push({ t, xp: t === 5 ? 3 : 0 });
-  note(u ? "Squad reinforced." : types[t][0] + " joined the company.");
+  s.team.push({ t, xp: t === 5 ? 3 : 0 });
+  note(types[t][0] + " joined the company.");
+}
+const REPLACEMENT_COST = 90;
+function reinforce(index) {
+  const u = s.team[index];
+  if (
+    s.b ||
+    !towns[s.pos] ||
+    !u?.half ||
+    u.readyDay ||
+    s.cash < REPLACEMENT_COST
+  )
+    return;
+  s.cash -= REPLACEMENT_COST;
+  u.half = false;
+  note("Squad reinforced.");
 }
 const available = () => s.team.filter((u) => !u.readyDay);
 function advanceDay() {
@@ -136,7 +202,7 @@ function advanceDay() {
     }
 }
 function travel(i) {
-  if (!available().length) return;
+  if (s.b || !available().length) return;
   if (dist(s.pos, i) !== 1) return;
   s.pos = i;
   advanceDay();
@@ -156,7 +222,8 @@ function travel(i) {
     deploy(9);
 }
 function deploy(kind) {
-  let goal = kind === 5 ? 305 : 317;
+  const rule = missions[kind];
+  const goal = rule.defend ? 305 : 317;
   let ground = Array.from({ length: 600 }, (_, i) =>
     Math.random() < (s.pos % 2 ? 0.23 : 0.13) ? 1 : 0,
   );
@@ -181,29 +248,23 @@ function deploy(kind) {
       .filter((u) => !u.readyDay),
     convoy: 304,
   };
-  let species = kind === 2 ? 7 : kind === 8 ? 9 : pick([6, 6, 7, 8, 10]);
-  for (
-    let k = 0;
-    k <
-    (kind === 8 ? 8 : kind === 9 ? 3 : 4 + Math.min(3, Math.floor(s.rep / 3)));
-    k++
-  ) {
-    let t = kind === 0 ? 6 : species;
+  const t = rule.species ?? pick([6, 6, 7, 8, 10]);
+  const count = rule.count ?? 4 + Math.min(3, Math.floor(s.rep / 3));
+  for (let k = 0; k < count; k++) {
     units().push({
       id: 20 + k,
       t,
       foe: true,
-      p:
-        kind === 9
-          ? 310 + 30 * k
-          : goal + (kind === 5 ? 9 : 1) + [0, -31, 31, -59, 61, -89, 92, 3][k],
+      p: rule.ambush
+        ? 310 + 30 * k
+        : goal + (rule.defend ? 9 : 1) + [0, -31, 31, -59, 61, -89, 92, 3][k],
       hidden: k > 0,
     });
   }
   sel = 0;
   tab = 0;
   resetRound();
-  note(goals[kind] + ". Select a counter to begin.");
+  note(rule.goal + ". Select a counter to begin.");
 }
 function resetRound() {
   for (let u of units()) {
@@ -262,7 +323,7 @@ function hit(v) {
     note(types[v.t][0] + (v.foe ? " eliminated." : " down • awaiting triage."));
   }
 }
-function fire(u, v, group = false) {
+function fire(u, v, group) {
   let team = group
     ? units().filter((w) => w.foe === u.foe && w.p === u.p && canFire(w, v))
     : [u];
@@ -337,6 +398,51 @@ function route(u, i) {
       .map(idx) || []
   );
 }
+// An armed order consumes one click. Invalid targets cancel it without
+// spending a shot or movement points.
+const orderActions = {
+  select({ u, stack }) {
+    sel = stack[(stack.indexOf(u) + 1) % stack.length].id;
+    tab = 0;
+  },
+  smoke({ u, i }) {
+    if (dist(i, u.p) > 3) return note("Smoke must land within three hexes.");
+    s.b.smoke[i] = true;
+    u.fired = true;
+    note("Smoke laid until next round.");
+  },
+  stack({ u, i, stack }) {
+    if (stack.includes(u) || stack.length >= 3)
+      return note("Choose another friendly stack with room.");
+    move(u, i);
+  },
+  move({ u, i }) {
+    move(u, i);
+  },
+  shoot({ u, target, order }) {
+    if (!canFire(u, target))
+      return note("Choose a hostile in range and line of sight.");
+    fire(u, target, order === "group");
+  },
+};
+const orderTransitions = {
+  normal: { friendly: "select", hostile: "shoot", terrain: "move" },
+  group: { hostile: "shoot" },
+  stack: { friendly: "stack" },
+  smoke: { friendly: "smoke", hostile: "smoke", terrain: "smoke" },
+};
+function issueOrder(u, i, order) {
+  if (busy || !s.b || s.b.debrief || !friends().includes(u)) return;
+  const stack = friends().filter((v) => v.p === i);
+  const target = enemies().find((v) => v.p === i);
+  const event = target ? "hostile" : stack.length ? "friendly" : "terrain";
+  const action = orderTransitions[order]?.[event];
+  if (!action) return note("Invalid target • order cancelled.");
+  if (action !== "select" && (u.fired || u.broken))
+    return note("Unit cannot act this round.");
+  orderActions[action]({ u, i, stack, target, order });
+  check();
+}
 function move(u, i) {
   for (let p of route(u, i)) {
     let cost = 1 + Number(!!s.b.ground[p]);
@@ -347,44 +453,32 @@ function move(u, i) {
     u.hidden = false;
     let opp = u.foe ? friends() : enemies();
     for (let v of opp)
-      if (canFire(v, u) && units().includes(u) && !u.broken) fire(v, u);
+      if (canFire(v, u) && units().includes(u) && !u.broken) fire(v, u, false);
     if (!u.foe && units().includes(u) && !u.broken) {
       let b = s.b;
-      if (b.kind === 4 && p === b.goal && !b.rescue) b.rescue = u.id + 1;
-      if (b.kind === 3 && dist(b.convoy, p) <= 1) b.convoy = p;
-      if (p === b.goal && ![0, 5, 9].includes(b.kind)) break;
+      const rule = mission();
+      rule.step?.(b, u);
+      if (p === b.goal && hasMarker(rule) && !rule.defend) break;
     }
   }
 }
-const HOLD_ROUNDS = 3;
-const requiresHold = (kind) => [1, 2, 5, 6, 7, 8].includes(kind);
 const holding = () => friends().some((u) => u.p === s.b.goal && !u.broken);
 
 // Only defeat interrupts the current action. Victory waits for the radio order.
 function check() {
   const b = s.b;
-  if (!friends().length) return finish(false);
+  if (!friends().length) return finish("Defeat");
   if (b.secured) return;
-  if (b.kind === 5 && enemies().some((v) => v.p === b.goal))
-    return finish(false);
+  if (mission().defend && enemies().some((v) => !v.broken && v.p === b.goal))
+    return finish("Defeat");
   if (b.rescue && !friends().some((u) => u.id + 1 === b.rescue)) b.rescue = 0;
-  if (requiresHold(b.kind)) {
+  if (mission().hold) {
     if (!holding() && b.held) {
       b.held = 0;
       note("Objective lost • hold reset");
     }
     if (b.held !== HOLD_ROUNDS) return;
-  } else {
-    const success =
-      (b.kind === 0 && !enemies().some((v) => v.id === 20)) ||
-      (b.kind === 3 && b.convoy === b.goal) ||
-      (b.kind === 4 &&
-        friends().some(
-          (u) => u.id + 1 === b.rescue && !u.broken && u.p % 30 <= 4,
-        )) ||
-      (b.kind === 9 && !enemies().length);
-    if (!success) return;
-  }
+  } else if (!mission().won(b)) return;
   b.secured = true;
   note("Objective secured • Radio in victory when ready.");
 }
@@ -392,28 +486,35 @@ function check() {
 // Count once after hostile fire, before a broken defender can rally.
 function countHold() {
   const b = s.b;
-  if (b.secured || !requiresHold(b.kind)) return;
+  if (b.secured || !mission().hold) return;
   if (holding()) b.held = (b.held || 0) + 1;
   check();
 }
 function radioVictory() {
-  if (!busy && s.b?.secured) return finish(true);
+  if (!busy && s.b?.secured) return finish("Victory");
 }
 function returnToMap() {
   if (!s.b?.debrief) return;
   delete s.b;
   tab = 0;
 }
-function finish(win, withdrawn = false) {
+function finish(outcome) {
   if (!s.b || s.b.debrief) return;
   const cashBefore = s.cash;
   const result = {
-    outcome: win ? "Victory" : withdrawn ? "Withdrawal" : "Defeat",
+    outcome,
     location: sites[s.pos] || towns[s.pos] || "Open wastes",
     details: [],
   };
-  let k = s.b.kind,
-    pay = k === 9 ? 100 : s.job.pay;
+  const win = outcome === "Victory";
+  resolveTriage(win, result);
+  applyOutcome(win, result);
+  result.credits = s.cash - cashBefore;
+  s.b.debrief = result;
+  tab = 0;
+  return true;
+}
+function resolveTriage(win, result) {
   const report = {
     returned: 0,
     wounded: 0,
@@ -459,17 +560,21 @@ function finish(win, withdrawn = false) {
       report.escaped +
       " escaped.",
   );
+}
+function applyOutcome(win, result) {
+  const rule = mission();
+  const pay = win ? (rule.ambush ? 100 : s.job.pay) : 0;
   if (win) {
     s.cash += pay;
-    if (k !== 9) {
+    if (!rule.ambush) {
       s.rep++;
-      s.intel = k === 8 ? 0 : Math.min(3, s.intel + 1);
+      s.intel = rule.vault ? 0 : Math.min(3, s.intel + 1);
       s.job = null;
     }
   } else {
     s.cash -= 150;
     s.pos = s.home;
-    if (k !== 9) s.job = null;
+    if (!rule.ambush) s.job = null;
   }
   if (!s.team.length) {
     s.team = [{ t: 0, xp: 0 }];
@@ -477,15 +582,11 @@ function finish(win, withdrawn = false) {
     s.cash -= 210;
     note("Emergency rifles hired • −210 cr");
   }
-  result.credits = s.cash - cashBefore;
-  s.b.debrief = result;
-  tab = 0;
   note(
     win
       ? "Success • +" + pay + " cr"
       : "Regrouped at " + towns[s.home] + " • −150 cr",
   );
-  return true;
 }
 function flee(u) {
   if (u.foe || !u.broken || u.p % 30 !== 0) return false;
@@ -497,47 +598,60 @@ function flee(u) {
 async function enemyTurn() {
   if (!s.b || s.b.debrief || busy) return;
   busy = true;
-  draw();
-  for (let v of enemies()) {
-    if (v.broken || v.fired) continue;
-    let closest = () =>
-      friends().sort((a, b) => dist(v.p, a.p) - dist(v.p, b.p))[0];
-    let target = closest(),
-      dest = s.b.kind === 5 ? s.b.goal : target.p;
-    if (!canFire(v, target) || s.b.kind === 5) {
-      let options = near(dest).filter((i) => !friends().some((u) => u.p === i));
-      if (s.b.kind === 5 && !friends().some((u) => u.p === dest))
-        options.push(dest);
-      let p = options.sort((a, b) => dist(v.p, a) - dist(v.p, b))[0];
-      if (p != null && !(v.t === 7 && dist(v.p, dest) > 15)) move(v, p);
-    }
-    if (check()) break;
-    if (units().includes(v) && canFire(v, closest())) fire(v, closest());
-    if (check()) break;
+  try {
     draw();
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  if (s.b && !s.b.debrief) {
-    countHold();
-    for (let u of units().filter((u) => u.broken)) {
-      if (flee(u)) continue;
-      let foes = u.foe ? friends() : enemies();
-      let safety = (p) =>
-        Math.min(40, ...foes.map((v) => dist(p, v.p))) +
-        s.b.ground[p] -
-        (u.foe ? 0 : (p % 30) * 1.1);
-      let escape = near(u.p)
-        .filter((i) => !units().some((v) => v.p === i))
-        .sort((a, b) => safety(b) - safety(a))[0];
-      if (escape != null && safety(escape) > safety(u.p)) u.p = escape;
-      if (flee(u)) continue;
-      if (roll() <= types[u.t][3] + leader(u)) u.broken = false;
+    for (let v of enemies()) {
+      if (v.broken || v.fired) continue;
+      actEnemy(v);
+      if (s.b.debrief) break;
+      draw();
+      await new Promise((r) => setTimeout(r, 300));
     }
-    s.b.round++;
-    s.b.smoke = {};
-    resetRound();
-    check();
+    if (!s.b.debrief) endRound();
+  } finally {
+    busy = false;
+    draw();
   }
-  busy = false;
-  draw();
+}
+
+function actEnemy(v) {
+  const closest = () =>
+    friends().sort((a, b) => dist(v.p, a.p) - dist(v.p, b.p))[0];
+  const target = closest();
+  const objective = mission().defend && !s.b.secured;
+  if (objective && passable(v, s.b.goal)) {
+    move(v, s.b.goal);
+  } else if (!canFire(v, target)) {
+    const approach = near(target.p)
+      .filter((i) => passable(v, i))
+      .sort((a, b) => dist(v.p, a) - dist(v.p, b))[0];
+    if (approach != null && !(v.t === 7 && dist(v.p, target.p) > 15))
+      move(v, approach);
+  }
+  if (check()) return;
+  const victim = closest();
+  if (units().includes(v) && canFire(v, victim)) fire(v, victim, false);
+  check();
+}
+function endRound() {
+  countHold();
+  for (let u of units().filter((u) => u.broken)) {
+    if (flee(u)) continue;
+    let foes = u.foe ? friends() : enemies();
+    let safety = (p) =>
+      Math.min(40, ...foes.map((v) => dist(p, v.p))) +
+      s.b.ground[p] -
+      (u.foe ? 0 : (p % 30) * 1.1);
+    let escape = near(u.p)
+      .filter((i) => !units().some((v) => v.p === i))
+      .sort((a, b) => safety(b) - safety(a))[0];
+    if (escape != null && safety(escape) > safety(u.p)) u.p = escape;
+    if (flee(u)) continue;
+    if (roll() <= types[u.t][3] + leader(u)) u.broken = false;
+  }
+  if (!friends().length) return check();
+  s.b.round++;
+  s.b.smoke = {};
+  resetRound();
+  check();
 }

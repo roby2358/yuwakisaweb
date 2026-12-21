@@ -1,9 +1,9 @@
 const $ = (x) => document.querySelector(x),
   selected = () => friends().find((u) => u.id === sel) || friends()[0];
-let order = "",
+let order = "normal",
   audio,
   volume;
-function tone(freq, duration, level = 0.05) {
+function tone(freq, duration, level) {
   if (!audio) return;
   let osc = audio.createOscillator(),
     gain = audio.createGain();
@@ -39,7 +39,7 @@ $("#audio").onclick = () => {
     wind.start();
   } else volume.gain.value = 1 - volume.gain.value;
   $("#audio").textContent = volume.gain.value ? "♫ ON" : "♫ OFF";
-  tone(420, 0.18);
+  tone(420, 0.18, 0.05);
 };
 function effect(p, close) {
   tone(close ? 150 : 360, 0.26, 0.18);
@@ -56,59 +56,110 @@ function effect(p, close) {
     .animate([{ opacity: 1 }, { opacity: 0, transform: "scale(1.6)" }], 350)
     .finished.then(() => flash.remove());
 }
-const btn = (name, cmd, cls = "", disabled = false) =>
+const btn = (name, cmd) => button(name, cmd, "", false);
+const primary = (name, cmd) => button(name, cmd, "primary", false);
+const button = (name, cmd, cls, disabled) =>
   `<button class="${cls}" data-cmd="${cmd}" ${disabled || busy ? "disabled" : ""}>${name}</button>`;
 function contract(j, i) {
-  return `<div class="card"><label>${jobs[j.kind]} &nbsp; / &nbsp; ${dist(s.pos, j.site)} days</label><h3>${sites[j.site]}</h3><p>${goals[j.kind]}${requiresHold(j.kind) ? " • Hold for 3 rounds" : ""}.<br><b>+${j.pay} cr</b></p>${i == null ? btn("Locate", "locate") + " " + btn("Abandon", "abandon") : btn("Accept contract", "take " + i, "primary")}</div>`;
+  return `<div class="card"><label>${missions[j.kind].name} &nbsp; / &nbsp; ${dist(s.pos, j.site)} days</label><h3>${sites[j.site]}</h3><p>${missions[j.kind].goal}${missions[j.kind].hold ? " • Hold for " + HOLD_ROUNDS + " rounds" : ""}.<br><b>+${j.pay} cr</b></p>${i == null ? btn("Locate", "locate") + " " + btn("Abandon", "abandon") : primary("Accept contract", "take " + i)}</div>`;
+}
+const orderHints = {
+  normal:
+    "Gold shows movement. Shoot a red-ringed hostile. Click a stack to cycle. Stack via Company.",
+  smoke: "Choose a hex within 3.",
+  stack: "Click a friendly hex to join it.",
+  group: "Shoot with all ready counters here.",
+};
+function objectivePanel(b) {
+  if (b.secured)
+    return `<p><b>Objective secured</b> • Keep fighting or report success.</p>${primary("Radio in victory", "radio")}`;
+  const goal = b.rescue
+    ? "Return unit " +
+      b.rescue +
+      " to the western staging area (first five columns)"
+    : mission().goal;
+  const hold = mission().hold
+    ? `<label>Hold • ${b.held} / ${HOLD_ROUNDS} rounds</label>Keep an unbroken unit on the objective through enemy fire.`
+    : "";
+  return `<p>${goal}. ${btn("◎", "locate")}</p>${hold}`;
+}
+function unitStatus(u) {
+  if (u.broken) return "Broken • awaiting rally";
+  if (u.jam) return "Weapon jammed";
+  if (u.fired) return "Fired • holding";
+  return u.moved ? "Advancing • half fire" : "Ready to fire or move";
 }
 function command() {
-  let u = selected(),
+  const u = selected(),
     b = s.b;
-  return `<label>Round ${b.round} / ${busy ? "Hostile activity" : "Your orders"}</label><h2>${jobs[b.kind]}</h2>${b.secured ? `<p><b>Objective secured</b> • Keep fighting or report success.</p>${btn("Radio in victory", "radio", "primary")}` : `<p>${b.rescue ? "Return unit " + b.rescue + " to the western staging area (first five columns)" : goals[b.kind]}. ${btn("◎", "locate")}</p>${requiresHold(b.kind) ? `<label>Hold • ${b.held || 0} / ${HOLD_ROUNDS} rounds</label>Keep an unbroken unit on the objective through enemy fire.` : ""}`}
- <div class="card"><label>Unit ${u.id + 1} / ${u.mp} MP</label><h3>${types[u.t][0]} ${u.half ? "½" : ""}</h3><p>${power(u)} fire • ${types[u.t][2]} range • ${types[u.t][3]} morale<br>${u.broken ? "Broken • awaiting rally" : u.jam ? "Weapon jammed" : u.fired ? "Fired • holding" : u.moved ? "Advancing • half fire" : "Ready to fire or move"}</p>
- ${btn("Next", "next")} ${btn("Group", "group", order === "group" ? "on" : "", u.fired || u.broken)} ${btn("Smoke", "smoke", order === "smoke" ? "on" : "", u.fired || u.broken)}
- </div><p>${order === "smoke" ? "Choose a hex within 3." : order === "stack" ? "Click a friendly hex to join it." : order === "group" ? "Shoot with all ready counters here." : "Gold shows movement. Shoot a red-ringed hostile. Click a stack to cycle. Stack via Company."}</p>
- ${btn("End round", "end", b.secured ? "" : "primary")}${btn("Withdraw −150", "retreat")}`;
+  const [name, , range, morale] = types[u.t];
+  const action = (title, id) =>
+    button(title, id, order === id ? "on" : "", u.fired || u.broken);
+  return `<label>Round ${b.round} / ${busy ? "Hostile activity" : "Your orders"}</label>
+ <h2>${mission().name}</h2>${objectivePanel(b)}
+ <div class="card"><label>Unit ${u.id + 1} / ${u.mp} MP</label><h3>${name} ${u.half ? "½" : ""}</h3>
+ <p>${power(u)} fire • ${range} range • ${morale} morale<br>${unitStatus(u)}</p>
+ ${btn("Next", "next")} ${action("Group", "group")} ${action("Smoke", "smoke")}
+ </div><p>${orderHints[order]}</p>
+ ${button("End round", "end", b.secured ? "" : "primary", false)}${btn("Withdraw −150", "retreat")}`;
 }
 function triagePanel() {
   const r = s.triage;
   if (!r) return "";
   return `<div class="card"><label>Last battle • triage</label>${r.returned} returned • ${r.wounded} incapacitated<br>${r.lost} permanently lost • ${r.escaped} escaped</div>`;
 }
+function rosterRow(u, i) {
+  let status = types[u.t].slice(1, 4).join(" / ");
+  if (u.readyDay)
+    status = "Incapacitated • " + (u.readyDay - s.day) + " days left";
+  if (u.broken) status = "Broken";
+  let action = "";
+  if (s.b) action = btn("Select", "select " + u.id);
+  else if (towns[s.pos] && u.half && !u.readyDay)
+    action = button(
+      "+ " + REPLACEMENT_COST + " cr",
+      "replace " + i,
+      "",
+      s.cash < REPLACEMENT_COST,
+    );
+  return `<div class="row"><div><strong>${(u.id ?? i) + 1}. ${types[u.t][0]} ${u.half ? "½" : ""}</strong><small>${u.xp} XP • ${status}</small></div>${action}</div>`;
+}
+function recruitRow([name, fire, range, morale, mp, cost, rep], i) {
+  const locked = rep > s.rep;
+  const action = button(
+    locked ? "Rep " + rep : cost + " cr",
+    "hire " + i,
+    "",
+    locked || s.cash < cost || s.team.length >= 16,
+  );
+  return `<div class="row"><div>${name}<small>${fire} / ${range} / ${morale} • ${mp} MP</small></div>${action}</div>`;
+}
+function rosterPanel() {
+  const team = s.b ? friends() : s.team;
+  const roster =
+    `<label>Ready • ${s.b ? team.length : available().length} / ${s.team.length}</label><h2>Company</h2>` +
+    team.map(rosterRow).join("");
+  if (s.b) return roster + primary("Stack selected unit", "stack");
+  if (!towns[s.pos])
+    return roster + "<p>Recruit and reinforce in a settlement.</p>";
+  return (
+    roster +
+    "<hr><label>Recruit • fire / range / morale</label>" +
+    types.slice(0, 6).map(recruitRow).join("")
+  );
+}
 function panel() {
-  let home = towns[s.pos],
-    team = s.b ? friends() : s.team;
+  const home = towns[s.pos];
   if (tab === 2)
     return "<h2>Field log</h2>" + s.log.map((m) => "<p>" + m + "</p>").join("");
-  if (tab === 1)
-    return (
-      `<label>Ready • ${s.b ? team.length : available().length} / ${s.team.length}</label><h2>Company</h2>` +
-      team
-        .map(
-          (u, i) =>
-            `<div class="row"><div><strong>${(u.id ?? i) + 1}. ${types[u.t][0]} ${u.half ? "½" : ""}</strong><small>${u.xp} XP • ${u.readyDay ? "Incapacitated • " + (u.readyDay - s.day) + " days left" : u.broken ? "Broken" : types[u.t].slice(1, 4).join(" / ")}</small></div>${s.b ? btn("Select", "select " + u.id) : home && u.half && !u.readyDay ? btn("+ 90 cr", "replace " + i, "", s.cash < 90) : ""}</div>`,
-        )
-        .join("") +
-      (s.b
-        ? btn("Stack selected unit", "stack", "primary")
-        : home
-          ? "<hr><label>Recruit • fire / range / morale</label>" +
-            types
-              .slice(0, 6)
-              .map(
-                ([name, f, r, m, mp, c, rep], i) =>
-                  `<div class="row"><div>${name}<small>${f} / ${r} / ${m} • ${mp} MP</small></div>${btn(rep > s.rep ? "Rep " + rep : c + " cr", "hire " + i, "", rep > s.rep || s.cash < c || team.length >= 16)}</div>`,
-              )
-              .join("")
-          : "<p>Recruit and reinforce in a settlement.</p>")
-    );
+  if (tab === 1) return rosterPanel();
   if (s.b) return command();
   return `<label>${home ? "Settlement • friendly" : "Field position"}</label><h2>${home || sites[s.pos] || "Open wastes"}</h2>
  <p>${home ? "Recruit and reinforce in Company." : "Reach a flagged town for work and replacements."} Travel costs 35 cr per hex.</p>
  ${triagePanel()}
- ${available().length ? "" : "<p>No units fit for duty. Recruit or wait for recovery.</p>" + btn("Wait one day −35 cr", "wait", "primary")}
+ ${available().length ? "" : "<p>No units fit for duty. Recruit or wait for recovery.</p>" + primary("Wait one day −35 cr", "wait")}
  <hr><label>${s.job ? "Active contract" : home ? "Contract board" : "No active contract"}</label>
- ${s.job ? contract(s.job) : home ? offers().map(contract).join("") : ""}
+ ${s.job ? contract(s.job, null) : home ? offers().map(contract).join("") : ""}
  <hr><label>Vault intelligence • ${s.intel} / 3</label><p>${s.intel === 3 ? "Vault 07 located. Claim the expedition at any town." : "Complete three contracts to triangulate a pre-collapse arsenal."}</p>`;
 }
 function showDebrief() {
@@ -119,26 +170,31 @@ function showDebrief() {
   modal.innerHTML = `
   <label>Debrief • Day ${s.day} / Round ${b.round}</label>
   <h2 id="outcome">${d.outcome}</h2>
-  <strong>${jobs[b.kind]} • ${d.location}</strong>
+  <strong>${mission().name} • ${d.location}</strong>
   <div class="card">
     <label>Net credits</label>
     <h3>${d.credits > 0 ? "+" : ""}${d.credits} cr</h3>
-    ${win ? (b.kind === 9 ? "Ambush cleared" : "+1 reputation • " + s.intel + "/3 vault intel") + " • +1 XP per survivor on the field" : "Regrouped at " + towns[s.home] + " (−150 cr)"}
+    ${win ? (mission().ambush ? "Ambush cleared" : "+1 reputation • " + s.intel + "/3 vault intel") + " • +1 XP per survivor on the field" : "Regrouped at " + towns[s.home] + " (−150 cr)"}
     ${d.emergency ? "<br>Emergency rifles hired (−210 cr)" : ""}
   </div>
   <label>Company • ${available().length} ready / ${s.team.length} on roster</label>
   <p>${s.triage.returned} returned • ${s.triage.wounded} incapacitated • ${s.triage.lost} lost • ${s.triage.escaped} escaped</p>
   ${d.details.map(([name, status]) => `<div class="row"><span>${name}</span><strong>${status}</strong></div>`).join("")}
-  ${btn("Return to strategic map", "return", "primary")}`;
+  ${primary("Return to strategic map", "return")}`;
   modal.oncancel = (e) => e.preventDefault();
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
 }
+function saveCampaign() {
+  try {
+    localStorage.hardCompany1 = JSON.stringify(s);
+    return true;
+  } catch {
+    return false;
+  }
+}
 function draw() {
-  if (!busy)
-    try {
-      localStorage.hardCompany1 = JSON.stringify(s);
-    } catch {}
+  const saved = busy || saveCampaign();
   if (s.b && selected()) sel = selected().id;
   $("#stats").innerHTML = [
     ["Day", String(s.day).padStart(3, "0")],
@@ -162,12 +218,14 @@ function draw() {
     : "<b>Sector 01 &nbsp; / &nbsp; The Ash Basin</b><span>1 HEX = 1 DAY</span>";
   $("#status").innerHTML =
     "<b>▸ " +
-    s.log[0] +
+    (saved
+      ? s.log[0]
+      : "Autosave unavailable • progress may be lost on reload.") +
     "</b><span>" +
     (s.b ? "Drag to pan • scroll to zoom" : "Click a lit hex to travel") +
     "</span>";
   $("nav").innerHTML = [s.b ? "Orders" : "Operations", "Company", "Log"]
-    .map((n, i) => btn(n, "tab " + i, i === tab ? "on" : ""))
+    .map((n, i) => button(n, "tab " + i, i === tab ? "on" : "", false))
     .join("");
   $("article").innerHTML = s.b?.debrief ? "<h2>Engagement ended</h2>" : panel();
   if (s.b?.debrief) showDebrief();
@@ -177,26 +235,11 @@ function clickCell(i) {
   if (s.b?.debrief) return;
   if (!s.b) {
     travel(i);
-    tone(230, 0.1);
+    tone(230, 0.1, 0.05);
   } else {
-    let u = selected(),
-      stack = friends().filter((v) => v.p === i),
-      v = enemies().find((v) => v.p === i);
-    if (order === "smoke" && dist(i, u.p) <= 3 && !u.fired && !u.broken) {
-      s.b.smoke[i] = true;
-      u.fired = true;
-      note("Smoke laid until next round.");
-    } else if (v) {
-      if (canFire(u, v)) fire(u, v, order === "group");
-      else note("Cannot fire. Check range, buildings, smoke and unit status.");
-    } else if (stack.length && order !== "stack") {
-      sel = stack[(stack.indexOf(u) + 1) % stack.length].id;
-      tab = 0;
-    } else if (!u.fired && !u.broken) move(u, i);
-    else note("Unit cannot move this round.");
-    check();
+    issueOrder(selected(), i, order);
   }
-  order = "";
+  order = "normal";
   draw();
 }
 function focusCell(i) {
@@ -208,8 +251,8 @@ document.body.addEventListener("click", (e) => {
   let [cmd, n] = e.target.dataset.cmd.split(" ");
   if (s.b?.debrief && cmd !== "return") return;
   n = Number(n);
-  order = "";
-  tone(550, 0.07);
+  order = "normal";
+  tone(550, 0.07, 0.05);
   switch (cmd) {
     case "tab":
       tab = n;
@@ -225,20 +268,14 @@ document.body.addEventListener("click", (e) => {
       hire(n);
       break;
     case "replace":
-      hire(0, s.team[n]);
+      reinforce(n);
       break;
     case "abandon":
       if (confirm("Abandon this contract?")) s.job = null;
       break;
     case "locate":
-      focusCell(
-        s.b
-          ? s.b.kind === 0
-            ? enemies().find((u) => u.id === 20).p
-            : s.b.goal
-          : s.job.site,
-      );
-      return;
+      focusCell(s.b ? (mission().target?.()?.p ?? s.b.goal) : s.job.site);
+      break;
     case "select":
       sel = n;
       tab = 0;
@@ -270,7 +307,7 @@ document.body.addEventListener("click", (e) => {
           "Withdraw for 150 credits? All deployed units except those who escaped during rout face triage, including survivors.",
         )
       )
-        finish(false, true);
+        finish("Withdrawal");
       break;
     case "close":
       $("dialog").close();
@@ -288,6 +325,7 @@ document.body.addEventListener("click", (e) => {
   if (cmd === "tab") $("article").scrollTop = 0;
 });
 $("#guide").onclick = () => {
+  if (busy) return;
   $("dialog").innerHTML =
     `<h2>Field manual</h2><p>Choose a contract, then click adjacent gold hexes to travel. The chevrons are your company. Flags mark towns. Beyond three hexes from town, expect ambushes. Debt prevents purchases. The game saves locally.</p>
  <p>For hold missions, keep at least one unbroken unit on the marker through three consecutive enemy phases. Leaving it undefended resets progress. Once secured, use Radio in victory to collect payment. You can keep fighting, but casualties still count.</p>

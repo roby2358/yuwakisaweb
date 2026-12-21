@@ -13,8 +13,8 @@ const xy = (i) => [
 const at = (i, svg) =>
   `<g transform="translate(${xy(i).join(" ")})">${svg}</g>`;
 const points = "0,-34.64 30,-17.32 30,17.32 0,34.64 -30,17.32 -30,-17.32";
-const labelAt = (str, y = 30, c = "#fff4cb") =>
-  `<text y="${y}" text-anchor="middle" font-family="monospace" font-weight="bold" font-size="13" fill="${c}" stroke="#302c21" stroke-width="5" paint-order="stroke" stroke-linejoin="round">${str}</text>`;
+const labelAt = (str, y) =>
+  `<text y="${y}" text-anchor="middle" font-family="monospace" font-weight="bold" font-size="13" fill="#fff4cb" stroke="#302c21" stroke-width="5" paint-order="stroke" stroke-linejoin="round">${str}</text>`;
 function background() {
   let seed = 842,
     random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -163,31 +163,28 @@ function paint() {
             '<circle r="29" fill="none" stroke="#a62916" stroke-width="3"/>',
           );
     }
-    if (![0, 9].includes(s.b.kind))
+    if (hasMarker(mission()))
       overlay += at(
         s.b.goal,
         '<circle r="27" fill="#d6802a" stroke="#ffffac" stroke-width="4"/>' +
           labelAt(
             s.b.secured
               ? "SECURED"
-              : requiresHold(s.b.kind)
+              : mission().hold
                 ? `HOLD ${s.b.held || 0}/${HOLD_ROUNDS}`
                 : "OBJECTIVE",
             -32,
           ),
       );
-    if (s.b.kind === 3) overlay += at(s.b.convoy, labelAt("CONVOY", 32));
+    if (mission().convoy) overlay += at(s.b.convoy, labelAt("CONVOY", 32));
     for (let i of Object.keys(s.b.smoke))
       overlay += at(+i, '<circle r="30" fill="#ddd" opacity=".85"/>');
     for (let u of [...units()].sort(
       (a, b) => Number(a === focus) - Number(b === focus),
     ))
       overlay += token(u);
-    if (s.b.kind === 0 && enemies().some((u) => u.id === 20))
-      overlay += at(
-        enemies().find((u) => u.id === 20).p,
-        labelAt("★ BOUNTY", -26),
-      );
+    if (mission().target?.())
+      overlay += at(mission().target().p, labelAt("★ BOUNTY", -26));
     for (let i of new Set(units().map((u) => u.p))) {
       let n = units().filter((u) => u.p === i).length;
       if (n > 1) overlay += at(i, labelAt("×" + n, 31));
