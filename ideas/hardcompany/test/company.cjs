@@ -25,6 +25,11 @@ gun.p=chief.p-1
 Math.random=()=>0
 fire(gun,chief);assert(chief.half)
 friends()[4].p=chief.p-1;fire(friends()[4],chief);check();assert(s.b.secured);assert.equal(s.cash,500);assert(radioVictory())
+assert.equal(s.b.debrief.outcome,"Victory")
+s=JSON.parse(JSON.stringify(s))
+assert(!radioVictory())
+assert.equal(s.b.debrief.credits,680)
+returnToMap();assert(!s.b)
 assert.equal(s.cash,1180)
 assert.equal(s.rep,1)
 assert.equal(s.team[1].xp,1)
@@ -41,14 +46,14 @@ for(let k of [1,2]){
  defender.p=s.b.goal
  countHold();countHold();countHold()
  defender.p--;check();assert(s.b.secured)
- assert(radioVictory());assert(!radioVictory())
+ assert(radioVictory());assert(!radioVictory());returnToMap()
 }
 assert.equal(s.intel,3)
 s.pos=92
 s.job=offers().find(o=>o.kind===8)
 deploy(8);let before=s.cash;friends()[0].p=s.b.goal;countHold();countHold();countHold();radioVictory()
-assert.equal(s.cash,before+3200);assert.equal(s.intel,0)
-deploy(9);finish(false);assert.equal(s.pos,92)
+assert.equal(s.cash,before+3200);assert.equal(s.intel,0);returnToMap()
+deploy(9);finish(false,true);assert.equal(s.b.debrief.outcome,"Withdrawal");returnToMap();assert.equal(s.pos,92)
 for(let i=0;i<20;i++)hire(0)
 assert.equal(s.team.length,16)
 
@@ -60,7 +65,7 @@ hit(friends()[2])
 let rolls=[.499,.50,0,.75]
 Math.random=()=>rolls.shift()
 finish(false)
-assert.equal(rolls.length,0)
+assert.equal(rolls.length,0);assert.equal(s.b.debrief.outcome,"Defeat");assert.equal(s.b.debrief.details.length,3);returnToMap()
 assert.deepEqual(s.triage,{returned:1,wounded:1,lost:1,escaped:1})
 assert.equal(s.team[0].t,1)
 assert.equal(s.team[2].readyDay,6)
@@ -69,7 +74,7 @@ deploy(9);assert.equal(friends().length,2)
 hit(friends()[0]);s=JSON.parse(JSON.stringify(s))
 rolls=[.7499,.999]
 Math.random=()=>rolls.shift()
-finish(true)
+finish(true);returnToMap()
 assert.equal(s.team[0].readyDay,11)
 assert.equal(s.team[1].xp,1)
 assert.equal(s.team[2].readyDay,6)

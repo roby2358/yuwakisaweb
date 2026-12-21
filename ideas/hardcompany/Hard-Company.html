@@ -258,6 +258,25 @@ article button {
     padding: 7px;
   }
 }
+#debrief {
+  width: 480px;
+  max-height: 90dvh;
+  border-top: 4px solid var(--gold);
+}
+#debrief h2 {
+  font-size: 40px;
+  margin: 7px 0;
+}
+#debrief .row {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+#debrief .row strong {
+  text-align: right;
+}
+#debrief button {
+  margin-top: 12px;
+}
 </style>
   <header>
     <svg width="54" height="52" viewBox="0 0 54 52" fill="currentColor">
@@ -292,6 +311,7 @@ article button {
     </aside>
   </main>
   <dialog></dialog>
+  <dialog id="debrief" aria-labelledby="outcome"></dialog>
   <script>// Hex Grid Utilities
 // Axial coordinates (q, r), pointy-top hexes.
 // Plain-script global; pixel helpers read HEX_SIZE from GameDisplayArtifacts.
@@ -964,7 +984,19 @@ function countHold() {
 function radioVictory() {
   if (!busy && s.b?.secured) return finish(true);
 }
-function finish(win) {
+function returnToMap() {
+  if (!s.b?.debrief) return;
+  delete s.b;
+  tab = 0;
+}
+function finish(win, withdrawn = false) {
+  if (!s.b || s.b.debrief) return;
+  const cashBefore = s.cash;
+  const result = {
+    outcome: win ? "Victory" : withdrawn ? "Withdrawal" : "Defeat",
+    location: sites[s.pos] || towns[s.pos] || "Open wastes",
+    details: [],
+  };
   let k = s.b.kind,
     pay = k === 9 ? 100 : s.job.pay;
   const report = {
@@ -983,13 +1015,18 @@ function finish(win) {
       return [{ t, xp: xp + (win && !escaped ? 1 : 0), half }];
     const unit = { t, xp, half };
     const roll = Math.random();
-    if (roll < 0.5) report.returned++;
-    else if (roll < 0.75) {
+    const name = id + 1 + ". " + types[t][0];
+    if (roll < 0.5) {
+      report.returned++;
+      result.details.push([name, "Back in service"]);
+    } else if (roll < 0.75) {
       unit.readyDay = s.day + 4 + dice();
       report.wounded++;
+      result.details.push([name, "Returns day " + unit.readyDay]);
       note(types[t][0] + " • incapacitated until day " + unit.readyDay);
     } else {
       report.lost++;
+      result.details.push([name, "Permanently lost"]);
       note(types[t][0] + " • permanently lost");
       return [];
     }
@@ -1021,10 +1058,12 @@ function finish(win) {
   }
   if (!s.team.length) {
     s.team = [{ t: 0, xp: 0 }];
+    result.emergency = true;
     s.cash -= 210;
     note("Emergency rifles hired • −210 cr");
   }
-  delete s.b;
+  result.credits = s.cash - cashBefore;
+  s.b.debrief = result;
   tab = 0;
   note(
     win
@@ -1041,6 +1080,7 @@ function flee(u) {
   return true;
 }
 async function enemyTurn() {
+  if (!s.b || s.b.debrief || busy) return;
   busy = true;
   draw();
   for (let v of enemies()) {
@@ -1062,7 +1102,7 @@ async function enemyTurn() {
     draw();
     await new Promise((r) => setTimeout(r, 300));
   }
-  if (s.b) {
+  if (s.b && !s.b.debrief) {
     countHold();
     for (let u of units().filter((u) => u.broken)) {
       if (flee(u)) continue;
@@ -1449,6 +1489,29 @@ function panel() {
  ${s.job ? contract(s.job) : home ? offers().map(contract).join("") : ""}
  <hr><label>Vault intelligence • ${s.intel} / 3</label><p>${s.intel === 3 ? "Vault 07 located. Claim the expedition at any town." : "Complete three contracts to triangulate a pre-collapse arsenal."}</p>`;
 }
+function showDebrief() {
+  const modal = $("#debrief"),
+    b = s.b,
+    d = b.debrief;
+  const win = d.outcome === "Victory";
+  modal.innerHTML = `
+  <label>Debrief • Day ${s.day} / Round ${b.round}</label>
+  <h2 id="outcome">${d.outcome}</h2>
+  <strong>${jobs[b.kind]} • ${d.location}</strong>
+  <div class="card">
+    <label>Net credits</label>
+    <h3>${d.credits > 0 ? "+" : ""}${d.credits} cr</h3>
+    ${win ? (b.kind === 9 ? "Ambush cleared" : "+1 reputation • " + s.intel + "/3 vault intel") + " • +1 XP per survivor on the field" : "Regrouped at " + towns[s.home] + " (−150 cr)"}
+    ${d.emergency ? "<br>Emergency rifles hired (−210 cr)" : ""}
+  </div>
+  <label>Company • ${available().length} ready / ${s.team.length} on roster</label>
+  <p>${s.triage.returned} returned • ${s.triage.wounded} incapacitated • ${s.triage.lost} lost • ${s.triage.escaped} escaped</p>
+  ${d.details.map(([name, status]) => `<div class="row"><span>${name}</span><strong>${status}</strong></div>`).join("")}
+  ${btn("Return to strategic map", "return", "primary")}`;
+  modal.oncancel = (e) => e.preventDefault();
+  if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
+}
 function draw() {
   if (!busy)
     try {
@@ -1459,13 +1522,18 @@ function draw() {
     ["Day", String(s.day).padStart(3, "0")],
     ["Treasury", s.cash + " cr"],
     ["Reputation", "★ " + s.rep],
-    ["Ready", (s.b ? friends() : available()).length + " / " + s.team.length],
+    [
+      "Ready",
+      (s.b && !s.b.debrief ? friends() : available()).length +
+        " / " +
+        s.team.length,
+    ],
   ]
     .map(([l, v]) => `<div><small>${l}</small>${v}</div>`)
     .join("");
   $("#bar").innerHTML = s.b
     ? "<b>Combat • " +
-      (sites[s.pos] || "Wastes") +
+      (s.b.debrief?.location || sites[s.pos] || "Wastes") +
       "</b><span>" +
       enemies().length +
       " hostiles</span>"
@@ -1479,10 +1547,12 @@ function draw() {
   $("nav").innerHTML = [s.b ? "Orders" : "Operations", "Company", "Log"]
     .map((n, i) => btn(n, "tab " + i, i === tab ? "on" : ""))
     .join("");
-  $("article").innerHTML = panel();
+  $("article").innerHTML = s.b?.debrief ? "<h2>Engagement ended</h2>" : panel();
+  if (s.b?.debrief) showDebrief();
   paint();
 }
 function clickCell(i) {
+  if (s.b?.debrief) return;
   if (!s.b) {
     travel(i);
     tone(230, 0.1);
@@ -1514,6 +1584,7 @@ function focusCell(i) {
 document.body.addEventListener("click", (e) => {
   if (!e.target.dataset.cmd || busy) return;
   let [cmd, n] = e.target.dataset.cmd.split(" ");
+  if (s.b?.debrief && cmd !== "return") return;
   n = Number(n);
   order = "";
   tone(550, 0.07);
@@ -1562,6 +1633,10 @@ document.body.addEventListener("click", (e) => {
       order = cmd;
       tab = 0;
       break;
+    case "return":
+      $("#debrief").close();
+      returnToMap();
+      break;
     case "radio":
       radioVictory();
       break;
@@ -1573,7 +1648,7 @@ document.body.addEventListener("click", (e) => {
           "Withdraw for 150 credits? All deployed units except those who escaped during rout face triage, including survivors.",
         )
       )
-        finish(false);
+        finish(false, true);
       break;
     case "close":
       $("dialog").close();

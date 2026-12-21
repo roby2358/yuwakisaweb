@@ -399,7 +399,19 @@ function countHold() {
 function radioVictory() {
   if (!busy && s.b?.secured) return finish(true);
 }
-function finish(win) {
+function returnToMap() {
+  if (!s.b?.debrief) return;
+  delete s.b;
+  tab = 0;
+}
+function finish(win, withdrawn = false) {
+  if (!s.b || s.b.debrief) return;
+  const cashBefore = s.cash;
+  const result = {
+    outcome: win ? "Victory" : withdrawn ? "Withdrawal" : "Defeat",
+    location: sites[s.pos] || towns[s.pos] || "Open wastes",
+    details: [],
+  };
   let k = s.b.kind,
     pay = k === 9 ? 100 : s.job.pay;
   const report = {
@@ -418,13 +430,18 @@ function finish(win) {
       return [{ t, xp: xp + (win && !escaped ? 1 : 0), half }];
     const unit = { t, xp, half };
     const roll = Math.random();
-    if (roll < 0.5) report.returned++;
-    else if (roll < 0.75) {
+    const name = id + 1 + ". " + types[t][0];
+    if (roll < 0.5) {
+      report.returned++;
+      result.details.push([name, "Back in service"]);
+    } else if (roll < 0.75) {
       unit.readyDay = s.day + 4 + dice();
       report.wounded++;
+      result.details.push([name, "Returns day " + unit.readyDay]);
       note(types[t][0] + " • incapacitated until day " + unit.readyDay);
     } else {
       report.lost++;
+      result.details.push([name, "Permanently lost"]);
       note(types[t][0] + " • permanently lost");
       return [];
     }
@@ -456,10 +473,12 @@ function finish(win) {
   }
   if (!s.team.length) {
     s.team = [{ t: 0, xp: 0 }];
+    result.emergency = true;
     s.cash -= 210;
     note("Emergency rifles hired • −210 cr");
   }
-  delete s.b;
+  result.credits = s.cash - cashBefore;
+  s.b.debrief = result;
   tab = 0;
   note(
     win
@@ -476,6 +495,7 @@ function flee(u) {
   return true;
 }
 async function enemyTurn() {
+  if (!s.b || s.b.debrief || busy) return;
   busy = true;
   draw();
   for (let v of enemies()) {
@@ -497,7 +517,7 @@ async function enemyTurn() {
     draw();
     await new Promise((r) => setTimeout(r, 300));
   }
-  if (s.b) {
+  if (s.b && !s.b.debrief) {
     countHold();
     for (let u of units().filter((u) => u.broken)) {
       if (flee(u)) continue;

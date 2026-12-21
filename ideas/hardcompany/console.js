@@ -111,6 +111,29 @@ function panel() {
  ${s.job ? contract(s.job) : home ? offers().map(contract).join("") : ""}
  <hr><label>Vault intelligence • ${s.intel} / 3</label><p>${s.intel === 3 ? "Vault 07 located. Claim the expedition at any town." : "Complete three contracts to triangulate a pre-collapse arsenal."}</p>`;
 }
+function showDebrief() {
+  const modal = $("#debrief"),
+    b = s.b,
+    d = b.debrief;
+  const win = d.outcome === "Victory";
+  modal.innerHTML = `
+  <label>Debrief • Day ${s.day} / Round ${b.round}</label>
+  <h2 id="outcome">${d.outcome}</h2>
+  <strong>${jobs[b.kind]} • ${d.location}</strong>
+  <div class="card">
+    <label>Net credits</label>
+    <h3>${d.credits > 0 ? "+" : ""}${d.credits} cr</h3>
+    ${win ? (b.kind === 9 ? "Ambush cleared" : "+1 reputation • " + s.intel + "/3 vault intel") + " • +1 XP per survivor on the field" : "Regrouped at " + towns[s.home] + " (−150 cr)"}
+    ${d.emergency ? "<br>Emergency rifles hired (−210 cr)" : ""}
+  </div>
+  <label>Company • ${available().length} ready / ${s.team.length} on roster</label>
+  <p>${s.triage.returned} returned • ${s.triage.wounded} incapacitated • ${s.triage.lost} lost • ${s.triage.escaped} escaped</p>
+  ${d.details.map(([name, status]) => `<div class="row"><span>${name}</span><strong>${status}</strong></div>`).join("")}
+  ${btn("Return to strategic map", "return", "primary")}`;
+  modal.oncancel = (e) => e.preventDefault();
+  if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
+}
 function draw() {
   if (!busy)
     try {
@@ -121,13 +144,18 @@ function draw() {
     ["Day", String(s.day).padStart(3, "0")],
     ["Treasury", s.cash + " cr"],
     ["Reputation", "★ " + s.rep],
-    ["Ready", (s.b ? friends() : available()).length + " / " + s.team.length],
+    [
+      "Ready",
+      (s.b && !s.b.debrief ? friends() : available()).length +
+        " / " +
+        s.team.length,
+    ],
   ]
     .map(([l, v]) => `<div><small>${l}</small>${v}</div>`)
     .join("");
   $("#bar").innerHTML = s.b
     ? "<b>Combat • " +
-      (sites[s.pos] || "Wastes") +
+      (s.b.debrief?.location || sites[s.pos] || "Wastes") +
       "</b><span>" +
       enemies().length +
       " hostiles</span>"
@@ -141,10 +169,12 @@ function draw() {
   $("nav").innerHTML = [s.b ? "Orders" : "Operations", "Company", "Log"]
     .map((n, i) => btn(n, "tab " + i, i === tab ? "on" : ""))
     .join("");
-  $("article").innerHTML = panel();
+  $("article").innerHTML = s.b?.debrief ? "<h2>Engagement ended</h2>" : panel();
+  if (s.b?.debrief) showDebrief();
   paint();
 }
 function clickCell(i) {
+  if (s.b?.debrief) return;
   if (!s.b) {
     travel(i);
     tone(230, 0.1);
@@ -176,6 +206,7 @@ function focusCell(i) {
 document.body.addEventListener("click", (e) => {
   if (!e.target.dataset.cmd || busy) return;
   let [cmd, n] = e.target.dataset.cmd.split(" ");
+  if (s.b?.debrief && cmd !== "return") return;
   n = Number(n);
   order = "";
   tone(550, 0.07);
@@ -224,6 +255,10 @@ document.body.addEventListener("click", (e) => {
       order = cmd;
       tab = 0;
       break;
+    case "return":
+      $("#debrief").close();
+      returnToMap();
+      break;
     case "radio":
       radioVictory();
       break;
@@ -235,7 +270,7 @@ document.body.addEventListener("click", (e) => {
           "Withdraw for 150 credits? All deployed units except those who escaped during rout face triage, including survivors.",
         )
       )
-        finish(false);
+        finish(false, true);
       break;
     case "close":
       $("dialog").close();

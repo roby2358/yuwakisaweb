@@ -15,3 +15,6 @@ Run node bundle.cjs to rebuild the standalone Hard-Company.html after edits.
 
 ## Triage
 On victory, roll once for each eliminated friendly counter. On loss or withdrawal, roll once for each deployed counter except those that escaped by routing off the west edge. A broken unit still on the map remains exposed. Each roll gives 50% immediate return, 25% incapacitation for 5–10 strategic days or 25% permanent loss. Returning units retain experience. Incapacitated counters occupy roster slots and stay out of combat until recovered. Operations shows the latest report. Company shows remaining recovery time. When nobody can deploy, wait one day at the usual 35-credit cost or recruit. A completely empty roster triggers the existing emergency rifle hire.
+
+## Debrief
+Victory, defeat and withdrawal open a saved report over the final battlefield. Review the payout or expenses, readiness and individual triage outcomes. Choose Return to strategic map to resume the campaign.

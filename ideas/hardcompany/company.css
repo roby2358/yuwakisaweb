@@ -252,3 +252,22 @@ article button {
     padding: 7px;
   }
 }
+#debrief {
+  width: 480px;
+  max-height: 90dvh;
+  border-top: 4px solid var(--gold);
+}
+#debrief h2 {
+  font-size: 40px;
+  margin: 7px 0;
+}
+#debrief .row {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+#debrief .row strong {
+  text-align: right;
+}
+#debrief button {
+  margin-top: 12px;
+}
