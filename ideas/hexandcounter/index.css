@@ -1,18 +1,17 @@
-/* Palette and type. The font stack is mirrored by GameDisplayArtifacts.UI_FONT for the
-   canvas-drawn text (the victory card), and --bg by the canvas clear color in GameUI. */
+/* Printed-wargame look: paper panels, ink text, flat color bands. --bg, --ink, --target
+   and --font are mirrored by GameDisplayArtifacts for the canvas. */
 :root {
-    --bg: #0e1116;
-    --panel: rgba(16, 20, 26, 0.82);
-    --panel-border: rgba(255, 255, 255, 0.09);
-    --text: #e8e6e1;
-    --text-dim: #9aa0a8;
-    --accent: #ffd633;          /* the reachable-hex yellow */
-    --accent-ink: #1a1a1a;
-    --btn: #2a313b;
-    --btn-hover: #36404c;
-    --radius: 8px;
-    --shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
-    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --bg: #0e1116;              /* the table the map lies on */
+    --paper: #f5f4ec;
+    --ink: #1a2420;
+    --ink-dim: #54605a;
+    --rule: #c9cdc4;
+    --band: #26783c;            /* title bands and primary buttons */
+    --band-hover: #2f8c48;
+    --target: #ff6600;          /* the goal: target hex, progress, victory */
+    --radius: 4px;
+    --shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.3);
+    --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -21,19 +20,18 @@ html, body {
     height: 100%;
     overflow: hidden;
     background: var(--bg);
-    color: var(--text);
-    font: 14px/1.4 var(--font);
+    color: var(--ink);
+    font: 14px/1.45 var(--font);
 }
-#game { display: block; cursor: default; }
+#game { display: block; }
 .hidden { display: none !important; }
 
-/* Shared look for every floating panel: HUD bars and the intro card. */
+/* Shared look for every floating panel: HUD bars and overlay cards. */
 .panel {
-    background: var(--panel);
-    border: 1px solid var(--panel-border);
+    background: var(--paper);
     border-radius: var(--radius);
     box-shadow: var(--shadow);
-    backdrop-filter: blur(6px);
+    overflow: hidden;           /* clips the color bands to the rounded corners */
 }
 
 /* Two stacked bars: a static top line (turn / progress / buttons) and a second
@@ -42,115 +40,139 @@ html, body {
     position: fixed;
     top: 12px;
     left: 12px;
+    max-width: calc(100vw - 24px);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
+    gap: 8px;
     z-index: 10;
     user-select: none;
 }
 #hud {
     display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 8px 10px 8px 14px;
+    align-items: stretch;
+    gap: 16px;
+    padding-right: 8px;
 }
+#hud .buttons { padding: 8px 0; }
 #turn-info {
-    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 88px;
+    padding: 0 14px;
+    background: var(--band);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
-    min-width: 58px;
 }
 #hud-hover {
     padding: 4px 12px;
     font-size: 13px;
-    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
 }
-#hover-info { font-variant-numeric: tabular-nums; }
 
 /* "Progress to end" meter — fills as P nears the target hex. */
-#progress { display: flex; align-items: center; gap: 8px; }
-.progress-label { color: var(--text-dim); font-size: 13px; }
+#progress { display: flex; align-items: center; gap: 10px; }
+.progress-label { color: var(--ink-dim); font-size: 13px; }
 #progress-bar {
-    width: 120px;
-    height: 8px;
-    background: rgba(255, 255, 255, 0.08);
-    border-radius: 999px;
+    width: 130px;
+    height: 10px;
+    background: var(--rule);
+    border-radius: 2px;
     overflow: hidden;
 }
 #progress-fill {
     display: block;
     height: 100%;
     width: 0%;
-    background: var(--accent);
-    border-radius: inherit;
+    background: var(--target);
     transition: width 0.25s ease;
 }
 #progress-pct {
-    color: var(--accent);
-    min-width: 36px;
+    min-width: 38px;
+    font-weight: 700;
     text-align: right;
     font-variant-numeric: tabular-nums;
 }
 
-.buttons { display: flex; gap: 6px; }
+.buttons { display: flex; gap: 8px; }
 .btn {
-    font: inherit;
-    font-size: 13px;
-    color: var(--text);
-    background: var(--btn);
-    border: 1px solid var(--panel-border);
-    border-radius: 6px;
-    padding: 5px 12px;
+    font: 600 13px/1.4 var(--font);
+    color: var(--ink);
+    background: transparent;
+    border: 1px solid var(--ink-dim);
+    border-radius: 3px;
+    padding: 6px 14px;
+    white-space: nowrap;
     cursor: pointer;
-    transition: background 0.12s ease, transform 0.06s ease;
+    transition: background 0.12s ease;
 }
-.btn:hover { background: var(--btn-hover); }
+.btn:hover { background: var(--rule); }
 .btn:active { transform: translateY(1px); }
-.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.btn.primary {
-    background: var(--accent);
-    color: var(--accent-ink);
-    border-color: transparent;
-    font-weight: 600;
-}
-.btn.primary:hover { background: #ffe066; }
+.btn:focus-visible { outline: 3px solid var(--target); outline-offset: 2px; }
+.btn.primary { background: var(--band); border-color: var(--band); color: #fff; }
+.btn.primary:hover { background: var(--band-hover); }
 
-/* Intro card. */
-#intro-panel {
+/* Overlay cards (intro, victory). The scrim only dims: clicks pass through to the canvas,
+   whose handler dismisses the overlay and consumes the click (L5). */
+#scrim {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+    z-index: 5;
+}
+.card {
     position: fixed;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    width: min(360px, calc(100vw - 32px));
-    padding: 24px 28px;
-    text-align: center;
+    width: min(400px, calc(100vw - 32px));
+    padding: 0 28px 24px;
     z-index: 20;
 }
-#intro-panel h1 {
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    margin-bottom: 10px;
+.card h1 {
+    margin: 0 -28px 20px;
+    padding: 22px 28px 18px;
+    background: var(--band);
+    color: #fff;
+    font-size: 34px;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
 }
-#intro-panel p { color: var(--text-dim); margin-bottom: 14px; }
-#intro-panel p strong { color: var(--text); }
+.card.victory h1 { background: var(--target); color: var(--ink); }
+.card p { font-size: 15px; margin-bottom: 18px; }
+.card .btn { padding: 9px 22px; font-size: 14px; }
 .keys {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 6px 12px;
-    text-align: left;
+    gap: 8px 14px;
+    padding-top: 16px;
+    margin-bottom: 22px;
+    border-top: 1px solid var(--rule);
     font-size: 13px;
-    color: var(--text-dim);
-    margin: 0 auto 20px;
-    width: fit-content;
 }
+.keys dd { color: var(--ink-dim); }
 kbd {
-    font: 12px/1 var(--font);
-    color: var(--text);
-    background: var(--btn);
-    border: 1px solid var(--panel-border);
+    font: 600 12px/1 var(--font);
+    background: #fff;
+    border: 1px solid var(--ink-dim);
     border-bottom-width: 2px;
-    border-radius: 4px;
+    border-radius: 3px;
     padding: 2px 6px;
 }
-#intro-panel .btn { padding: 7px 28px; font-size: 14px; }
+
+@media (max-width: 560px) {
+    .progress-label { display: none; }
+    #hud { gap: 10px; }
+    #progress-bar { width: 48px; }
+    #turn-info { min-width: 0; padding: 0 10px; }
+    #hud .btn { padding: 6px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+}

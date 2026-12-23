@@ -11,7 +11,8 @@
 const GameUI = (function () {
     const {
         HEX_SIZE, COUNTER_SIZE, TERRAIN_COLORS, TERRAIN_NAMES,
-        PLAYER_COLOR, TARGET_COLOR, BG_COLOR, UI_FONT, REACH_COLOR
+        PLAYER_COLOR, TARGET_COLOR, BG_COLOR, INK_COLOR, HEX_LINE_COLOR,
+        REACH_COLOR, ATTACK_COLOR, UI_FONT
     } = GameDisplayArtifacts;
 
     // A left press that stays within this many pixels is a click (select/move);
@@ -27,6 +28,9 @@ const GameUI = (function () {
             this.sound = new GameSound();   // client-only audio cues
 
             // ---- View state (render-only; never part of GameState) ----
+            this.viewWidth = 0;          // CSS px; the canvas itself is sized in device px
+            this.viewHeight = 0;
+            this.coastline = null;       // Path2D around the land hexes, rebuilt each newGame()
             this.panX = 0;
             this.panY = 0;
             this.panning = false;
@@ -42,7 +46,7 @@ const GameUI = (function () {
             this.selection = null;   // L1.2 { reachable: Map<key,cost>, attackable: Set<key> }
             this.targeting = null;   // L4 modal targeting { what, validHexes: Set<key> } or null
             this.overlay = null;     // L5 input-capturing layer: 'intro' | 'victory' | null
-            this.hoveredHex = null;  // L1.3 hex under the cursor, for the HUD readout
+            this.hoveredHex = null;  // L1.3 hex under the cursor, for the HUD readout and outline
 
             // Baseline for the "Progress to end" meter, set each newGame().
             this.startDist = 0;
@@ -51,6 +55,7 @@ const GameUI = (function () {
         // ---- Lifecycle ----
         start() {
             this.attach();
+            this.resize();   // measure the window first, so newGame() can center on P
             this.newGame();
         }
 
@@ -62,15 +67,30 @@ const GameUI = (function () {
             this.selection = null;
             this.targeting = null;
             this.hoveredHex = null;
+            this.coastline = regionBorder(this.landKeys());
             this.centerOn(this.state.player);
             this.showOverlay('intro');
-            this.resize();   // resize() re-renders
+            this.render();
         }
 
+        landKeys() {
+            const keys = new Set();
+            for (const [key, hex] of this.state.hexes) {
+                if (hex.terrain !== GameArtifacts.TERRAIN.WATER) keys.add(key);
+            }
+            return keys;
+        }
+
+        // Back the canvas with device pixels so the board stays sharp on high-DPI screens.
+        // All drawing and input stay in CSS px; render() applies the scale.
         resize() {
-            this.canvas.width = window.innerWidth;
-            this.canvas.height = window.innerHeight;
-            this.render();
+            this.viewWidth = window.innerWidth;
+            this.viewHeight = window.innerHeight;
+            this.canvas.width = Math.round(this.viewWidth * window.devicePixelRatio);
+            this.canvas.height = Math.round(this.viewHeight * window.devicePixelRatio);
+            this.canvas.style.width = this.viewWidth + 'px';
+            this.canvas.style.height = this.viewHeight + 'px';
+            if (this.state.player) this.render();   // nothing to draw before the first game
         }
 
         // ---- Coordinate helpers ----
@@ -85,8 +105,8 @@ const GameUI = (function () {
 
         centerOn(hex) {
             const p = new Hex(hex.q, hex.r).toPixel();
-            this.panX = this.canvas.width / 2 - p.x;
-            this.panY = this.canvas.height / 2 - p.y;
+            this.panX = this.viewWidth / 2 - p.x;
+            this.panY = this.viewHeight / 2 - p.y;
         }
 
         // ---- L1.2 Selection: ask the engine for the legal sets; dispatch is a lookup ----
@@ -150,123 +170,132 @@ const GameUI = (function () {
         }
 
         syncOverlayDom() {
-            document.getElementById('intro-panel').classList.toggle('hidden', this.overlay !== 'intro');
+            for (const card of document.querySelectorAll('[data-overlay]')) {
+                card.classList.toggle('hidden', card.dataset.overlay !== this.overlay);
+            }
+            document.getElementById('scrim').classList.toggle('hidden', !this.overlay);
         }
 
         // ---- Rendering ----
+        // Bottom to top: terrain, highlights, target, hover, counters.
         render() {
             const ctx = this.ctx;
-            const canvas = this.canvas;
-            const s = this.state;
-
+            const scale = window.devicePixelRatio;
+            ctx.setTransform(scale, 0, 0, scale, 0, 0);
             ctx.fillStyle = BG_COLOR;
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
 
-            // Terrain
-            for (const [, hex] of s.hexes) {
+            this.drawTerrain();
+            if (this.selection) this.drawSelection();
+            if (!this.state.gameWon) this.drawTarget();
+            if (this.hoveredHex && !this.overlay) this.drawHover();
+            this.drawPieces();
+
+            this.updateHUD();
+            this.updateCursor();
+        }
+
+        drawTerrain() {
+            const ctx = this.ctx;
+            const margin = HEX_SIZE * 2;
+            ctx.strokeStyle = HEX_LINE_COLOR;
+            ctx.lineWidth = 1;
+            for (const hex of this.state.hexes.values()) {
                 const { x, y } = this.hexToScreen(hex.q, hex.r);
-                if (x < -HEX_SIZE * 2 || x > canvas.width + HEX_SIZE * 2 ||
-                    y < -HEX_SIZE * 2 || y > canvas.height + HEX_SIZE * 2) continue;
+                if (x < -margin || x > this.viewWidth + margin ||
+                    y < -margin || y > this.viewHeight + margin) continue;
                 drawHexPath(ctx, x, y, HEX_SIZE);
-                ctx.fillStyle = TERRAIN_COLORS[hex.terrain] || '#555';
+                ctx.fillStyle = TERRAIN_COLORS[hex.terrain];
                 ctx.fill();
-                ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
-                ctx.lineWidth = 1;
                 ctx.stroke();
             }
+            this.strokeMapPath(this.coastline, INK_COLOR, 1.5);
+        }
 
-            // Target marker
-            if (s.target && !s.gameWon) {
-                const { x, y } = this.hexToScreen(s.target.q, s.target.r);
-                ctx.save();
-                ctx.shadowColor = TARGET_COLOR;
-                ctx.shadowBlur = 12;
-                drawHexPath(ctx, x, y, HEX_SIZE - 1.5);
-                ctx.strokeStyle = TARGET_COLOR;
-                ctx.lineWidth = 3;
-                ctx.stroke();
-                ctx.fillStyle = TARGET_COLOR;
-                ctx.font = `bold 18px ${UI_FONT}`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText('★', x, y + 1);
-                ctx.restore();
+        // Stroke a Path2D built in map pixels, such as a regionBorder().
+        strokeMapPath(path, color, width) {
+            const ctx = this.ctx;
+            ctx.save();
+            ctx.translate(this.panX, this.panY);
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = color;
+            ctx.lineWidth = width;
+            ctx.stroke(path);
+            ctx.restore();
+        }
+
+        // L1.2 highlight sets: movement (yellow) + attack (red, empty until combat).
+        drawSelection() {
+            const { reachable, attackable } = this.selection;
+            this.tintHexes(reachable, REACH_COLOR);
+            this.tintHexes(attackable, ATTACK_COLOR);
+            // P's own hex joins the outline, so it traces the edge of the whole range.
+            const range = new Set(reachable.keys()).add(this.state.player.key());
+            this.strokeMapPath(regionBorder(range), INK_COLOR, 2.5);
+        }
+
+        tintHexes(keys, color) {
+            const ctx = this.ctx;
+            ctx.fillStyle = color;
+            for (const key of keys.keys()) {
+                const { q, r } = Hex.fromKey(key);
+                const { x, y } = this.hexToScreen(q, r);
+                drawHexPath(ctx, x, y, HEX_SIZE);
+                ctx.fill();
             }
+        }
 
-            // L1.2 highlight sets: movement tint (yellow) + attack tint (red, empty until combat)
-            if (this.selection) {
-                for (const key of this.selection.reachable.keys()) {
-                    const { q, r } = Hex.fromKey(key);
-                    const { x, y } = this.hexToScreen(q, r);
-                    drawHexPath(ctx, x, y, HEX_SIZE);
-                    ctx.fillStyle = `rgba(${REACH_COLOR}, 0.32)`;
-                    ctx.fill();
-                }
-                for (const key of this.selection.attackable) {
-                    const { q, r } = Hex.fromKey(key);
-                    const { x, y } = this.hexToScreen(q, r);
-                    drawHexPath(ctx, x, y, HEX_SIZE);
-                    ctx.fillStyle = 'rgba(255, 0, 0, 0.35)';
-                    ctx.fill();
-                }
-            }
+        // A solid hex, so the goal still shows around an enemy standing on it.
+        drawTarget() {
+            const ctx = this.ctx;
+            const { target } = this.state;
+            const { x, y } = this.hexToScreen(target.q, target.r);
+            drawHexPath(ctx, x, y, HEX_SIZE - 1);
+            ctx.fillStyle = TARGET_COLOR;
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.font = `bold 24px ${UI_FONT}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(target.label, x, y + 1);
+        }
 
-            // Enemies — each piece draws with its own seeded color and label.
-            for (const e of s.enemies) {
+        drawHover() {
+            const ctx = this.ctx;
+            const { x, y } = this.hexToScreen(this.hoveredHex.q, this.hoveredHex.r);
+            drawHexPath(ctx, x, y, HEX_SIZE - 1);
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        drawPieces() {
+            const { enemies, player } = this.state;
+            // Each enemy draws with its own seeded color and label.
+            for (const e of enemies) {
                 const { x, y } = this.hexToScreen(e.q, e.r);
                 this.drawCounter(x, y, e.color, e.label);
             }
-
             // Player — drawn with the display constant, so its piece color stays null.
-            if (s.player) {
-                const { x, y } = this.hexToScreen(s.player.q, s.player.r);
-                this.drawCounter(x, y, PLAYER_COLOR, s.player.label);
-                if (this.selection) {
-                    const sz = COUNTER_SIZE + 4;
-                    this.roundRect(x - sz / 2, y - sz / 2, sz, sz, 6);
-                    ctx.strokeStyle = '#fff';
-                    ctx.lineWidth = 2;
-                    ctx.stroke();
-                }
-            }
-
-            // L5 victory overlay (canvas-drawn, input-capturing layer)
-            if (this.overlay === 'victory') this.drawVictory();
-
-            this.updateHUD();
+            const { x, y } = this.hexToScreen(player.q, player.r);
+            this.drawCounter(x, y, PLAYER_COLOR, player.label);
+            if (this.selection) this.drawSelectionRing(x, y);
         }
 
-        // A centered card in the same style as the DOM panels (see .panel in index.css).
-        drawVictory() {
+        // White over a wider ink line, so the ring reads on any terrain.
+        drawSelectionRing(x, y) {
             const ctx = this.ctx;
-            const cx = this.canvas.width / 2, cy = this.canvas.height / 2;
-            const turns = this.state.turn;
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-            ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-
-            const w = 340, h = 170;
-            ctx.save();
-            ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-            ctx.shadowBlur = 24;
-            this.roundRect(cx - w / 2, cy - h / 2, w, h, 10);
-            ctx.fillStyle = 'rgba(16, 20, 26, 0.94)';
-            ctx.fill();
-            ctx.restore();
-            ctx.strokeStyle = TARGET_COLOR;
-            ctx.lineWidth = 2;
+            const size = COUNTER_SIZE + 5;
+            this.roundRect(x - size / 2, y - size / 2, size, size, 6);
+            ctx.strokeStyle = INK_COLOR;
+            ctx.lineWidth = 5;
             ctx.stroke();
-
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = TARGET_COLOR;
-            ctx.font = `bold 44px ${UI_FONT}`;
-            ctx.fillText('VICTORY!', cx, cy - 32);
-            ctx.fillStyle = '#e8e6e1';
-            ctx.font = `17px ${UI_FONT}`;
-            ctx.fillText(`Reached the target in ${turns} turn${turns === 1 ? '' : 's'}`, cx, cy + 14);
-            ctx.fillStyle = '#9aa0a8';
-            ctx.font = `13px ${UI_FONT}`;
-            ctx.fillText('Click or press Space to view the board', cx, cy + 50);
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
         }
 
         roundRect(x, y, w, h, r) {
@@ -314,7 +343,7 @@ const GameUI = (function () {
             this.roundRect(x, y, s, s, r);
             ctx.fillStyle = color;
             ctx.fill();
-            ctx.strokeStyle = '#000';
+            ctx.strokeStyle = INK_COLOR;
             ctx.lineWidth = 1;
             ctx.stroke();
 
@@ -335,6 +364,7 @@ const GameUI = (function () {
         updateHUD() {
             const s = this.state;
             document.getElementById('turn-info').textContent = 'Turn ' + s.turn;
+            document.getElementById('victory-turns').textContent = `${s.turn} turn${s.turn === 1 ? '' : 's'}`;
 
             // "Progress to end" meter: fraction of the starting player→target gap closed.
             const dist = this.distanceToTarget();
@@ -352,10 +382,31 @@ const GameUI = (function () {
             document.getElementById('hud-hover').classList.toggle('hidden', !h);
         }
 
+        // The cursor says what a press would do: drag, act on this hex, or nothing special.
+        updateCursor() {
+            this.canvas.style.cursor = this.panning ? 'grabbing'
+                : this.isActionable(this.hoveredHex) ? 'pointer'
+                : 'default';
+        }
+
+        isActionable(hex) {
+            if (!hex || this.overlay || this.state.gameWon) return false;
+            if (this.state.player.isAt(hex.q, hex.r)) return true;
+            return !!this.selection && this.selection.reachable.has(Hex.key(hex.q, hex.r));
+        }
+
+        // L1.3 one place that changes the hovered hex; redraws only when it really changed.
+        setHovered(next) {
+            if (next?.q === this.hoveredHex?.q && next?.r === this.hoveredHex?.r) return;
+            this.hoveredHex = next;
+            this.render();
+        }
+
         // ---- Input handling (dispatch order mirrors UI_CONTROLS.md) ----
         attach() {
             this.canvas.addEventListener('mousedown', e => this.onMouseDown(e));
             this.canvas.addEventListener('mousemove', e => this.onMouseMove(e));
+            this.canvas.addEventListener('mouseleave', () => this.setHovered(null));
             // On window, not the canvas: a drag released off-canvas must still end.
             window.addEventListener('mouseup', e => this.onMouseUp(e));
             this.canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -366,6 +417,8 @@ const GameUI = (function () {
             document.getElementById('end-turn').addEventListener('click', () => this.primaryAction());
             document.getElementById('new-game').addEventListener('click', () => this.newGame());
             document.getElementById('begin-btn').addEventListener('click', () => this.dismissOverlay());
+            document.getElementById('play-again').addEventListener('click', () => this.newGame());
+            document.getElementById('view-board').addEventListener('click', () => this.dismissOverlay());
         }
 
         onMouseDown(e) {
@@ -442,10 +495,7 @@ const GameUI = (function () {
             // L1.3 track the hovered hex for the HUD readout (decoupled from panning).
             const hex = this.screenToHex(e.clientX, e.clientY);
             const next = this.state.hexes.has(Hex.key(hex.q, hex.r)) ? { q: hex.q, r: hex.r } : null;
-            if (next?.q !== this.hoveredHex?.q || next?.r !== this.hoveredHex?.r) {
-                this.hoveredHex = next;
-                this.updateHUD();
-            }
+            this.setHovered(next);
         }
 
         onMouseUp(e) {
@@ -454,6 +504,7 @@ const GameUI = (function () {
             const wasPan = this.panning;
             this.dragCandidate = false;
             this.panning = false;
+            this.updateCursor();
             if (!wasPan) this.handleClick(e);   // a press that never became a pan is a click
         }
 

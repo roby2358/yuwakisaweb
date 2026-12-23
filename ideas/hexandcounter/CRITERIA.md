@@ -48,7 +48,7 @@ table and the `test/R-n/` directories disagree.
 | ID | Criterion | Instrument |
 |---|---|---|
 | U-1 | Double-clicking `index.html` runs the game from `file://` with no console errors | manual — open from the file manager, check the console |
-| U-2 | Clicking P selects it: a white ring around P, and exactly the hexes in `computeReachable()` tinted yellow | manual — select P on a fresh map |
+| U-2 | Clicking P selects it: a white ring around P, and exactly the hexes in `computeReachable()` tinted yellow, with an ink outline around the whole range | manual — select P on a fresh map |
 | U-3 | Clicking a yellow hex moves P there and re-highlights from the new position. Clicking P again, or a hex that isn't yellow, deselects | manual — move, then try both ways to deselect |
 | U-4 | A left press that moves no more than `DRAG_THRESHOLD` is a click. Past that it pans and selects or moves nothing. Releasing off-canvas still ends the drag | manual — drag across a highlight, release outside the window |
 | U-5 | Right-click never opens the browser context menu | manual — right-click the map |
@@ -57,8 +57,8 @@ table and the `test/R-n/` directories disagree.
 | U-8 | The intro overlay and the victory overlay each consume the click or key that dismisses them; that input never reaches the map | manual — dismiss with a click on a highlighted hex |
 | U-9 | After a win the board is view-only: map clicks do nothing | manual — win, dismiss, click around |
 | U-10 | Counters are rounded squares with two 1-px gray depth lines below and to the right. P is `PLAYER_COLOR`; each enemy has its own palette color; each label is black or white, whichever contrasts | manual — look at the counters on a few maps |
-| U-11 | The HUD shows `Turn N`, a "Progress to end" bar that grows as the distance closes, and the hovered hex's terrain name and `(q,r)`. The hover readout hides when the cursor is off the map | manual — move and hover |
-| U-12 | The victory overlay reads "VICTORY!" and the number of turns taken | manual — win a game |
+| U-11 | The HUD shows `Turn N`, a "Progress to end" bar that grows as the distance closes, and the hovered hex's terrain name and `(q,r)`. The hovered hex is outlined in white. Readout and outline both go away when the cursor is off the map | manual — move and hover |
+| U-12 | The victory overlay reads "VICTORY!" and the number of turns taken, with New Game and View Board buttons | manual — win a game |
 | U-13 | Each outcome plays exactly one cue: a step on a plain move, the end-turn cue on an automatic or manual end, a fanfare on a win and on dismissing the intro | manual — listen through one game |
 
 ---

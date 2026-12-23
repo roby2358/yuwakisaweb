@@ -23,7 +23,8 @@
         </div>
         <div id="hud-hover" class="panel hidden"><span id="hover-info"></span></div>
     </div>
-    <div id="intro-panel" class="panel">
+    <div id="scrim"></div>
+    <div class="panel card" data-overlay="intro">
         <h1>Hex &amp; Counters</h1>
         <p>Move your counter <strong>P</strong> to the target <strong>&#9733;</strong>.
             Enemies wander and block the way.</p>
@@ -33,7 +34,17 @@
             <dt><kbd>Space</kbd></dt><dd>end turn</dd>
             <dt><kbd>Esc</kbd></dt><dd>deselect</dd>
         </dl>
-        <button id="begin-btn" class="btn primary">Begin</button>
+        <div class="buttons">
+            <button id="begin-btn" class="btn primary">Begin</button>
+        </div>
+    </div>
+    <div class="panel card victory hidden" data-overlay="victory">
+        <h1>VICTORY!</h1>
+        <p>You reached the target in <strong id="victory-turns"></strong>.</p>
+        <div class="buttons">
+            <button id="play-again" class="btn primary">New Game</button>
+            <button id="view-board" class="btn">View Board</button>
+        </div>
     </div>
     <!-- NOTE! We want to be able to double-click to run these games, so use plain
     script includes (globals), not ES module imports. Order = dependency order:

@@ -119,6 +119,27 @@ function drawHexPath(ctx, centerX, centerY, size) {
     ctx.closePath();
 }
 
+// Outline of a region, as a Path2D in map pixels (before any pan offset): every hex side
+// with a member of `keys` on one side and a non-member on the other.
+// - keys: a Set or Map keyed by hexKey
+function regionBorder(keys) {
+    const path = new Path2D();
+    for (const key of keys.keys()) {
+        const hex = Hex.fromKey(key);
+        const { x, y } = hex.toPixel();
+        const corners = hexCorners(x, y, GameDisplayArtifacts.HEX_SIZE);
+        hex.neighbors().forEach((n, dir) => {
+            if (keys.has(n.key())) return;
+            // NEIGHBOR_DIRS runs counterclockwise from east, corners run clockwise.
+            const side = (6 - dir) % 6;
+            const a = corners[side], b = corners[(side + 1) % 6];
+            path.moveTo(a.x, a.y);
+            path.lineTo(b.x, b.y);
+        });
+    }
+    return path;
+}
+
 // ---- Graph search over a hex Map ----
 
 // Cost-aware BFS (Dijkstra) for hex grids.

@@ -31,9 +31,13 @@ const GameDisplayArtifacts = (function () {
         },
         PLAYER_COLOR: '#daa520',
         TARGET_COLOR: '#ff6600',
-        // Canvas chrome — mirror --bg and --font in index.css so drawn text matches the HUD.
+        // Canvas chrome — BG_COLOR, INK_COLOR, TARGET_COLOR and UI_FONT mirror --bg, --ink,
+        // --target and --font in index.css so the board matches the HUD.
         BG_COLOR: '#0e1116',
-        UI_FONT: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-        REACH_COLOR: '255, 214, 51',   // rgb of --accent; tinted per use
+        INK_COLOR: '#1a2420',
+        HEX_LINE_COLOR: 'rgba(0, 0, 0, 0.22)',
+        REACH_COLOR: 'rgba(255, 214, 51, 0.45)',
+        ATTACK_COLOR: 'rgba(214, 40, 40, 0.5)',
+        UI_FONT: '"Helvetica Neue", Helvetica, Arial, sans-serif',
     };
 })();

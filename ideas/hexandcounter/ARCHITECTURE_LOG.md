@@ -2,6 +2,17 @@
 
 Dated entries, newest first. This is the only doc that records what something used to be.
 
+### 2026-12-23 — Printed-wargame look
+The dark HUD gave way to paper panels with green color bands. Muted terrain inks were
+tried and rejected; the terrain and target keep their original colors. The board gained a coastline, an outline around the movement
+range, a hovered-hex outline, a solid target hex, and a cursor that shows when a hex is
+clickable. `regionBorder` in `hex.js` draws both outlines. The victory card moved from
+canvas to DOM so it shares `.card` with the intro; overlay cards are matched by
+`data-overlay`. `render()` was split into one method per layer. `REACH_COLOR` is now a full
+CSS color instead of an rgb triplet. Two fixes: the canvas is backed at device resolution
+(it was blurry on high-DPI screens), and the first game centers on P (it used the
+canvas's default 300×150 size). U-2, U-11 and U-12 updated; no rule changed.
+
 ### 2026-10-15 — CSS cleanup and UI polish
 `index.css` now uses `:root` tokens and shared `.panel`, `.btn` and `.hidden` classes
 instead of duplicated per-id blocks. Text moved from monospace to the system UI font. The

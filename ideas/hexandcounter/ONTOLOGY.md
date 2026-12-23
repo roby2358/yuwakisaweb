@@ -129,8 +129,10 @@ outcomes*; never renders. Holds `state` and `board`.
 | `selection` | `{ reachable: Map<key,cost>, attackable: Set<key> }` \| null | Computed once at select time (L1.2). |
 | `targeting` | `{ what, validHexes: Set<key> }` \| null | L4 scaffold; always null today. |
 | `overlay` | `'intro' \| 'victory'` \| null | L5 input-capturing layer. |
-| `hoveredHex` | `{q, r}` \| null | L1.3 HUD readout. |
+| `hoveredHex` | `{q, r}` \| null | L1.3 HUD readout and hex outline. |
 | `panX`, `panY` | px | Render-only camera offset. |
+| `viewWidth`, `viewHeight` | CSS px | Window size; the canvas is backed at `devicePixelRatio` times this. |
+| `coastline` | `Path2D` \| null | Outline of the land hexes, rebuilt each `newGame`. |
 | `dragCandidate`, `panning`, `panStart*`, `panOrig*` | — | Click-vs-drag gesture state. |
 | `startDist` | int | Player→target hex distance at `newGame`; baseline for the progress meter. |
 | `sound` | `GameSound` | Client-only audio; uses `Math.random`, never `Rando`. |
@@ -139,7 +141,8 @@ outcomes*; never renders. Holds `state` and `board`.
 - **GameArtifacts** (server-side rules data): `TERRAIN`, `MOVEMENT_COST`, and every
   tunable number in the Numbers table. *Serves:* G-2.
 - **GameDisplayArtifacts** (client-only): `HEX_SIZE`, `COUNTER_SIZE`, `TERRAIN_COLORS`,
-  `TERRAIN_NAMES`, `PLAYER_COLOR`, `TARGET_COLOR`, canvas chrome `BG_COLOR`/`UI_FONT`/`REACH_COLOR`, keyed off `GameArtifacts.TERRAIN`.
+  `TERRAIN_NAMES`, `PLAYER_COLOR`, `TARGET_COLOR`, canvas chrome
+  `BG_COLOR`/`INK_COLOR`/`HEX_LINE_COLOR`/`REACH_COLOR`/`ATTACK_COLOR`/`UI_FONT`, keyed off `GameArtifacts.TERRAIN`.
   *Serves:* G-2, board-wargame feel.
 
 ---
