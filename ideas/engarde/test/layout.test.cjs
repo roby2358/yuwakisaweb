@@ -39,3 +39,32 @@ for (const viewport of [{width:1366, height:768}, {width:390, height:844}, {widt
     assert.deepEqual(errors, []);
   });
 }
+
+test('each time of day loads one shared backdrop for arrival and play', async t => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+  t.after(() => browser.close());
+  const scenes = ['dawn', 'noon', 'paris', 'twilight', 'midnight'];
+  for (const [index, scene] of scenes.entries()) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 768 } });
+    const images = [];
+    page.on('request', request => {
+      if (request.url().endsWith('.png')) images.push(path.basename(request.url()));
+    });
+    await page.addInitScript(value => {
+      const random = Math.random;
+      Math.random = () => {
+        Math.random = random;
+        return value;
+      };
+    }, (index + 0.5) / scenes.length);
+    await page.goto(pathToFileURL(path.resolve(__dirname, '../index.html')).href);
+    await checkLayout(page, '#chargen-overlay', scene);
+    for (const selector of ['#chargen-overlay', 'body']) {
+      const background = await page.locator(selector).evaluate(el => getComputedStyle(el).backgroundImage);
+      assert.ok(background.includes('/' + scene + '.png'));
+      if (selector === '#chargen-overlay') await page.click('#chargen-begin');
+    }
+    assert.deepEqual(images, [scene + '.png']);
+    await page.close();
+  }
+});

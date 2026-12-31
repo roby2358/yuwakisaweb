@@ -14,7 +14,7 @@
 
 body {
   margin: 0;
-  background: linear-gradient(#042526bd, #031d20eb), url(paris.png) center / cover fixed var(--bg);
+  background: linear-gradient(#042526bd, #031d20eb), var(--scene) center / cover fixed var(--bg);
   min-height: 100vh;
   accent-color: var(--accent);
   color: var(--ink);
@@ -202,7 +202,7 @@ header h1::before {
 
 /* Frontispiece */
 #chargen-overlay {
-  background: url(paris.png) 25% top / cover no-repeat var(--bg);
+  background: var(--scene) 25% top / cover no-repeat var(--bg);
   justify-content: flex-end;
   padding: 52px 6vw;
 }
@@ -291,7 +291,7 @@ header h1::before {
 @media (max-width: 800px) {
   #chargen-overlay {
     display: block;
-    background-image: linear-gradient(transparent 62%, var(--bg)), url(paris.png);
+    background-image: linear-gradient(transparent 62%, var(--bg)), var(--scene);
     background-size: 100% 65vh, auto max(65vh, 56.25vw);
     background-position: 22% top;
     padding: min(37vh, 340px) 12px 20px;

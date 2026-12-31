@@ -4,7 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>En Garde! — The Season in Paris</title>
-  <link rel="stylesheet" href="index.css?v=63">
+  <script>
+    // Choose before loading the stylesheet so only one backdrop is fetched.
+    const scenes = ['dawn', 'noon', 'paris', 'twilight', 'midnight'];
+    const scene = scenes[Math.floor(Math.random() * scenes.length)];
+    document.documentElement.style.setProperty('--scene', 'url(' + scene + '.png)');
+  </script>
+  <link rel="stylesheet" href="index.css?v=64">
 </head>
 <body>
   <header>
@@ -118,15 +124,15 @@
     </div>
   </div>
 
-  <script src="dice.js?v=63"></script>
-  <script src="names.js?v=63"></script>
-  <script src="core.js?v=63"></script>
-  <script src="data.js?v=63"></script>
-  <script src="flourish.js?v=63"></script>
-  <script src="state.js?v=63"></script>
-  <script src="engine.js?v=63"></script>
-  <script src="town.js?v=63"></script>
-  <script src="ui.js?v=63"></script>
-  <script src="index.js?v=63"></script>
+  <script src="dice.js?v=64"></script>
+  <script src="names.js?v=64"></script>
+  <script src="core.js?v=64"></script>
+  <script src="data.js?v=64"></script>
+  <script src="flourish.js?v=64"></script>
+  <script src="state.js?v=64"></script>
+  <script src="engine.js?v=64"></script>
+  <script src="town.js?v=64"></script>
+  <script src="ui.js?v=64"></script>
+  <script src="index.js?v=64"></script>
 </body>
 </html>
