@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100">
+  <defs>
+    <linearGradient id="wax" x2=".35" y2="1">
+      <stop stop-color="#e05035"/><stop offset=".5" stop-color="#aa211a"/><stop offset="1" stop-color="#75150f"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#wax)" stroke="#801712" d="M-44 -12Q-43 -28 -30 -32T-10 -45Q0 -50 14 -44T36 -30Q46 -24 44 -13T47 5Q49 18 37 27T17 43Q9 48 -4 45T-24 40Q-40 36 -41 21T-47 3Z"/>
+  <circle r="37" fill="#811309" stroke="#ef7450" stroke-width="2"/>
+  <circle r="33" fill="url(#wax)" stroke="#62120d" stroke-width="2"/>
+  <g fill="#ffd588" stroke="#70150b" stroke-width="1">
+    <path d="M0 -28C-17 -8 -3 -10 -3 7H3C3 -10 17 -8 0 -28M-7 8C-9 -4 -22 -5 -17 8C-38 -9 -9 -25 -4 8M7 8C9 -4 22 -5 17 8C38 -9 9 -25 4 8M-7 10Q-7 15 -15 17Q-8 20 -3 14L-5 18L0 26L5 18L3 14Q8 20 15 17Q7 15 7 10Z"/>
+    <rect x="-11" y="6" width="22" height="5" rx="2"/>
+  </g>
+</svg>
